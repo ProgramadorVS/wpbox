@@ -5,6 +5,7 @@ return
     'landing_page' => env('LANDING_PAGE', ''),
     'company_page' => env('COMPANY_PAGE', ''),
     'logo' => env('LOGO_URL', ''),
+    'logo1' => env('LOGO_URL1', ''),
     'front_languages' => env('FRONT_LANGUAGES', 'EN,English,IT,Italian,FR,French,DE,German,ES,Spanish,RU,Russian,PT,Portuguese,TR,Turkish,ar,Arabic'),
     'landing_page_functions' => env('LANDING_PAGE_FUNCTIONS', 'feature'),
     'landing_page_titles' => env('LANDING_PAGE_TITLES', 'Features'),

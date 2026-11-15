@@ -1,12 +1,35 @@
 <x-guest-layout>
+@php
+    $host = request()->getHost();
 
- 
+    // Definimos los datos según el subdominio
+    // Usamos match (PHP 8+) que es más limpio que un switch
+    [$logo, $title, $subtitle] = match ($host) {
+        'uvm.alever.mx' => [
+            config('settings.logo1'), 
+            'Universidad del Valle de México Campus Veracruz',
+            'UVM'
+        ],
+        default => [
+            config('settings.logo'),
+            'Centro Integral de Asma y Alergia',
+            'ALEVER'
+        ],
+    };
+@endphp
+
 <div class="logo-section">
+    <img class="navbar-brand-img" src="{{ $logo }}" alt="Logo">
+    <h1 class="clinic-name">{{ $title }}</h1>
+    <p class="clinic-subtitle">{{ $subtitle }}</p>
+</div>
+ 
+{{-- <div class="logo-section">
     <img class="navbar-brand-img" src="{{ config('settings.logo') }}" alt="Logo">
     <h1 class="clinic-name">Centro Integral de Asma y Alergia</h1>
     <p class="clinic-subtitle">ALEVER</p>
 </div>
-
+--}}
     <x-validation-errors class="mb-4" />
 
     @if (session('status'))
