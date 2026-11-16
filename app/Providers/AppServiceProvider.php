@@ -6,8 +6,11 @@ use Akaunting\Module\Facade as Module;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\ServiceProvider;
 use App\Auth\PlainTextOrHashedUserProvider;
-use Illuminate\Support\Facades\Auth; 
-
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Facades\Route;
+use Livewire\Livewire;
+use  App\Livewire\Appointments\DoctorServicios;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -24,13 +27,14 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-       
-
-   // 1. REGISTRAS TU PROVEEDOR CUSTOM
-            Auth::provider('plain_or_hash', function ($app, array $config) {
-                return new PlainTextOrHashedUserProvider($app['hash'], $config['model']);
-            });
-
+        if (str_contains(config('app.url'), 'https://')) {
+            URL::forceScheme('https');
+        }
+ Livewire::component('appointments.doctor-servicios', DoctorServicios::class);
+        // 1. REGISTRAS TU PROVEEDOR CUSTOM
+        Auth::provider('plain_or_hash', function ($app, array $config) {
+            return new PlainTextOrHashedUserProvider($app['hash'], $config['model']);
+        });
 
         Schema::defaultStringLength(191);
         try {
@@ -40,7 +44,6 @@ class AppServiceProvider extends ServiceProvider
             $modules = [];
             foreach (Module::all() as $key => $module) {
                 array_push($modules, $module->get('alias'));
-
             }
             $settings['modules'] = $modules;
 

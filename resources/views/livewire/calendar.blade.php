@@ -79,6 +79,23 @@
                     <div class="info-value" id="modalTipoCitaText"></div>
                 </div>
 
+                <!-- NUEVO: Identificador de Origen (Consultorio vs IA Gemini) -->
+                <div class="info-row">
+                    <div class="info-label">
+                        <i class="bi bi-cpu"></i>
+                        Agendada por:
+                    </div>
+                    <div class="info-value" id="modalOrigenCita"></div>
+                </div>
+
+                <!-- NUEVO: Fecha y Hora en que se realizó el registro -->
+                <div class="info-row">
+                    <div class="info-label">
+                        <i class="bi bi-calendar-plus"></i>
+                        Fecha Captura:
+                    </div>
+                    <div class="info-value" id="modalCreatedAt"></div>
+                </div>
 
                 <div class="info-row">
                     <div class="info-label">
@@ -102,7 +119,7 @@
                         Status Cita:
                     </div>
                     <div>
-                        <span   id="modalStatus"></span>
+                        <span id="modalStatus"></span>
                     </div>
                 </div>
                 
@@ -111,7 +128,7 @@
                         <i class="bi bi-whatsapp whatsapp-green"></i>
                         Cita:
                     </div>
-                    <div >
+                    <div>
                         <span id="modalCita"></span>
                     </div>
                 </div>
@@ -121,7 +138,7 @@
                         <i class="bi bi-whatsapp whatsapp-green"></i>
                         Recordatorio:
                     </div>
-                    <div >
+                    <div>
                         <span id="modalRecordatorio"></span>
                     </div>
                 </div>
@@ -131,7 +148,7 @@
                         <i class="bi bi-whatsapp whatsapp-green"></i>
                         Confirmación:
                     </div>
-                    <div >
+                    <div>
                         <span id="modalConfirmacion"></span>
                     </div>
                 </div>
@@ -141,7 +158,7 @@
                         <i class="bi bi-whatsapp whatsapp-green"></i>
                         Cancelación:
                     </div>
-                    <div >
+                    <div>
                         <span id="modalCancelacion"></span>
                     </div>
                 </div>
@@ -191,11 +208,9 @@
 
         <script>
             var calendar; // Declarar global
+            window.diasSinCita = @json($diasSinCita ?? []);
 
             // Guard: coerce numeric/string payloads for toggle-asiste into object
-            // This prevents Livewire's internal unpacking error when older code
-            // or other scripts emit a raw numeric id. We only transform the
-            // specific event name to avoid changing other behaviors.
             (function () {
                 if (!window.Livewire) return;
 
@@ -244,16 +259,12 @@
                     initialView: 'dayGridMonth',
                     
                     // AQUI LA LÓGICA: Si el tipo es > 1, agregamos la clase 'hide-time'
-                        eventClassNames: function(arg) {
-                            if (Number(arg.event.extendedProps.tipocita) > 1) {
-                                return [ 'hide-time' ];
-                            }
-                            return []; // Si es 1, no agregamos nada y se ve normal
-                        },
-
-
-                  // displayEventTime: false,
-
+                    eventClassNames: function(arg) {
+                        if (Number(arg.event.extendedProps.tipocita) > 1) {
+                            return [ 'hide-time' ];
+                        }
+                        return []; // Si es 1, no agregamos nada y se ve normal
+                    },
 
                     eventTimeFormat: {
                         hour: '2-digit',
@@ -261,10 +272,6 @@
                         hour12: false
                     },
 
-
-
-
-                    
                     navLinks: true,
                     nowIndicator: true,
                     dayMaxEvents: true,
@@ -272,17 +279,14 @@
                     slotMaxTime: '20:00:00',
                     slotDuration: '00:20:00',
 
-
                     height: window.innerWidth < 768 ? 884.444 : 'auto',
                     windowResize: function(view) {
-                            if (window.innerWidth < 768) {
-                                calendar.setOption('height', 884.444);
-                            } else {
-                                calendar.setOption('height', 'auto');
-                            }
-                        },
-
-
+                        if (window.innerWidth < 768) {
+                            calendar.setOption('height', 884.444);
+                        } else {
+                            calendar.setOption('height', 'auto');
+                        }
+                    },
 
                     events: function(fetchInfo, successCallback, failureCallback) {
                         var doctorId = doctorFilter.value;
@@ -306,7 +310,7 @@
 
                     eventClick: function (info) {
                         var event = info.event;
-                        var start =  event.start;
+                        var start = event.start;
                         var end = event.end;
                         var idCita = Number(event.id);
                         var tipocita = Number(event.extendedProps.tipocita);
@@ -320,58 +324,52 @@
                         var tipoText = event.extendedProps.tipocitaText;
                         var badgeColor = '';
 
-                            // 2. Definimos el color según tu lógica exacta
-                            switch (tipoId) {
-                                case 1: 
-                                    badgeColor = '#196cf3d9'; //  
-                                    break;
-                                case 2: 
-                                    badgeColor = '#8166b3ff'; //  
-                                    break;
-                                case 3: 
-                                    badgeColor = '#fb00cd70'; //  
-                                    break;
-                                case 4: 
-                                    badgeColor = '#4cbbb6b8'; // ORAL
-                                    break;
-                                default: 
-                                    badgeColor = '#fcfc04ff'; // Gris (Aplica para el tipo 1 si no se especifica otro)
-                                    break;
-                            }
+                        // 2. Definimos el color según tu lógica exacta
+                        switch (tipoId) {
+                            case 1: 
+                                badgeColor = '#196cf3d9';
+                                break;
+                            case 2: 
+                                badgeColor = '#8166b3ff';
+                                break;
+                            case 3: 
+                                badgeColor = '#fb00cd70';
+                                break;
+                            case 4: 
+                                badgeColor = '#4cbbb6b8'; // ORAL
+                                break;
+                            default: 
+                                badgeColor = '#fcfc04ff';
+                                break;
+                        }
                           
-                        // 3. Construimos el HTML del Badge (asumiendo Bootstrap)
-                        // Usamos 'innerHTML' para que renderice la etiqueta <span>
+                        // 3. Construimos el HTML del Badge
                         var badgeHtml = `<span class="badge rounded-pill" style="background-color: ${badgeColor}; color: #fff; font-size: 0.8em; padding: 8px 12px;">${tipoText}</span>`;
   
                         const estadoAgenda = getEstadoAgendaJS(whatscita_agenda);
                         const estadoConfirma = getEstadoConfirmaJS(whatscita_confirma);
                         const estadoCancela = getEstadoAgendaJS(whatscita_cancela);
-                        const estadoOk= getEstadoConfirmaJS(whatscita_ok);
-
+                        const estadoOk = getEstadoConfirmaJS(whatscita_ok);
 
                         var options = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
                         var dateFormatted = start.toLocaleDateString('es-ES', options);
 
                         let timeFormatted;
-                        // Verificamos explícitamente la cadena 'NORMAL'
-                         
                         if (tipocita !== 1) {
                             timeFormatted = "TODO EL DIA";
                         } else {
-
-                          timeFormatted = start.toLocaleTimeString('es-ES', {
-                            hour: '2-digit',
-                            minute: '2-digit'
-                        });
-
-                        if (end) {
-                            timeFormatted += ' - ' + end.toLocaleTimeString('es-ES', {
+                            timeFormatted = start.toLocaleTimeString('es-ES', {
                                 hour: '2-digit',
                                 minute: '2-digit'
                             });
-                        }
-                    }
 
+                            if (end) {
+                                timeFormatted += ' - ' + end.toLocaleTimeString('es-ES', {
+                                    hour: '2-digit',
+                                    minute: '2-digit'
+                                });
+                            }
+                        }
 
                         var statusText = '';
                         var statusClass = '';
@@ -397,13 +395,22 @@
                         document.getElementById('modalPhone').textContent = event.extendedProps.contact_phone.substring(3);
                         document.getElementById('modalDate').textContent = dateFormatted;
                         document.getElementById('modalTime').textContent = timeFormatted;
-                        
-                        //document.getElementById('modalTipoCitaText').textContent = event.extendedProps.tipocitaText;
-                        // 4. Insertamos en el DOM
                         document.getElementById('modalTipoCitaText').innerHTML = badgeHtml;
-                       
-                        
-                       // document.getElementById('modalTipoCita').textContent = event.extendedProps.tipocita;
+
+                        // --- NUEVO: PINTAR ORIGEN DE LA CITA (CONSULTORIO VS IA GEMINI) ---
+                        var origenRegistro = Number(event.extendedProps.origen_registro || 0);
+                        var origenHtml = '';
+                        if (origenRegistro === 2) {
+                            origenHtml = '<span class="badge rounded-pill" style="background-color: #6f42c1; color: #fff; font-size: 0.8em; padding: 6px 12px;">🤖 IA Gemini (WhatsApp)</span>';
+                        } else if (origenRegistro === 1) {
+                            origenHtml = '<span class="badge rounded-pill" style="background-color: #17a2b8; color: #fff; font-size: 0.8em; padding: 6px 12px;">🌐 Paciente (Link Web)</span>';
+                        } else {
+                            origenHtml = '<span class="badge rounded-pill" style="background-color: #2dce89; color: #fff; font-size: 0.8em; padding: 6px 12px;">🏥 Consultorio (Recepción)</span>';
+                        }
+                        document.getElementById('modalOrigenCita').innerHTML = origenHtml;
+
+                        // --- NUEVO: PINTAR FECHA Y HORA DE CAPTURA ---
+                        document.getElementById('modalCreatedAt').textContent = event.extendedProps.created_at_formatted || 'No disponible';
 
                         document.getElementById('modalNotes').textContent = event.extendedProps.note || 'Sin notas';
                         document.getElementById('modalStatus').innerHTML =
@@ -423,22 +430,16 @@
 
                             // Click handler para alternar (JS puro -> fetch)
                             asisteBtn.onclick = async function() {
-
-                                // Prepare CSRF token for Laravel
                                 var tokenMeta = document.querySelector('meta[name="csrf-token"]');
                                 var token = tokenMeta ? tokenMeta.getAttribute('content') : '{{ csrf_token() }}';
 
-                                // show loading state (keep color)
                                 var previousHtml = asisteBtn.innerHTML;
                                 var previousClass = asisteBtn.className;
                                 var previousStyle = asisteBtn.getAttribute('style') || '';
-                                // block button while processing and change to secondary color
+
                                 asisteBtn.disabled = true;
                                 var processingClass = 'btn btn-secondary';
-                                // store current class to restore later
-                                var currentClass = asisteBtn.className;
                                 asisteBtn.className = processingClass;
-                                // ensure visible opacity
                                 asisteBtn.style.opacity = '1';
                                 asisteBtn.innerHTML = '<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> Procesando...';
 
@@ -467,58 +468,45 @@
                                             asisteBtn.innerHTML = '<i class="bi bi-x-circle"></i> ASISTE (NO)';
                                         }
                                         if (calendar && typeof calendar.refetchEvents === 'function') calendar.refetchEvents();
-                                        // restore inline style after successful update
                                         if (previousStyle) asisteBtn.setAttribute('style', previousStyle); else asisteBtn.removeAttribute('style');
-                                        // keep the success/danger class set above so color reflects the new state
-                                        // re-enable button after processing
                                         asisteBtn.disabled = false;
                                     } else {
                                         var msg = body.error || 'Error al actualizar asistencia';
-                                        // restore previous state on error
                                         asisteBtn.className = previousClass;
                                         if (previousStyle) asisteBtn.setAttribute('style', previousStyle); else asisteBtn.removeAttribute('style');
                                         asisteBtn.innerHTML = previousHtml;
-                                        // re-enable button after error
                                         asisteBtn.disabled = false;
                                         alert(msg);
                                     }
                                 })
                                 .catch(function(err) {
                                     console.error('Error toggling asiste:', err);
-                                    // restore previous state on network error
                                     asisteBtn.className = previousClass;
-                                    if (previousStyle) asisteBtn.setAttribute('style', previousStyle) ; else asisteBtn.removeAttribute('style');
+                                    if (previousStyle) asisteBtn.setAttribute('style', previousStyle); else asisteBtn.removeAttribute('style');
                                     asisteBtn.innerHTML = previousHtml;
-                                    // re-enable button after network error
                                     asisteBtn.disabled = false;
                                     alert('Error de red al intentar actualizar la asistencia');
                                 });
                             };
                         }
 
-                      
                         // INICIO para mandar el mensaje
                         var modalCita = document.getElementById('modalCita');
                         var today = new Date();
                         today.setHours(0,0,0,0);
-                        //   var eventDate = new Date(start.getFullYear(), start.getMonth(), start.getDate());
 
                         // Validar si el teléfono es inválido
-                            if (String(event.extendedProps.contact_phone).trim() === '0000000000') {
-                                modalCita.innerHTML = `<span class="badge badge-danger">EL NÚMERO NO ES VÁLIDO</span>`;
-                            } else {
+                        if (String(event.extendedProps.contact_phone).trim() === '0000000000') {
+                            modalCita.innerHTML = `<span class="badge badge-danger">EL NÚMERO NO ES VÁLIDO</span>`;
+                        } else {
                             if (whatscita_agenda === 7) {
-                                // Compara fecha y hora exacta
                                 var now = new Date();
                                 if (start.getTime() < now.getTime()) {
-                                    // Si la fecha y hora de la cita es menor a ahora, muestra la leyenda
                                     modalCita.innerHTML = `<span class="badge badge-danger">mensaje no mandado a tiempo</span>`;
                                 } else {
-                                    // Validación adicional: si statusId es 2 o 3, mostrar solo el badge
                                     if (statusId === 3 || statusId === 2) {
                                         modalCita.innerHTML = `<span class="${estadoAgenda.class}">${estadoAgenda.label}</span>`;
                                     } else {
-                                        // Muestra el botón y llama a Livewire al hacer clic
                                         modalCita.innerHTML = `
                                             <button id="btnMandarMensaje" class="btn btn-success btn-sm" title="Mandar mensaje de cita agendada por Whatsapp">
                                                 <i class="bi bi-whatsapp"></i>
@@ -532,163 +520,91 @@
                                     }
                                 }
                             } else {
-                                // Muestra el badge
                                 modalCita.innerHTML = `<span class="${estadoAgenda.class}">${estadoAgenda.label}</span>`;
                             }
                         }
                         // FIN para mandar el mensaje
 
-
-                        //inicio para recordatorio
-                       var recordatorioSpan = document.getElementById('modalRecordatorio');
-                       var fechaTexto = '';
+                        // inicio para recordatorio
+                        var recordatorioSpan = document.getElementById('modalRecordatorio');
+                        var fechaTexto = '';
                        
-                         if (statusId != 1 && (whatscita_confirma == 7 || whatscita_confirma == 0 || whatscita_confirma == 8)) {
-                           // Si está cancelada y el estado de confirma es 7 o 0, mostrar CANCELADO
-                           recordatorioSpan.innerHTML = '<span class="badge badge-light text-dark">N/A </span>';
-                       } else {
-                           if (scheduledAt) {
-                               // Si quieres formatear la fecha en JS, puedes ajustar aquí:
-                               var fechaObj = new Date(scheduledAt);
-                               fechaTexto = ' <small>(' + fechaObj.toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' }) + ')</small>';
-                           }
-                           recordatorioSpan.innerHTML = '<span class="' + estadoConfirma.class + '">' + estadoConfirma.label + '</span>' +  fechaTexto;
-                       }
-
+                        if (statusId != 1 && (whatscita_confirma == 7 || whatscita_confirma == 0 || whatscita_confirma == 8)) {
+                            recordatorioSpan.innerHTML = '<span class="badge badge-light text-dark">N/A </span>';
+                        } else {
+                            if (scheduledAt) {
+                                var fechaObj = new Date(scheduledAt);
+                                fechaTexto = ' <small>(' + fechaObj.toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' }) + ')</small>';
+                            }
+                            recordatorioSpan.innerHTML = '<span class="' + estadoConfirma.class + '">' + estadoConfirma.label + '</span>' + fechaTexto;
+                        }
                         // fin para recordatorio
 
-
-                    //inicio para Confirmacion
-                       var ConfirmacionSpan = document.getElementById('modalConfirmacion');
-                       var fechaTexto = '';
-                       
-                         if (statusId != 1 && (whatscita_ok == 7 || whatscita_ok == 0 || whatscita_ok == 8)) {
-                           // Si está cancelada y el estado de confirma es 7 o 0, mostrar CANCELADO
-                           ConfirmacionSpan.innerHTML = '<span class="badge badge-light text-dark">N/A </span>';
-                       } else {
-                          
-                          ConfirmacionSpan.innerHTML = '<span class="' + estadoOk.class + '">' + estadoOk.label + '</span>';
-                       }
-
+                        // inicio para Confirmacion
+                        var ConfirmacionSpan = document.getElementById('modalConfirmacion');
+                        if (statusId != 1 && (whatscita_ok == 7 || whatscita_ok == 0 || whatscita_ok == 8)) {
+                            ConfirmacionSpan.innerHTML = '<span class="badge badge-light text-dark">N/A </span>';
+                        } else {
+                            ConfirmacionSpan.innerHTML = '<span class="' + estadoOk.class + '">' + estadoOk.label + '</span>';
+                        }
                         // fin para Confirmacion
 
-
-
-                    //inicio para mensaje de cancelacion
-                       var CancelacionSpan = document.getElementById('modalCancelacion');
-                       var fechaTexto = '';
-                       
-                         if (statusId != 1 && (whatscita_cancela == 7 || whatscita_cancela == 0 || whatscita_cancela == 8)) {
-                           // Si está cancelada y el estado de confirma es 7 o 0, mostrar CANCELADO
-                           CancelacionSpan.innerHTML = '<span class="badge badge-light text-dark">N/A </span>';
-                       } else {
-                          
-                          CancelacionSpan.innerHTML = '<span class="' + estadoCancela.class + '">' + estadoCancela.label + '</span>';
-                       }
-
+                        // inicio para mensaje de cancelacion
+                        var CancelacionSpan = document.getElementById('modalCancelacion');
+                        if (statusId != 1 && (whatscita_cancela == 7 || whatscita_cancela == 0 || whatscita_cancela == 8)) {
+                            CancelacionSpan.innerHTML = '<span class="badge badge-light text-dark">N/A </span>';
+                        } else {
+                            CancelacionSpan.innerHTML = '<span class="' + estadoCancela.class + '">' + estadoCancela.label + '</span>';
+                        }
                         // fin para mensaje de cancelacion
 
-
-
-
-
-                       Livewire.dispatch('setEditingAppointment', { appointmentId: idCita }); // le paso los datos por si le pica en editar
-                         // aqui para que no pueda editar si ya se mandó el mensaje de whats
-                                // solo podria cambiar el status ; 2 es cancelado y <> 7 es que ya se mandó un mensaje
-                       var soloEstadoEditable =(statusId === 2 || whatscita_agenda !==7 );
-                       Livewire.dispatch('setSoloEstadoEditable', { value: soloEstadoEditable });
+                        Livewire.dispatch('setEditingAppointment', { appointmentId: idCita });
+                        var soloEstadoEditable = (statusId === 2 || whatscita_agenda !== 7);
+                        Livewire.dispatch('setSoloEstadoEditable', { value: soloEstadoEditable });
                        
-                       
-                       modal.style.display = "block";
+                        modal.style.display = "block";
 
-                       // ELIMINAR
-                        // var deleteBtn = document.getElementById('deleteAppointmentBtn');
-                        // if (deleteBtn) {
-                        //     // Oculta el botón si la fecha es menor o igual a hoy o si whatscita_agenda != 7
-                        //     var today = new Date();
-                        //     today.setHours(0,0,0,0);
-                        //     var eventDate = new Date(start.getFullYear(), start.getMonth(), start.getDate());
-                        //     if (eventDate <= today || whatscita_agenda != 7) {
-                        //         deleteBtn.style.display = 'none';
-                        //     } else {
-                        //         deleteBtn.style.display = '';
-                        //         deleteBtn.onclick = function() {
-                        //             if (confirm("¿Seguro que quieres eliminar esta cita?")) {
-                        //                 Livewire.dispatch('eliminar-cita', { id: idCita });
-                        //                 modal.style.display = "none";
-                        //                 setTimeout(function() {
-                        //                     if (calendar && typeof calendar.refetchEvents === 'function') {
-                        //                         calendar.refetchEvents();
-                        //                     }
-                        //                 }, 500);
-                        //             }
-                        //         };
-                        //     }
-                        // }
+                        // EDITAR
+                        var editarBtn = document.getElementById('editarAppointmentBtn');
+                        if (editarBtn) {
+                            var today = new Date();
+                            today.setHours(0,0,0,0);
+                            var eventDate = new Date(start.getFullYear(), start.getMonth(), start.getDate());
+                            var hideEdit = false;
 
-                                 // Se mueve el dispatch al onclick del botón editar
-// EDITAR
-                             var editarBtn = document.getElementById('editarAppointmentBtn');
-                            if (editarBtn) {
-                                var today = new Date();
-                                today.setHours(0,0,0,0);
-                                var eventDate = new Date(start.getFullYear(), start.getMonth(), start.getDate());
-                                var hideEdit = false;
-                               
-  
+                            if (statusId === 3) {
+                                hideEdit = true;
+                            }
 
-                                // Validación adicional: ocultar si status_id es 3 (cancelada)
-                                    if (statusId === 3) {
-                                        hideEdit = true;
-                                    }
-
-
-                                if (eventDate < today) {
+                            if (eventDate < today) {
+                                hideEdit = true;
+                            } else if (eventDate.getTime() === today.getTime()) {
+                                var now = new Date();
+                                var citaMinutes = start.getHours() * 60 + start.getMinutes();
+                                var nowMinutes = now.getHours() * 60 + now.getMinutes();
+                                if (nowMinutes >= citaMinutes) {
                                     hideEdit = true;
-                                } else if (eventDate.getTime() === today.getTime()) {
-                                    // Si es hoy, comparar hora actual con la hora de la cita
-                                    var now = new Date();
-                                    var citaMinutes = start.getHours() * 60 + start.getMinutes();
-                                    var nowMinutes = now.getHours() * 60 + now.getMinutes();
-                                    if (nowMinutes >= citaMinutes) {
-                                        hideEdit = true;
-                                    }
-                                }
-
-                              
-
-                                if (hideEdit) {
-                                    editarBtn.style.display = 'none';
-                                } else {
-                                    editarBtn.style.display = '';
-                                    editarBtn.onclick = function() {
-                                     
-                                        
-                                        modal.style.display = "none";
-                                        document.getElementById('editarAppointmentModal').style.display = "block";
-                                    };
                                 }
                             }
-// EDITAR
 
-
- 
-
-
-
-
-// CERRAR
-                             var cerrarBtn = document.getElementById('cerrarAppointmentBtn');
-                            if (cerrarBtn) {
-                               cerrarBtn.onclick = function() {                       
+                            if (hideEdit) {
+                                editarBtn.style.display = 'none';
+                            } else {
+                                editarBtn.style.display = '';
+                                editarBtn.onclick = function() {
                                     modal.style.display = "none";
-  
+                                    document.getElementById('editarAppointmentModal').style.display = "block";
                                 };
                             }
-// CERRAR
+                        }
 
- 
-
+                        // CERRAR
+                        var cerrarBtn = document.getElementById('cerrarAppointmentBtn');
+                        if (cerrarBtn) {
+                            cerrarBtn.onclick = function() {                       
+                                modal.style.display = "none";
+                            };
+                        }
                     },
 
                     slotLabelContent: function (arg) {
@@ -709,46 +625,84 @@
                                 };
                         }
 
-                        // Para el resto de horas, muestra la hora normal (ej: 10:00)
                         return {
                             html: arg.text
                         };
                     },
 
-        viewDidMount: function (info) {
-            if (autoRefreshOnNavigation) {
-                calendar.refetchEvents();
-                resetAutoRefreshTimer();
-            }
+                    viewDidMount: function (info) {
+                        if (autoRefreshOnNavigation) {
+                            calendar.refetchEvents();
+                            resetAutoRefreshTimer();
+                        }
 
-            // Limpia los botones existentes (por si cambias de vista)
-            document.querySelectorAll('.day-slot-button').forEach(btn => btn.remove());
+                        document.querySelectorAll('.day-slot-button').forEach(btn => btn.remove());
 
-            // Solo en vista diaria muestra botones
-            if (info.view.type === 'timeGridDay') {
-                setTimeout(() => {
-                    addDayViewButtons();
-                }, 100);
-            }
-        },
+                        if (info.view.type === 'timeGridDay') {
+                            setTimeout(() => {
+                                addDayViewButtons();
+                            }, 100);
+                        }
+                    },
 
-        datesSet: function (arg) {
-            if (autoRefreshOnNavigation) {
-                calendar.refetchEvents();
-                resetAutoRefreshTimer();
-            }
+                    datesSet: function (arg) {
+                        if (autoRefreshOnNavigation) {
+                            calendar.refetchEvents();
+                            resetAutoRefreshTimer();
+                        }
 
-            // Limpia los botones existentes (por si cambias de vista)
-            document.querySelectorAll('.day-slot-button').forEach(btn => btn.remove());
+                        document.querySelectorAll('.day-slot-button').forEach(btn => btn.remove());
 
-            // Solo en vista diaria muestra botones
-            if (calendar.view.type === 'timeGridDay') {
-                setTimeout(() => {
-                    addDayViewButtons();
-                }, 100);
-            }
-        }
+                        if (calendar.view.type === 'timeGridDay') {
+                            setTimeout(() => {
+                                addDayViewButtons();
+                            }, 100);
+                        }
+                    }
                 });
+
+                // Función auxiliar para verificar si un slot (fecha + hora) está en Días Sin Cita para el doctor
+                function obtenerBloqueoSlot(fechaStr, hours, minutes, doctorIdSeleccionado) {
+                    if (!Array.isArray(window.diasSinCita) || window.diasSinCita.length === 0) {
+                        return null;
+                    }
+
+                    const esSlotVacuna = (hours === 14 || hours === 15 || hours === 16);
+                    const slotStartMin = (hours * 60) + minutes;
+                    const slotEndMin = slotStartMin + 20;
+
+                    for (let i = 0; i < window.diasSinCita.length; i++) {
+                        const b = window.diasSinCita[i];
+                        const fechaBloqueo = String(b.fecha).substring(0, 10);
+
+                        if (fechaBloqueo !== fechaStr) continue;
+
+                        if (doctorIdSeleccionado && Number(b.doctor_id) !== Number(doctorIdSeleccionado)) {
+                            continue;
+                        }
+
+                        if (esSlotVacuna && !Boolean(b.bloquea_vacunas)) {
+                            continue;
+                        }
+
+                        if (Boolean(b.todo_el_dia)) {
+                            return b;
+                        }
+
+                        if (b.hora_inicio && b.hora_fin) {
+                            const [bIniH, bIniM] = String(b.hora_inicio).substring(0, 5).split(':').map(Number);
+                            const [bFinH, bFinM] = String(b.hora_fin).substring(0, 5).split(':').map(Number);
+                            const bStartMin = (bIniH * 60) + bIniM;
+                            const bEndMin = (bFinH * 60) + bFinM;
+
+                            if (slotStartMin < bEndMin && slotEndMin > bStartMin) {
+                                return b;
+                            }
+                        }
+                    }
+
+                    return null;
+                }
 
                 // FUNCIONALIDAD SOLO PARA VISTA DIARIA
                 function addDayViewButtons() {
@@ -757,8 +711,10 @@
                     const view = calendar.view;
                     if (view.type !== 'timeGridDay') return;
 
-                    const currentViewDate = view.currentStart;
                     const timeSlots = document.querySelectorAll('.fc-timegrid-slot[data-time]');
+                    const doctorActualId = (doctorFilter && doctorFilter.value && doctorFilter.value !== 'all')
+                        ? Number(doctorFilter.value)
+                        : null;
 
                     timeSlots.forEach(slot => {
                         const timeStr = slot.getAttribute('data-time');
@@ -766,7 +722,6 @@
 
                         const [hours, minutes] = timeStr.split(':').map(Number);
                         const viewDate = calendar.view.currentStart;
-                        // Construye la fecha y hora local usando componentes
                         const slotDateTime = new Date(
                             viewDate.getFullYear(),
                             viewDate.getMonth(),
@@ -779,7 +734,7 @@
 
                         // Oculta el botón si el día del slot es menor a hoy
                         const today = new Date();
-                        today.setHours(0,0,0,0); // Normaliza a medianoche
+                        today.setHours(0,0,0,0);
                         const slotDay = new Date(slotDateTime.getFullYear(), slotDateTime.getMonth(), slotDateTime.getDate());
                         if (slotDay < today) {
                             return; // No crear botón para días pasados
@@ -789,121 +744,108 @@
                         if (slotDay.getTime() === today.getTime()) {
                             const now = new Date();
                             const slotStart = slotDateTime.getHours() * 60 + slotDateTime.getMinutes();
-                            const slotEnd = slotStart + 20; // slot de 20 minutos
+                            const slotEnd = slotStart + 20;
                             const nowTime = now.getHours() * 60 + now.getMinutes();
                             if (nowTime > slotEnd) {
-                                return; // No crear botón si el slot ya terminó
+                                return;
                             }
-                            // Si nowTime está entre slotStart y slotEnd, o es menor a slotEnd, se muestra el botón
                         }
+
+                        // Formato Fecha YYYY-MM-DD
+                        let fYear = slotDateTime.getFullYear();
+                        let fMonth = String(slotDateTime.getMonth() + 1).padStart(2, '0');
+                        let fDay = String(slotDateTime.getDate()).padStart(2, '0');
+                        let fechaStr = `${fYear}-${fMonth}-${fDay}`;
+
+                        // Verificar si el día o la hora están en Días Sin Cita
+                        const bloqueo = obtenerBloqueoSlot(fechaStr, hours, minutes, doctorActualId);
 
                         const addButton = document.createElement('button');
                         addButton.innerHTML = '<i class="bi bi-plus" style="font-size: 10px;"></i>';
-                        addButton.className = 'btn btn-success btn-sm p-0 day-slot-button';
-                        addButton.style.cssText = `
-                            width: 22px;
-                            height: 22px;
-                            border-radius: 50%;
-                            opacity: 0;
-                            transition: opacity 0.2s ease;
-                            position: absolute;
-                            top: 2px;
-                            right: 2px;
-                            z-index: 10;
-                        `;
 
-                        // addButton.onclick = function (e) {
-                        //     e.stopPropagation();
-                        //     e.preventDefault();
-                        //     // Formatea la fecha yyyy-mm-dd
-                        //     window.selectedSlotDate = slotDateTime.getFullYear() + '-' +
-                        //         String(slotDateTime.getMonth() + 1).padStart(2, '0') + '-' +
-                        //         String(slotDateTime.getDate()).padStart(2, '0');
-                        //     // Formatea la hora HH:mm
-                        //     window.selectedSlotTime = String(slotDateTime.getHours()).padStart(2, '0') + ':' +
-                        //         String(slotDateTime.getMinutes()).padStart(2, '0');
-                        //     Livewire.dispatch('setSlotDateTime', { fecha: window.selectedSlotDate, hora: window.selectedSlotTime });
-                        //     document.getElementById('createAppointmentModal').style.display = "block";
-                        // };
-                        
-                    // CODIGO OPTIMISTA MEJORADO PARA NO ESPERAR EL LAG DE LIVEWIRE
-                        addButton.onclick = function (e) {
-                            e.stopPropagation();
-                            e.preventDefault();
+                        if (bloqueo) {
+                            // DÍA U HORA INHÁBIL: Botón en ROJO y sin link/acción
+                            addButton.className = 'btn btn-danger btn-sm p-0 day-slot-button';
+                            addButton.title = 'DÍA/HORARIO SIN CITA: ' + (bloqueo.motivo || 'INHÁBIL');
+                            addButton.style.cssText = `
+                                width: 22px;
+                                height: 22px;
+                                border-radius: 50%;
+                                opacity: 0;
+                                transition: opacity 0.2s ease;
+                                position: absolute;
+                                top: 2px;
+                                right: 2px;
+                                z-index: 10;
+                                cursor: not-allowed;
+                            `;
+                            addButton.onclick = function (e) {
+                                e.stopPropagation();
+                                e.preventDefault();
+                                return false;
+                            };
+                        } else {
+                            // DÍA Y HORA HÁBIL: Botón en VERDE normal
+                            addButton.className = 'btn btn-success btn-sm p-0 day-slot-button';
+                            addButton.style.cssText = `
+                                width: 22px;
+                                height: 22px;
+                                border-radius: 50%;
+                                opacity: 0;
+                                transition: opacity 0.2s ease;
+                                position: absolute;
+                                top: 2px;
+                                right: 2px;
+                                z-index: 10;
+                            `;
 
-                            // --- 1. PREPARACIÓN DE DATOS (JS PURO) ---
-                            
-                            // Formato Fecha YYYY-MM-DD
-                            let fYear = slotDateTime.getFullYear();
-                            let fMonth = String(slotDateTime.getMonth() + 1).padStart(2, '0');
-                            let fDay = String(slotDateTime.getDate()).padStart(2, '0');
-                            let fechaStr = `${fYear}-${fMonth}-${fDay}`;
+                            addButton.onclick = function (e) {
+                                e.stopPropagation();
+                                e.preventDefault();
 
-                            // Formato Hora Inicio HH:mm
-                            let hStart = String(slotDateTime.getHours()).padStart(2, '0');
-                            let mStart = String(slotDateTime.getMinutes()).padStart(2, '0');
-                            let horaStr = `${hStart}:${mStart}`;
+                                let hStart = String(slotDateTime.getHours()).padStart(2, '0');
+                                let mStart = String(slotDateTime.getMinutes()).padStart(2, '0');
+                                let horaStr = `${hStart}:${mStart}`;
 
-                            // Cálculo Hora Fin (+20 min)
-                            // Usamos timestamps para evitar errores de cambio de hora/día
-                            let endTimeObj = new Date(slotDateTime.getTime() + 20 * 60000); 
-                            let hEnd = String(endTimeObj.getHours()).padStart(2, '0');
-                            let mEnd = String(endTimeObj.getMinutes()).padStart(2, '0');
-                            let horaFinStr = `${hEnd}:${mEnd}`;
+                                let endTimeObj = new Date(slotDateTime.getTime() + 20 * 60000); 
+                                let hEnd = String(endTimeObj.getHours()).padStart(2, '0');
+                                let mEnd = String(endTimeObj.getMinutes()).padStart(2, '0');
+                                let horaFinStr = `${hEnd}:${mEnd}`;
 
-                            // Cálculo Tipo de Cita (Lógica espejo del Backend)
-                            let hour = slotDateTime.getHours();
-                            let tipoCitaCalc = 1; // Default
-                            if (hour === 14) tipoCitaCalc = 2; // Alergoide
-                            if (hour === 15) tipoCitaCalc = 3; // Acuosa
-                            if (hour === 16) tipoCitaCalc = 4; // Oral
+                                let hour = slotDateTime.getHours();
+                                let tipoCitaCalc = 1;
+                                if (hour === 14) tipoCitaCalc = 2; // Alergoide
+                                if (hour === 15) tipoCitaCalc = 3; // Acuosa
+                                if (hour === 16) tipoCitaCalc = 4; // Oral
 
+                                let inputFecha = document.getElementById('fecha');
+                                let inputHora = document.getElementById('hora');
+                                let inputHoraFin = document.getElementById('horafin');
+                                let selectTipo = document.getElementById('tipocita-select');
 
-                            // --- 2. ACTUALIZACIÓN VISUAL INMEDIATA (OPTIMISTIC UI) ---
+                                if (inputFecha) inputFecha.value = fechaStr;
+                                if (inputHora) inputHora.value = horaStr;
+                                if (inputHoraFin) inputHoraFin.value = horaFinStr;
 
-                            // A) Actualizar Inputs Directamente
-                            // Buscamos los inputs por ID (asegúrate de que tus inputs tengan estos IDs)
-                            let inputFecha = document.getElementById('fecha');
-                            let inputHora = document.getElementById('hora');
-                            let inputHoraFin = document.getElementById('horafin');
-                            let selectTipo = document.getElementById('tipocita-select');
+                                if (selectTipo) {
+                                    selectTipo.value = tipoCitaCalc;
+                                    selectTipo.dispatchEvent(new Event('change')); 
+                                    selectTipo.dispatchEvent(new Event('input'));
+                                }
+                                
+                                if (inputFecha) inputFecha.dispatchEvent(new Event('input'));
 
-                            if (inputFecha) inputFecha.value = fechaStr;
-                            if (inputHora) inputHora.value = horaStr;
-                            if (inputHoraFin) inputHoraFin.value = horaFinStr;
+                                window.selectedSlotDate = fechaStr;
+                                window.selectedSlotTime = horaStr;
 
-                            // B) Actualizar el Select y Disparar Reactividad de Alpine
-                            if (selectTipo) {
-                                selectTipo.value = tipoCitaCalc;
-                                // CRÍTICO: Disparar el evento 'change' manualmente hace que 
-                                // tu código Alpine (x-on:change="...") se ejecute al instante,
-                                // actualizando el texto del botón y los badges.
-                                selectTipo.dispatchEvent(new Event('change')); 
-                                selectTipo.dispatchEvent(new Event('input')); // Por seguridad para Livewire
-                            }
-                            
-                            // Disparar input events para otros campos si tienen lógica atada
-                            if (inputFecha) inputFecha.dispatchEvent(new Event('input'));
+                                document.getElementById('createAppointmentModal').style.display = "block";
 
-
-                            // --- 3. SINCRONIZACIÓN Y APERTURA ---
-
-                            // Guardamos variables globales para tu lógica existente (opcional si ya no las usas abajo)
-                            window.selectedSlotDate = fechaStr;
-                            window.selectedSlotTime = horaStr;
-
-                            // Abrimos el modal INMEDIATAMENTE. 
-                            // Como ya inyectamos los valores en el DOM, el usuario ve la info correcta.
-                            document.getElementById('createAppointmentModal').style.display = "block";
-
-                            // Enviamos los datos al backend para que el estado ($this->state) sea consistente.
-                            // Livewire procesará esto en segundo plano. Cuando responda, sobreescribirá
-                            // los valores, pero como son idénticos a los calculados, el usuario no notará nada.
-                            Livewire.dispatch('setSlotDateTime', { 
-                                fecha: fechaStr, 
-                                hora: horaStr 
-                            });
-                        };
+                                Livewire.dispatch('setSlotDateTime', { 
+                                    fecha: fechaStr, 
+                                    hora: horaStr 
+                                });
+                            };
+                        }
 
                         slot.style.position = 'relative';
                         slot.appendChild(addButton);
@@ -934,6 +876,9 @@
                         if (calendar && typeof calendar.refetchEvents === 'function') {
                             calendar.refetchEvents();
                         }
+                        if (calendar && calendar.view && calendar.view.type === 'timeGridDay') {
+                            addDayViewButtons();
+                        }
                         // Actualiza el doctor_id en el componente Livewire de crear cita
                         Livewire.dispatch('setDoctorId', { doctor_id: doctorFilter.value }); // para el livewire crear
                         Livewire.dispatch('setDoctorIdUpdate', { doctor_id: doctorFilter.value }); // para el livewire editar
@@ -945,9 +890,7 @@
                 var autoRefreshTimer;
 
                 function refreshCalendar() {
-                   
                     if (refreshButton) {
-                        
                         refreshButton.classList.add('refreshing');
                     }
               
@@ -1010,110 +953,78 @@
                 }
             });
 
-        //MODAL CREAR
+        // MODAL CREAR
 
         // Al guardar correctamente
-            Livewire.on('cita-creada', () => {
-                
-                const createModal = document.getElementById('createAppointmentModal');
-                if (createModal) {
-                    createModal.style.display = 'none';
-                    createModal.classList.remove('show', 'active');
-                }
-                const appointmentModal = document.getElementById('appointmentModal');
-                if (appointmentModal) {
-                    appointmentModal.style.display = 'none';
-                    appointmentModal.classList.remove('show', 'active');
-                }
-                Livewire.dispatch('reset-form');
-                // Espera 1 segundo antes de refrescar solo los eventos del calendario
-                                       setTimeout(function() {
-                                          
-                                            calendar.refetchEvents();
-                                           
-                                        }, 500);
-            });
+        Livewire.on('cita-creada', () => {
+            const createModal = document.getElementById('createAppointmentModal');
+            if (createModal) {
+                createModal.style.display = 'none';
+                createModal.classList.remove('show', 'active');
+            }
+            const appointmentModal = document.getElementById('appointmentModal');
+            if (appointmentModal) {
+                appointmentModal.style.display = 'none';
+                appointmentModal.classList.remove('show', 'active');
+            }
+            Livewire.dispatch('reset-form');
+            setTimeout(function() {
+                calendar.refetchEvents();
+            }, 500);
+        });
 
-                                    // Actualiza el botón ASISTE cuando el servidor confirme el cambio
-                                    Livewire.on('asiste-toggled', (payload) => {
-                                        var btn = document.getElementById('asisteToggleBtn');
-                                        if (!btn) return;
-                                        var asiste = Number(payload.asiste || 0);
-                                        if (asiste === 1) {
-                                            btn.className = 'btn btn-success';
-                                            btn.innerHTML = '<i class="bi bi-check-circle"></i> ASISTE (SI)';
-                                        } else {
-                                            btn.className = 'btn btn-danger';
-                                            btn.innerHTML = '<i class="bi bi-x-circle"></i> ASISTE (NO)';
-                                        }
-                                        // Si quieres cerrar el modal después de togglear, puedes hacerlo aquí
-                                        // document.getElementById('appointmentModal').style.display = 'none';
-                                    });
+        // Actualiza el botón ASISTE cuando el servidor confirme el cambio
+        Livewire.on('asiste-toggled', (payload) => {
+            var btn = document.getElementById('asisteToggleBtn');
+            if (!btn) return;
+            var asiste = Number(payload.asiste || 0);
+            if (asiste === 1) {
+                btn.className = 'btn btn-success';
+                btn.innerHTML = '<i class="bi bi-check-circle"></i> ASISTE (SI)';
+            } else {
+                btn.className = 'btn btn-danger';
+                btn.innerHTML = '<i class="bi bi-x-circle"></i> ASISTE (NO)';
+            }
+        });
 
-
-
- 
-
-
-            
         // Al dar clic en la X de cerrar
-            document.getElementById('closeCreateModal').onclick = function() {
-                
-                document.getElementById('createAppointmentModal').style.display = "none";
-                Livewire.dispatch('reset-form');
-            // Espera 1 segundo antes de refrescar solo los eventos del calendario
-                                        setTimeout(function() {
-                                            if (calendar && typeof calendar.refetchEvents === 'function') {
-                                                calendar.refetchEvents();
-                                            }
-                                        }, 500);
-        
-            };
+        document.getElementById('closeCreateModal').onclick = function() {
+            document.getElementById('createAppointmentModal').style.display = "none";
+            Livewire.dispatch('reset-form');
+            setTimeout(function() {
+                if (calendar && typeof calendar.refetchEvents === 'function') {
+                    calendar.refetchEvents();
+                }
+            }, 500);
+        };
 
         // MODAL EDITAR
 
-        
-
-    // Al guardar correctamente
-    // Si quieres cerrar el modal editar al crear cita, descomenta la siguiente línea:
-    Livewire.on('cita-modificada', () => {
-         document.getElementById('editarAppointmentModal').style.display = 'none';
-           Livewire.dispatch('reset-form-editar');
-           // Espera 1 segundo antes de refrescar solo los eventos del calendario
-                                        setTimeout(function() {
-                                          
-                                            calendar.refetchEvents();
-                                           
-                                        }, 500);
-     });
+        Livewire.on('cita-modificada', () => {
+            document.getElementById('editarAppointmentModal').style.display = 'none';
+            Livewire.dispatch('reset-form-editar');
+            setTimeout(function() {
+                calendar.refetchEvents();
+            }, 500);
+        });
             
         // Al dar clic en la X de cerrar
         document.getElementById('closeEditarModal').onclick = function() {
             document.getElementById('editarAppointmentModal').style.display = "none";
             Livewire.dispatch('reset-form-editar');
-           
-                                         
         };
 
-
- // Al dar clic en  cerrar del editar modal
+        // Al dar clic en cerrar del editar modal
         document.getElementById('closeEditarModal2').onclick = function() {
             document.getElementById('editarAppointmentModal').style.display = "none";
             Livewire.dispatch('reset-form-editar');
-           
-                                         
         };
 
-
-         // Al dar clic en  cerrar del editar Crear
+        // Al dar clic en cerrar del modal Crear
         document.getElementById('closeEditarModal3').onclick = function() {
             document.getElementById('createAppointmentModal').style.display = "none";
             Livewire.dispatch('reset-form');
-           
-                                         
         };
-
-
 
         </script>
 
@@ -1158,4 +1069,3 @@
 </script>
     
     @endsection
-

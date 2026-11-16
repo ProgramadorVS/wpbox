@@ -5,21 +5,17 @@ namespace App\Livewire;
 use Livewire\Component;
 use Livewire\Attributes\On;
 use App\Models\Appointment;
+use App\Models\DiaSinCita;
 use Illuminate\Support\Facades\Log;
- 
 
 class Calendar extends Component 
-    // Este método se ejecuta automáticamente cuando cambia state.doctor_id
 {
-     public $companyLabels = [];
-    // Note: toggle-asiste handled via plain JS/fetch now, not via Livewire listener.
+    public $companyLabels = [];
 
-     public function mount()
+    public function mount()
     {
-            // Obtener labels personalizados solo una vez
         // Si no hay sesión activa, redirigimos al login para evitar errores al acceder a auth()->user()
         if (!auth()->check()) {
-            // En Livewire, redirigir desde mount se hace con redirect()->route()
             redirect()->route('login');
             return;
         }
@@ -33,17 +29,27 @@ class Calendar extends Component
             'label_responsable_name_singular' => $company?->getConfig('label_responsable_name_singular', 'DOCTOR'),
             'label_responsable_name_plural' => $company?->getConfig('label_responsable_name_plural', 'DOCTORES'),
         ];
-
     }
+
     public function render()
     {
-        return view('livewire.calendar' );
+        $companyId = session('company_id') ?? (auth()->user()->company_id ?? 6);
+
+        $diasSinCita = DiaSinCita::where('company_id',$companyId)
+            ->whereDate('fecha', '>=', now()->toDateString())
+            ->get([
+                'id',
+                'doctor_id',
+                'fecha',
+                'todo_el_dia',
+                'hora_inicio',
+                'hora_fin',
+                'bloquea_vacunas',
+                'motivo'
+            ]);
+
+        return view('livewire.calendar', [
+            'diasSinCita' => $diasSinCita,
+        ]);
     }
-
-    
-
-
-
-
-
 }

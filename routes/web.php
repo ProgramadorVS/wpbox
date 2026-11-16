@@ -10,6 +10,8 @@ use Illuminate\Support\Facades\Route;
 use Spatie\WelcomeNotification\WelcomesNewUsers;
 use App\Http\Controllers\CitaController;
 use App\Http\Controllers\ConfigCampaniaController;
+use App\Models\DoctorServicio;
+use App\Models\Doctor;
 
 /*
 |--------------------------------------------------------------------------
@@ -20,7 +22,16 @@ use App\Http\Controllers\ConfigCampaniaController;
 | routes are loaded by the RouteServiceProvider within a group which
 | contains the "web" middleware group. Now create something great!
 |
+
 */
+
+
+
+Route::middleware(['auth'])->group(function () {
+    Route::get('/doctor-servicios', function () {
+        return view('appointments.doctor-servicios');
+    })->name('doctor_servicios.index');
+});
 // ABRIR LA CONFIGURACION DE CAMPAÑAS
 
 Route::get('/campanias', [ConfigCampaniaController::class, 'index'])
@@ -38,6 +49,11 @@ Route::get('calendario/data', [App\Http\Controllers\CalendarController::class, '
  
 // Listado de citas (GET)
 Route::get('appointments', [App\Http\Controllers\AppointmentsController::class, 'index'])->name('appointments.index');
+
+
+Route::get('/dias-sin-cita', function () {
+    return view('appointments.dias-sin-cita');
+})->middleware(['auth'])->name('dias_sin_cita.index');
 
 
 
@@ -58,6 +74,7 @@ Route::middleware('web', WelcomesNewUsers::class)->group(function () {
     Route::post('welcome/{user}', [MyWelcomeController::class, 'savePassword']);
 });
 
+ 
 //AUTH
 Route::middleware('web')->group(function () {
     Route::get('/login/google', [SocialController::class, 'googleRedirectToProvider'])->name('google.login');

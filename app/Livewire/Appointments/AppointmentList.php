@@ -2,14 +2,11 @@
 
 namespace App\Livewire\Appointments;
 
- 
 use App\Models\Appointment;
 use Carbon\Carbon;
 use Livewire\Component;
 use Livewire\WithPagination;
-use App\Models\Doctor; // Asegúrate de importar el modelo Doctor
-
- 
+use App\Models\Doctor;
 
 class AppointmentList extends Component
 { 
@@ -20,13 +17,21 @@ class AppointmentList extends Component
     public $doctor_id = null;
     public $asiste = null;
     public $fecha = null;
-    public $tipocita = null; // Nueva propiedad para el filtro
+    public $tipocita = null;
+    public $origen_registro = null;
     public $fecha_fin = null;
-    public $contact_name = ''; // Nuevo campo para búsqueda por nombre
+    public $contact_name = '';
 
-    protected $queryString = ['status_id', 'doctor_id', 'fecha', 'contact_name','asiste', 'tipocita'];  // Agregamos los nuevos parámetros
+    protected $queryString = [
+        'status_id',
+        'doctor_id',
+        'fecha',
+        'contact_name',
+        'asiste',
+        'tipocita',
+        'origen_registro'
+    ];
 
-  
     public function getEstadoAgenda($whatscita_agenda)
     {
         $estados = [
@@ -43,8 +48,6 @@ class AppointmentList extends Component
 
         return $estados[$whatscita_agenda] ?? ['label' => 'Desconocido', 'class' => 'badge bg-secondary'];
     }
- 
-
 
     public function getEstadoConfirma($whatscita_confirma)
     {
@@ -75,43 +78,35 @@ class AppointmentList extends Component
         return $tipos[$tipocita] ?? 'N/A';
     }
 
-
     public function mount()
     {
-        // If the session expired or user is not authenticated, redirect to login
         if (!auth()->check()) {
-            // Use redirect so the user lands back on the login page
             return redirect()->route('login');
         }
 
         if (!$this->fecha) {
-            // Obtener el lunes de la semana actual
             $this->fecha = now()->startOfWeek(Carbon::MONDAY)->format('Y-m-d');
         }
         if (!$this->fecha_fin) {
-            // Obtener el domingo de la semana actual
             $this->fecha_fin = now()->endOfWeek(Carbon::SUNDAY)->format('Y-m-d');
         }
     }
 
-
     public function updated($property)
     {
-        if (in_array($property, ['status_id', 'doctor_id', 'fecha','fecha_fin', 'contact_name','asiste', 'tipocita'])) {
+        if (in_array($property, ['status_id', 'doctor_id', 'fecha', 'fecha_fin', 'contact_name', 'asiste', 'tipocita', 'origen_registro'])) {
             $this->resetPage();
         }
     }
 
- 
-     public function clearFilters()
+    public function clearFilters()
     {
-        $this->reset(['status_id', 'doctor_id', 'fecha', 'fecha_fin','contact_name','asiste', 'tipocita']);
+        $this->reset(['status_id', 'doctor_id', 'fecha', 'fecha_fin', 'contact_name', 'asiste', 'tipocita', 'origen_registro']);
         $this->resetPage();
     }
 
     public function render()
     {
-        // Guard: if the user session expired, redirect to login instead of throwing
         if (!auth()->check()) {
             return redirect()->route('login');
         }
@@ -127,8 +122,8 @@ class AppointmentList extends Component
                 return $query->whereBetween('fecha', [$this->fecha, $this->fecha_fin]);
             })
             ->when($this->contact_name, function ($query, $name) {
-                return $query->whereHas('contact', function($q) use ($name) {
-                    $q->where('name', 'like', '%'.$name.'%');
+                return $query->whereHas('contact', function ($q) use ($name) {
+                    $q->where('name', 'like', '%' . $name . '%');
                 });
             })
             ->when(is_numeric($this->asiste), function ($query) {
@@ -137,13 +132,14 @@ class AppointmentList extends Component
             ->when($this->tipocita, function ($query, $tipocita) {
                 return $query->where('tipocita', $tipocita);
             })
+            ->when(is_numeric($this->origen_registro), function ($query) {
+                return $query->where('origen_registro', $this->origen_registro);
+            })
             ->orderBy('fecha', 'asc')
             ->orderBy('hora', 'asc');
 
-
         $data['appointments'] = $query->paginate(10);
 
-        // Totales considerando todos los filtros excepto status
         $filteredQuery = clone $query;
         $data['appointmentCount'] = $filteredQuery->count();
         $data['appointmentScheduledCount'] = $filteredQuery->clone()->where('status_id', 1)->count();
@@ -152,9 +148,8 @@ class AppointmentList extends Component
         
         $data['doctors'] = Doctor::orderBy('name')->get();
 
-    // Obtener la compañía actual (defensivo: auth()->user() ya verificado arriba)
-    $user = auth()->user();
-    $company = $user ? $user->company : null;
+        $user = auth()->user();
+        $company = $user ? $user->company : null;
      
         $data['companyLabels'] = [
             'label_contact_name_full' => $company->getConfig('label_contact_name_full', 'NOMBRE DEL PACIENTE'),
@@ -163,11 +158,8 @@ class AppointmentList extends Component
             'label_responsable_name_full' => $company->getConfig('label_responsable_name_full', 'NOMBRE DEL DOCTOR'),
             'label_responsable_name_singular' => $company->getConfig('label_responsable_name_singular', 'DOCTOR'),
             'label_responsable_name_plural' => $company->getConfig('label_responsable_name_plural', 'DOCTORES'),
-            // Puedes agregar más labels aquí si lo requieres
         ];
-        //asi se pasa el valor en la vista {{ $companyLabels['label_contact_name_full'] }}
  
         return view('livewire.appointments.appointment-list', $data);
     }
-
 }

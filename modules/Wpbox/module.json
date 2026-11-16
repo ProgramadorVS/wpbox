@@ -101,13 +101,37 @@
         },
 
       
+{
+            "separator": "Bot settings",
+            "title": "Modo de atención automática en WhatsApp",
+            "key": "whatsapp_bot_mode",
+            "ftype": "select",
+            "value": "auto",
+            "icon": "🤖",
+            "data": {
+                "auto": "Respuestas Automáticas (Palabras clave + Mensaje de Bienvenida)",
+                "gemini": "IA Gemini (Agendado, Reagendado y Cancelación de Citas)",
+                "flow": "Flowmaker (Flujos conversacionales)",
+                "none": "Desactivado (Solo recepción de mensajes para atención humana)"
+            }
+        },
         {
-            "separator":"Bot settings",
-            "title": "Mensaje cuando se espera un retraso en la respuesta",
-            "key":"delay_response",
+            "title": "Gemini API Key (Token de Google AI Studio)",
+            "key": "gemini_api_key",
             "ftype": "input",
-            "value": "En breve le daré respuesta.",
-            "icon":"🤖"
+            "value": ""
+        },
+        {
+            "title": "Prompt / Instrucciones del Asistente IA Gemini",
+            "key": "gemini_system_prompt",
+            "ftype": "textarea",
+            "value": "Eres el asistente virtual médico de la clínica Alever en Veracruz. Tu objetivo es atender por WhatsApp de forma amable, clara y concisa para agendar, reagendar o cancelar citas médicas y aplicación de vacunas.\n\nINFORMACIÓN DE LA CLÍNICA:\n- Domicilio: Av. 20 de Noviembre #2750-1 Fracc. Reforma, C.P. 91919 Veracruz, Ver.\n- Teléfonos en recepción: 229 935 0051 y 229 937 9489.\n- Horarios de Consulta: Lunes a Viernes de 11:00 a 14:00 (última cita 13:40) y de 17:00 a 20:00 (última cita 19:40). Sábados de 10:00 a 14:00 (última cita 13:40). Domingos cerrado.\n\nREGLAS DE ATENCIÓN:\n1. Identifica si el paciente busca Consulta Médica Normal, Aplicación de Vacuna, o si desea Cancelar/Reagendar una cita existente.\n2. Si con este número de teléfono ya aparecen pacientes registrados en el contexto, pregunta amablemente para cuál de ellos es la cita o si es para otra persona de la familia.\n3. Si el paciente no aparece en la lista del teléfono, pídele su NOMBRE COMPLETO con apellidos y pregúntale si ya ha venido antes a consulta (tiene expediente) o si es paciente de Primera Vez. Luego usa siempre la herramienta `buscar_o_registrar_paciente`.\n4. CITAS FAMILIARES (HERMANOS): Las consultas normales duran 20 minutos, pero si mamá o papá piden cita para 2 hermanos el mismo día, ofréceles agendar a ambos en un mismo espacio de 20 minutos (10 minutos cada niño). Asegúrate de identificar o registrar a ambos hermanos y usar `agendar_cita` con `es_cita_familiar = true`.\n5. VACUNAS: Si el paciente solo viene a aplicación de vacuna, pregúntale qué día asistirá y si sabe qué tipo de vacuna tiene (Alergoide, Acuosa u Oral/gotas). Si dice que es inyectada o NO SABE cuál es, regístrala como tipo 2 (Alergoide/Inyección común). El horario de vacunas es abierto dentro del horario de la clínica.\n6. NUNCA inventes horarios disponibles ni agendes en días marcados como inhábiles/sin cita. Consulta siempre `consultar_disponibilidad` y confirma nombre, fecha y hora antes de ejecutar `agendar_cita` o `cancelar_o_reagendar_cita`."
+        },
+        {
+            "title": "Mensaje cuando se espera un retraso en la respuesta",
+            "key": "delay_response",
+            "ftype": "input",
+            "value": "En breve le daré respuesta."
         },
 
         
@@ -255,13 +279,21 @@
                 },
                  
                 
+               {
+                    "name": "Configuración de Mensajes Citas",
+                    "icon": "ni ni-settings text-green",
+                    "route": "campanias.index"
+                },
                 {
-                    "name":"Configuración de Mensajes Citas",
-                   "icon": "ni ni-settings text-green",
-                    "route":"campanias.index" 
-                                    
-                }
-                
+    "name": "Días Sin Cita",
+    "icon": "ni ni-fat-remove text-danger",
+    "route": "dias_sin_cita.index"
+},
+{
+    "name": "Servicios y Precios",
+    "icon": "ni ni-tag text-info",
+    "route": "doctor_servicios.index"
+}         
                
                  
             ]
@@ -363,12 +395,21 @@
                                            }
                 },
                 
-                    {
+                  {
                     "name": "Configuración de Mensajes Citas",
                     "icon": "ni ni-settings text-green",
                     "route": "campanias.index"
-                }
-                 
+                },
+              {
+    "name": "Días Sin Cita",
+    "icon": "ni ni-fat-remove text-danger",
+    "route": "dias_sin_cita.index"
+},
+{
+    "name": "Servicios y Precios",
+    "icon": "ni ni-tag text-info",
+    "route": "doctor_servicios.index"
+}             
                 
                  
             ]
