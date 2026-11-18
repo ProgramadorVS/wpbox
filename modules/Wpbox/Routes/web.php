@@ -40,6 +40,7 @@ use Modules\Wpbox\Http\Controllers\CampaignsTypesController;
 
         Route::prefix('wpbox')->group(function() {
             Route::get('/', 'WpboxController@index');
+            
         });
 
     Route::group([
@@ -146,7 +147,7 @@ use Modules\Wpbox\Http\Controllers\CampaignsTypesController;
                 Route::post('updateAIBot', 'APIController@updateAIBot');
                 Route::get('contact-groups-and-custom-fields/{contact}', 'APIController@getContactGroupsAndCustomFields');
                 Route::get('notes/{contact}', 'APIController@getNotes');
-																   
+				Route::post('send-contact-template/{contact}', 'ChatController@sendDefaultContactTemplate');												   
 
             });
         });
@@ -182,7 +183,7 @@ use Modules\Wpbox\Http\Controllers\CampaignsTypesController;
             Route::post('makeContact', 'APIController@contactApiMake');
 			Route::post('sendcampaigns', 'APIController@sendCampaignMessageToPhoneNumber');  
 																					 
-
+            Route::get('chat-status/{contact}', 'ChatController@chatMessageStatuses');  
     
 			//getSingleContact
             Route::get('getSingleContact', 'APIController@getSingleContact');

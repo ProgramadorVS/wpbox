@@ -1,694 +1,747 @@
 <script>
     "use strict";
-    var chatList=null;
-    var lastmessagetime="none";
-    var chatMessages={};
+    var chatList = null;
+    var lastmessagetime = "none";
+    var chatMessages = {};
+    var chatHasMore = {};
     var pusherConn = null;
     var pusherConnForUpdates = null;
     var channel = null;
-    var channelUpdate=null;
-    var pusherActiveChat=null;
-    var companyID="<?php echo auth()->user()->company_id; ?>";
+    var channelUpdate = null;
+    var pusherActiveChat = null;
+    var companyID = "<?php echo auth()->user()->company_id; ?>";
     var serverTimezone = "<?php echo config('app.timezone'); ?>";
-    var pusherAvailable=false;
+    var pusherAvailable = false;
+    var emojiPickerInitialized = false;
+    var statusPollingInterval = null;
 
+    var initEmojiPicker = function() {
+        if (emojiPickerInitialized) return;
+        var btn = document.querySelector('#emoji-btn');
+        var input = document.querySelector('#message');
 
- 
+        if (typeof EmojiPicker !== 'undefined' && btn && input) {
+            emojiPickerInitialized = true;
+            new EmojiPicker({
+                trigger: [
+                    {
+                        selector: '#emoji-btn',
+                        insertInto: ['#message']
+                    }
+                ],
+                closeButton: true,
+                specialButtons: 'green'
+            });
 
-    var initPusher=function(){
+            document.addEventListener('click', function(e) {
+                if (e.target && e.target.closest('.fg-emoji-picker-item, .fg-emoji-picker')) {
+                    setTimeout(function() {
+                        var msgInput = document.getElementById('message');
+                        if (msgInput && chatList) {
+                            chatList.activeMessage = msgInput.value;
+                        }
+                    }, 50);
+                }
+            });
+        }
+    };
+
+    var initPusher = function() {
         if (typeof Pusher !== 'undefined') {
-            // The variable is defined
-            // You can safely use it here
             Pusher.logToConsole = false;
 
             pusherConn = new Pusher(PUSHER_APP_KEY, {
                 cluster: PUSHER_APP_CLUSTER
             });
-            pusherAvailable=true;
+            pusherAvailable = true;
 
             pusherConnForUpdates = new Pusher(PUSHER_APP_KEY, {
                 cluster: PUSHER_APP_CLUSTER
             });
 
-            //Bind to new chat list update
-            channelUpdate = pusherConnForUpdates.subscribe('chatupdate.'+companyID);
+            channelUpdate = pusherConnForUpdates.subscribe('chatupdate.' + companyID);
             channelUpdate.bind('general', chatListUpdate);
-
-            
-
         } else {
-            // Pusher
-            js.notify("Error: Pusher is not defined. Chat will not load new messages. Please check documentation","danger");
-        }
-    }
-
-
-    var connectToChannel=function(chatID){
-        if(pusherActiveChat!=chatID && pusherAvailable){
-            if(channel!=null){
-                //Change chat, release old one
-                channel.unsubscribe();
-                channel.unbind('general', receivedMessageInPusher);
-            }
-            //Set active chat
-            pusherActiveChat=chatID;
-
-            //Bind to new chat
-            channel = pusherConn.subscribe('chat.'+chatID);
-            channel.bind('general', receivedMessageInPusher);
-
-            
-
-        }else{
-            //Same chat, no changes
-        }
-    }
-
-
-var receivedMessageInPusherNO = function(data) {
-    // data.contact es solo el ID
-    const contactId = typeof data.contact === 'object' ? data.contact.id : data.contact;
-
-    // Pide el contacto actualizado al backend
-    axios.get('/api/wpbox/chat-contact/' + contactId)
-        .then(function(response) {
-            const updatedContact = response.data.data;
-
-            // Actualiza el contacto en los arrays
-            const index = chatList.all.findIndex(item => item.id === updatedContact.id);
-            if (index !== -1) {
-                Vue.set(chatList.all, index, updatedContact);
-
-                // También actualiza en contacts si está filtrado
-                const contactsIndex = chatList.contacts.findIndex(item => item.id === updatedContact.id);
-                if (contactsIndex !== -1) {
-                    Vue.set(chatList.contacts, contactsIndex, updatedContact);
-                }
-            }
-
-            chatList.reorderContacts();
-
-            // Si es el chat activo, actualiza mensajes y el objeto activo
-            if (chatList.activeChat.id === updatedContact.id) {
-                if (!chatMessages[updatedContact.id]) {
-                    chatMessages[updatedContact.id] = [];
-                }
-                chatMessages[updatedContact.id].push(data.message);
-                chatList.messages = chatMessages[updatedContact.id];
-
-                // Actualiza el objeto activoChat con los nuevos datos (grupos, fields, etc)
-                chatList.activeChat = updatedContact;
-
-                // Forzar actualización de Vue
-                chatList.$forceUpdate();
-
-                // Scroll automático
-                setTimeout(() => {
-                    $('#chatMessages').scrollTop($('#chatMessages')[0].scrollHeight);
-                }, 100);
-            }
-
-            // Reproducir sonido si es mensaje nuevo
-            if (chatList.activeChat.id !== updatedContact.id) {
-                playSound();
-            }
-        });
-};
-
-
-
-    var receivedMessageInPusher = function(data) {
-    // Actualizar lista de contactos
-    const index = chatList.all.findIndex(item => item.id === data.contact.id);
-    if (index !== -1) {
-        chatList.all[index].last_message = data.message.value;
-        chatList.all[index].last_reply_at = data.message.created_at;
-        chatList.all[index].is_last_message_by_contact = 1;
-    }
-
-    chatList.reorderContacts();
-
-    // Si es el chat activo, actualizar mensajes
-    if (chatList.activeChat.id === data.contact.id) {
-        if (!chatMessages[data.contact.id]) {
-            chatMessages[data.contact.id] = [];
-        }
-        chatMessages[data.contact.id].push(data.message);
-        chatList.messages = chatMessages[data.contact.id];
-        
-        // Forzar actualización de Vue
-        chatList.$forceUpdate();
-        
-        // Scroll automático
-        setTimeout(() => {
-            $('#chatMessages').scrollTop($('#chatMessages')[0].scrollHeight);
-        }, 100);
-    }
-    
-    // Reproducir sonido si es mensaje nuevo
-    if (chatList.activeChat.id !== data.contact.id) {
-        playSound();
-    }
-};
-
-    var chatListUpdate=function(data){
-        
-        
-        if(data.contact!==chatList.activeChat.id){
-            
-            getChatsJS();
-        }else{
-            //Same chat
-            
+            js.notify("Error: Pusher is not defined. Chat will not load new messages. Please check documentation", "danger");
         }
     };
 
-
-    
-
-
-    
-
-    var getChatJS=function(contact_id){
-        if(chatMessages[contact_id]){
-            //Previous messages
-            chatList.messages=chatMessages[contact_id];
+    var connectToChannel = function(chatID) {
+        if (pusherActiveChat != chatID && pusherAvailable) {
+            if (channel != null) {
+                channel.unsubscribe();
+                channel.unbind('general', receivedMessageInPusher);
+            }
+            pusherActiveChat = chatID;
+            channel = pusherConn.subscribe('chat.' + chatID);
+            channel.bind('general', receivedMessageInPusher);
         }
-        axios.get('/api/wpbox/chat/'+contact_id).then(function (response) {
-            var messages=response.data.data;
-            messages=messages.reverse();
-            chatMessages[contact_id]=messages;
-            chatList.messages=chatMessages[contact_id];
-        }).catch(function (error) {
-            
+    };
+
+    var receivedMessageInPusher = function(data) {
+        const index = chatList.all.findIndex(item => item.id === data.contact.id);
+        if (index !== -1) {
+            chatList.all[index].last_message = data.message.value;
+            chatList.all[index].last_reply_at = data.message.created_at;
+            chatList.all[index].is_last_message_by_contact = data.message.is_message_by_contact ? 1 : 0;
+        }
+
+        chatList.reorderContacts();
+        chatList.filterContacts();
+
+        if (chatList.activeChat && chatList.activeChat.id === data.contact.id) {
+            if (!chatMessages[data.contact.id]) {
+                chatMessages[data.contact.id] = [];
+            }
+
+            const list = chatMessages[data.contact.id];
+            const exactIndex = list.findIndex(m => m.id === data.message.id);
+            if (exactIndex !== -1) {
+                // Si ya existe, actualizar su status por si cambió
+                chatList.$set(list[exactIndex], 'status', data.message.status);
+                return;
+            }
+
+            const tempIndex = list.findIndex(m => String(m.id).startsWith('temp_') && m.value === data.message.value);
+            if (tempIndex !== -1) {
+                chatList.$set(list, tempIndex, data.message);
+                return;
+            }
+
+            list.push(data.message);
+            chatList.messages = list;
+
+            chatList.$nextTick(() => {
+                chatList.scrollToBottomOfChat();
+            });
+        } else if (data.message.is_message_by_contact == 1) {
+            playSound();
+        }
+    };
+
+    var chatListUpdate = function(data) {
+        if (!chatList.activeChat || data.contact !== chatList.activeChat.id) {
+            getChatsJS();
+        }
+    };
+
+    // Refresca en tiempo real las palomitas (enviado, entregado, leído) del chat activo
+    var pollActiveChatStatuses = function() {
+        if (document.hidden || !chatList || !chatList.activeChat || !chatList.activeChat.id) {
+            return;
+        }
+
+        const contactId = chatList.activeChat.id;
+        const currentMessages = chatMessages[contactId];
+        if (!currentMessages || currentMessages.length === 0) {
+            return;
+        }
+
+        axios.get('/api/wpbox/chat-status/' + contactId).then(function(response) {
+            if (response.data && response.data.status && Array.isArray(response.data.data)) {
+                response.data.data.forEach(function(updatedItem) {
+                    const msg = currentMessages.find(m => m.id === updatedItem.id);
+                    if (msg) {
+                        if (msg.status !== updatedItem.status) {
+                            chatList.$set(msg, 'status', updatedItem.status);
+                        }
+                        if (updatedItem.error && msg.error !== updatedItem.error) {
+                            chatList.$set(msg, 'error', updatedItem.error);
+                        }
+                    }
+                });
+            }
+        }).catch(function() {});
+    };
+
+    var getChatJS = function(contact_id) {
+        if (chatMessages[contact_id]) {
+            chatList.messages = chatMessages[contact_id];
+            chatList.hasMoreMessages = !!chatHasMore[contact_id];
+            chatList.$nextTick(() => {
+                chatList.scrollToBottomOfChat();
+            });
+        }
+        axios.get('/api/wpbox/chat/' + contact_id).then(function(response) {
+            var messages = response.data.data;
+            messages = messages.reverse();
+            chatMessages[contact_id] = messages;
+            chatHasMore[contact_id] = !!response.data.has_more;
+
+            if (chatList.activeChat && chatList.activeChat.id === contact_id) {
+                chatList.messages = chatMessages[contact_id];
+                chatList.hasMoreMessages = chatHasMore[contact_id];
+                chatList.$nextTick(() => {
+                    chatList.scrollToBottomOfChat();
+                });
+            }
+        }).catch(function(error) {
+            console.error(error);
         });
 
         connectToChannel(contact_id);
-        
-        
-    }
+    };
 
-    var getChatsJS=function(){
-        axios.get('/api/wpbox/chats/'+lastmessagetime).then(function (response) {
-            if(response.data.status){
-                var initialChatLoad=chatList.contacts.length==0;
-                chatList.contacts=response.data.data;
-                chatList.all=response.data.data;
+    var getChatsJS = function() {
+        axios.get('/api/wpbox/chats/' + lastmessagetime).then(function(response) {
+            if (response.data.status) {
+                var initialChatLoad = chatList.all.length == 0;
+                chatList.all = response.data.data;
+                chatList.contactos = response.data.data;
+                chatList.filterContacts();
 
-                if(chatList.contacts.length>0){
-                    
-                    if(chatList.activeChat.id==null){
-                        /*getChatJS(chatList.contacts[0].id);
-                        chatList.contacts[0].isActive=true;
-                        chatList.activeChat=chatList.contacts[0];*/
-                    }else{
-                        //Stays the same last active chat
-                        const index = chatList.contacts.findIndex(item => item.id === chatList.activeChat.id);
+                if (chatList.all.length > 0) {
+                    if (chatList.activeChat && chatList.activeChat.id != null) {
+                        const index = chatList.all.findIndex(item => item.id === chatList.activeChat.id);
                         if (index !== -1) {
-                            chatList.contacts[index].name = chatList.contacts[index].name+" ";
-                            chatList.contacts[index].isActive = true;
+                            chatList.all[index].isActive = true;
+                            chatList.activeChat = chatList.all[index];
                         }
                     }
-                    lastmessagetime=chatList.contacts[0].last_reply_at; 
-                    
-                    //Play Sound
-                    if(!initialChatLoad){
+                    lastmessagetime = chatList.all[0].last_reply_at;
+
+                    if (!initialChatLoad) {
                         playSound();
                     }
-                    
-
                 }
             }
-            
-        }).catch(function (error) {
-            
+        }).catch(function(error) {
+            console.error(error);
         });
-    }
+    };
 
     function playSound() {
         var audio = new Audio('/vendor/meta/pling.mp3');
-        audio.play();
+        audio.play().catch(() => {});
     }
 
-    function escapeSingleQuotesInJSON(jsonString) {
-        // Use a regular expression to find and replace single quotes inside string values
-        const escapedJSONString = jsonString.replace(/"([^"]*?)":\s*"([^"]*?)"/g, function(match, key, value) {
-            const escapedValue = value.replace(/'/g, "\\'");
-            return `"${key}": "${escapedValue}"`;
-        });
-
-        return escapedJSONString;
-    }
-
-    
-
-    window.onload = function () {
-      
-      moment.locale('es')
-       
+    document.addEventListener('DOMContentLoaded', function() {
+        moment.locale('es');
         initPusher();
-        getChatsJS();
 
-        //Emojy
-        new EmojiPicker({
-            trigger: [
-                {
-                    selector: '#emoji-btn',
-                    insertInto: ['#message'] // If there is only one '.selector', than it can be used without array
-                }
-            ],
-           
-            closeButton: true,
-            specialButtons: 'green' // #008000, rgba(0, 128, 0);
-        });
+        Vue.config.devtools = true;
 
-        //VUE Chat list
-        Vue.config.devtools=true;
-        
+        var initialContacts = @json($contactos);
+        if (initialContacts && initialContacts.length > 0) {
+            lastmessagetime = initialContacts[0].last_reply_at;
+        }
+
         chatList = new Vue({
-        el: '#chatList',
-        data: {
-           
-            //templates: @json($templates),
-            //replies: @json($replies),
-            users: @json($users),
-            contactos: @json($contactos),
-            
-            currentUserID: "{{auth()->user()->id}}",
-            contacts: [],
-            all:[],
-            grupos: @json($grupos), // Pasamos los grupos al Vue
-            
-            activeChat:{},
-            contactGroups: {}, // Mapa de contactId a groupId
-            messages:[],
-           
-            activeMessage:"",
-            selectedImage: null,
-            selectedFile: null,
-            filterText: '',
-            filterTemplates: '',
-            mobileChat:window.innerWidth<768,
-            conversationsShown:true,
-            tab:"all",
-        },
+            el: '#chatList',
+            data: {
+                templates: @json($templates ?? []),
+                replies: @json($replies ?? []),
+                users: @json($users),
+                contactos: initialContacts,
+                all: initialContacts,
+                contacts: initialContacts,
+                grupos: @json($grupos),
+                currentUserID: "{{ auth()->user()->id }}",
 
-        
+                activeChat: {},
+                contactGroups: {},
+                messages: [],
+                hasMoreMessages: false,
+                loadingOlderMessages: false,
+                sendingTemplate: false,
 
-        errorCaptured(err, component, info) {
-            console.error('An error occurred:', err);
-            console.error('Component in which error occurred:', component);
-            console.error('Additional information:', info);
-            return false; // this ensures that we still get the default behavior
-        },
-       computed: {
-            filteredReplies() {
-                const filterText = this.filterText.toLowerCase();
-                return this.replies.filter(item => item.name.toLowerCase().includes(filterText));
-            },
-            filteredTemplates() {
-                const filterTemplates = this.filterTemplates.toLowerCase();
-                return this.templates.filter(item => item.name.toLowerCase().includes(filterTemplates));
+                activeMessage: "",
+                searchQuery: "",
+                selectedImage: null,
+                selectedFile: null,
+                filterText: '',
+                filterTemplates: '',
+                mobileChat: window.innerWidth < 768,
+                conversationsShown: true,
+                tab: "all",
             },
 
-
-
-
-            newCount(){
-             return this.all.filter(contact => contact.is_last_message_by_contact).length;
-              },
-            mineCount(){
-                return this.all.filter(contact => contact.user_id==this.currentUserID).length;
-            },
-            allCount(){
-                return this.all.length;
-            },
-            activeContact() {
-            return this.contactos.find(contacto => contacto.id === this.activeChat.id) || {};
-        },
-        },
-        methods: {
-
-
-            reorderContacts() {
-                this.contacts.sort((a, b) => {
-                    // Si alguno no tiene last_reply_at, ponlo al final
-                    if (!a.last_reply_at) return 1;
-                    if (!b.last_reply_at) return -1;
-                    return new Date(b.last_reply_at) - new Date(a.last_reply_at);
-                });
-                this.all.sort((a, b) => {
-                    if (!a.last_reply_at) return 1;
-                    if (!b.last_reply_at) return -1;
-                    return new Date(b.last_reply_at) - new Date(a.last_reply_at);
-                });
+            mounted() {
+                // Sincronizar palomitas de lectura/entrega cada 4 segundos en segundo plano
+                statusPollingInterval = setInterval(() => {
+                    pollActiveChatStatuses();
+                }, 4000);
             },
 
-
-
-
-        groupNewCount(groupId) {
-              // Filtra los contactos del grupo que tengan mensajes sin contestar
-                 const grupo = this.grupos.find(g => g.id === groupId);
-             if (!grupo) return 0;
-                 // Solo cuenta los contactos del grupo que estén en this.all y tengan is_last_message_by_contact
-                 return grupo.contacts.filter(contactGrupo =>
-                     this.all.some(contacto =>
-                     contacto.id === contactGrupo.id && contacto.is_last_message_by_contact
-                    )
-                      ).length;
+            errorCaptured(err, component, info) {
+                console.error('An error occurred:', err, info);
+                return false;
             },
 
-            mineMessages:function(){
-                this.tab="mine";
-                this.filterContacts();
-            },
-            allMessages:function(){
-                this.tab="all";
-                this.filterContacts();
-            },
-            newMessages:function(){
-                this.tab="new";
-                this.filterContacts();
-            },
-            getGroupsForContact(contactId) {
-            const contacto = this.contactos.find(c => c.id === contactId);
-            return contacto ? contacto.groups : [];
-        },
-
-        getGroupNameForActiveChat() {
-            if (!this.activeChat) return 'SIN GRUPO';
-
-            const groupId = this.contactGroups[this.activeChat.id];
-
-            if (groupId) {
-                const group = this.grupos.find(group => group.id === groupId);
-                return group ? group.name : 'SIN GRUPO';
-            }
-
-            const contacto = this.contactos.find(c => c.id === this.activeChat.id);
-            if (!contacto || !contacto.groups) return 'SIN GRUPO';
-
-            const group = contacto.groups[0];
-            return group ? group.name : 'SIN GRUPO';
-        },
-
-
-        assignGroup(groupId, contactId) {
-            axios.post('/api/contacts/' + contactId + '/toggle-cambiar-grupo', {
-                group_id: groupId
-            })
-            .then(response => {
-                console.log('Grupo actualizado.');
-                this.$set(this.contactGroups, contactId, groupId);
-
-
-                    // Actualizar el grupo en el objeto contactos
-                    const contacto = this.contactos.find(c => c.id === contactId);
-                if (contacto) {
-                    const group = this.grupos.find(g => g.id === groupId);
-                    if (group) {
-                        contacto.groups = [group]; // Suponiendo que un contacto puede pertenecer a un solo grupo
-                    }
-                }
-
-
-
-            })
-            .catch(error => {
-                console.error('Error updating Grupo:', error);
-            });
-        },
- 
-  updateObservacion() {
-    axios.post('/api/contacts/' + this.activeChat.id + '/toggle-cambiar-observacion', {
-        observaciones: this.activeContact.observaciones
-    })
-    .then(response => {
-        console.log('Observacion guardada.');
-    })
-    .catch(error => {
-        console.error('Error Observacion ', error);
-    });
-},
-
-        toggleEnabledBot() {
-            axios.post('/api/contacts/' + this.activeChat.id + '/toggle-enabled-bot', {
-                enabled_bot: this.activeChat.enabled_bot
-            })
-            .then(response => {
-                console.log('Bot enabled status updated successfully.');
-            })
-            .catch(error => {
-                console.error('Error updating bot enabled status:', error);
-            });
-        },
- 
-            groupMessages: function(groupId) {
-                  this.tab = `group_${groupId}`;
-                    this.filterContacts(groupId);
+            computed: {
+                filteredReplies() {
+                    const filterText = this.filterText.toLowerCase();
+                    return (this.replies || []).filter(item => item.name && item.name.toLowerCase().includes(filterText));
                 },
-filterContacts() {
-    if (this.tab == "all") {
-        this.contacts = this.all.filter(contact => contact.has_chat == 1);
-    } else if (this.tab == "mine") {
-        this.contacts = this.all.filter(contact => contact.user_id == this.currentUserID && contact.has_chat == 1);
-    } else if (this.tab == "new") {
-        this.contacts = this.all.filter(contact => contact.is_last_message_by_contact && contact.has_chat == 1);
-    } else if (this.tab.startsWith("group_")) {
-        const groupId = parseInt(this.tab.split('_')[1]);
-        if (groupId) {
-            const grupo = this.grupos.find(grupo => grupo.id === groupId);
-            if (grupo) {
-                this.contacts = grupo.contacts
-                    .map(contactGrupo =>
-                        this.all.find(contacto =>
-                            contacto.id === contactGrupo.id && contacto.has_chat == 1
-                        )
-                    )
-                    .filter(Boolean)
-                    .sort((a, b) => {
+                filteredTemplates() {
+                    const filterTemplates = this.filterTemplates.toLowerCase();
+                    return (this.templates || []).filter(item => item.name && item.name.toLowerCase().includes(filterTemplates));
+                },
+                newCount() {
+                    return this.all.filter(contact => contact.is_last_message_by_contact).length;
+                },
+                mineCount() {
+                    return this.all.filter(contact => contact.user_id == this.currentUserID).length;
+                },
+                allCount() {
+                    return this.all.length;
+                },
+                activeContact() {
+                    return this.all.find(contacto => contacto.id === this.activeChat.id) || this.activeChat || {};
+                }
+            },
+
+            methods: {
+                loadOlderMessages() {
+                    if (this.loadingOlderMessages || !this.activeChat || !this.activeChat.id) return;
+                    const contactId = this.activeChat.id;
+                    const currentList = chatMessages[contactId] || [];
+
+                    const oldestMsg = currentList.find(m => !String(m.id).startsWith('temp_'));
+                    if (!oldestMsg) return;
+
+                    this.loadingOlderMessages = true;
+                    const scrollableDiv = this.$refs.scrollableDiv;
+                    const prevScrollHeight = scrollableDiv ? scrollableDiv.scrollHeight : 0;
+
+                    axios.get('/api/wpbox/chat/' + contactId + '?before_id=' + oldestMsg.id)
+                        .then(response => {
+                            if (response.data && response.data.status) {
+                                const olderMessages = (response.data.data || []).reverse();
+                                if (olderMessages.length > 0) {
+                                    chatMessages[contactId] = olderMessages.concat(currentList);
+                                    this.messages = chatMessages[contactId];
+                                }
+                                chatHasMore[contactId] = !!response.data.has_more;
+                                this.hasMoreMessages = chatHasMore[contactId];
+
+                                this.$nextTick(() => {
+                                    if (scrollableDiv) {
+                                        const newScrollHeight = scrollableDiv.scrollHeight;
+                                        scrollableDiv.scrollTop = newScrollHeight - prevScrollHeight;
+                                    }
+                                });
+                            }
+                        })
+                        .catch(err => {
+                            console.error('Error cargando historial:', err);
+                        })
+                        .finally(() => {
+                            this.loadingOlderMessages = false;
+                        });
+                },
+
+                sendDefaultContactTemplate() {
+                    if (!this.activeChat || !this.activeChat.id || this.sendingTemplate) return;
+
+                    if (!confirm('¿Deseas enviar la plantilla de saludo a ' + this.activeChat.name + ' para iniciar conversación?')) {
+                        return;
+                    }
+
+                    this.sendingTemplate = true;
+                    const contactId = this.activeChat.id;
+
+                    axios.post('/api/wpbox/send-contact-template/' + contactId)
+                        .then(response => {
+                            if (response.data && response.data.status && response.data.message) {
+                                if (!chatMessages[contactId]) {
+                                    chatMessages[contactId] = [];
+                                }
+                                const exists = chatMessages[contactId].some(m => m.id === response.data.message.id);
+                                if (!exists) {
+                                    chatMessages[contactId].push(response.data.message);
+                                }
+                                this.messages = chatMessages[contactId];
+
+                                const msgText = response.data.message.value || 'Plantilla enviada';
+                                this.activeChat.last_message = msgText.length > 40 ? msgText.substring(0, 40) + '...' : msgText;
+                                this.activeChat.last_reply_at = response.data.message.created_at;
+                                this.activeChat.is_last_message_by_contact = 0;
+                                this.reorderContacts();
+
+                                this.$nextTick(() => {
+                                    this.scrollToBottomOfChat();
+                                });
+                                js.notify("Plantilla de contacto enviada correctamente", "success");
+                            } else {
+                                js.notify(response.data.errMsg || "No se pudo enviar la plantilla", "danger");
+                            }
+                        })
+                        .catch(err => {
+                            console.error(err);
+                            const msg = err.response?.data?.errMsg || err.response?.data?.message || "Error al enviar la plantilla de contacto";
+                            js.notify(msg, "danger");
+                        })
+                        .finally(() => {
+                            this.sendingTemplate = false;
+                        });
+                },
+
+                reorderContacts() {
+                    const sorter = (a, b) => {
+                        if (!a.last_reply_at) return 1;
+                        if (!b.last_reply_at) return -1;
+                        return new Date(b.last_reply_at) - new Date(a.last_reply_at);
+                    };
+                    this.all.sort(sorter);
+                    this.contacts.sort(sorter);
+                },
+
+                groupNewCount(groupId) {
+                    const grupo = this.grupos.find(g => g.id === groupId);
+                    if (!grupo || !grupo.contacts) return 0;
+                    const groupContactIds = new Set(grupo.contacts.map(c => c.id));
+                    return this.all.filter(c => groupContactIds.has(c.id) && c.is_last_message_by_contact).length;
+                },
+
+                mineMessages() {
+                    this.tab = "mine";
+                    this.filterContacts();
+                },
+                allMessages() {
+                    this.tab = "all";
+                    this.filterContacts();
+                },
+                newMessages() {
+                    this.tab = "new";
+                    this.filterContacts();
+                },
+                groupMessages(groupId) {
+                    this.tab = `group_${groupId}`;
+                    this.filterContacts();
+                },
+
+                filterContacts() {
+                    let baseList = [];
+
+                    if (this.tab === "all") {
+                        baseList = this.all.filter(contact => contact.has_chat == 1);
+                    } else if (this.tab === "mine") {
+                        baseList = this.all.filter(contact => contact.user_id == this.currentUserID && contact.has_chat == 1);
+                    } else if (this.tab === "new") {
+                        baseList = this.all.filter(contact => contact.is_last_message_by_contact && contact.has_chat == 1);
+                    } else if (this.tab.startsWith("group_")) {
+                        const groupId = parseInt(this.tab.split('_')[1]);
+                        if (groupId) {
+                            const grupo = this.grupos.find(g => g.id === groupId);
+                            const groupContactIds = grupo && grupo.contacts ? new Set(grupo.contacts.map(c => c.id)) : new Set();
+
+                            baseList = this.all.filter(contacto => {
+                                if (contacto.has_chat != 1) return false;
+                                const inContactGroups = Array.isArray(contacto.groups) && contacto.groups.some(g => g.id === groupId);
+                                return inContactGroups || groupContactIds.has(contacto.id);
+                            });
+                        }
+                    }
+
+                    if (this.searchQuery && this.searchQuery.trim() !== '') {
+                        const q = this.searchQuery.toLowerCase().trim();
+                        baseList = baseList.filter(c =>
+                            (c.name && c.name.toLowerCase().includes(q)) ||
+                            (c.phone && String(c.phone).toLowerCase().includes(q)) ||
+                            (c.observaciones && c.observaciones.toLowerCase().includes(q)) ||
+                            (c.last_message && c.last_message.toLowerCase().includes(q))
+                        );
+                    }
+
+                    this.contacts = baseList.sort((a, b) => {
                         if (!a.last_reply_at) return 1;
                         if (!b.last_reply_at) return -1;
                         return new Date(b.last_reply_at) - new Date(a.last_reply_at);
                     });
-            } else {
-                this.contacts = [];
-            }
-        }
-    }
-},
-            formatIt: function(message){
-                const linkRegex = /https?:\/\/[^\s/$.?#].[^\s]*/g;
-      
-                // Replace links with placeholders for rendering
-                const replacedText = message.replace(linkRegex, '<a href="$&" class="text-bold">$&</a>');
+                },
 
-                return replacedText;
-            },
-            getAssignedUser: function(contact){
-                if(contact.user_id){
-                    const user = Object.keys(this.users).find(user => user == contact.user_id);
-                    return this.users[user] ? this.users[user] : '-';
-                }
-                return 'Sin Asignar Agente';
-            },
-            assignUser: function(user_id, contact_id){
-                axios.post('/api/wpbox/assign/'+contact_id, {user_id: user_id}).then(function (response) {
-                    if(response.data.status){
-                        chatList.activeChat.user_id=user_id;
-                        const indexUpdate = chatList.all.findIndex(item => item.id == contact_id);
-                        console.log(indexUpdate);
-                        if (indexUpdate !== -1) {
-                            chatList.all[indexUpdate].user_id = user_id;
+                getGroupsForContact(contactId) {
+                    const contacto = this.all.find(c => c.id === contactId);
+                    return contacto && contacto.groups ? contacto.groups : [];
+                },
+
+                getGroupNameForActiveChat() {
+                    if (!this.activeChat || !this.activeChat.id) return 'SIN GRUPO';
+
+                    const groupId = this.contactGroups[this.activeChat.id];
+                    if (groupId) {
+                        const group = this.grupos.find(g => g.id === groupId);
+                        return group ? group.name : 'SIN GRUPO';
+                    }
+
+                    const contacto = this.all.find(c => c.id === this.activeChat.id);
+                    if (!contacto || !contacto.groups || contacto.groups.length === 0) return 'SIN GRUPO';
+
+                    return contacto.groups[0].name || 'SIN GRUPO';
+                },
+
+                assignGroup(groupId, contactId) {
+                    axios.post('/api/contacts/' + contactId + '/toggle-cambiar-grupo', {
+                        group_id: groupId
+                    })
+                    .then(() => {
+                        this.$set(this.contactGroups, contactId, groupId);
+                        const contacto = this.all.find(c => c.id === contactId);
+                        const group = this.grupos.find(g => g.id === groupId);
+                        if (contacto && group) {
+                            this.$set(contacto, 'groups', [group]);
                         }
-                        chatList.filterContacts();
-                    }else{  
-                        js.notify(response.data.errMsg,"danger");
+                        this.filterContacts();
+                    })
+                    .catch(error => {
+                        console.error('Error updating Grupo:', error);
+                    });
+                },
+
+                updateObservacion() {
+                    axios.post('/api/contacts/' + this.activeChat.id + '/toggle-cambiar-observacion', {
+                        observaciones: this.activeContact.observaciones
+                    })
+                    .catch(error => {
+                        console.error('Error Observacion:', error);
+                    });
+                },
+
+                toggleEnabledBot() {
+                    axios.post('/api/contacts/' + this.activeChat.id + '/toggle-enabled-bot', {
+                        enabled_bot: this.activeChat.enabled_bot
+                    })
+                    .catch(error => {
+                        console.error('Error updating bot enabled status:', error);
+                    });
+                },
+
+                formatIt(message) {
+                    if (!message) return '';
+                    const linkRegex = /https?:\/\/[^\s/$.?#].[^\s]*/g;
+                    let formatted = message.replace(linkRegex, '<a href="$&" target="_blank" class="text-primary font-weight-bold">$&</a>');
+                    formatted = formatted.replace(/\*([^*]+)\*/g, '<strong>$1</strong>');
+                    formatted = formatted.replace(/\n/g, '<br>');
+                    return formatted;
+                },
+
+                getAssignedUser(contact) {
+                    if (contact && contact.user_id) {
+                        const user = Object.keys(this.users).find(u => u == contact.user_id);
+                        return this.users[user] ? this.users[user] : '-';
                     }
-                }).catch(function (error) {
-                    console.log(error);
-                });
-            },
-            getReplyNotification(contact){
-                var timeSinceLastClientReply= moment.tz(contact.last_client_reply_at,serverTimezone).add(24, 'hours');
-                const minutesDifference = timeSinceLastClientReply.diff(moment.now(), 'minutes');
-                var statusOfReply={
-                    "class":"badge-danger",
-                    "text":"{{ __('You can no longer reply')}}!"
-                };
-                if(minutesDifference>0){
-                    if(minutesDifference>60){
-                        statusOfReply.class="badge-success";
-                        statusOfReply.text=moment.duration(minutesDifference, 'minutes').humanize();
-                    }else{
-                        statusOfReply.class="badge-warning";
-                        statusOfReply.text=moment.duration(minutesDifference, 'minutes').humanize();
+                    return 'Sin Asignar Agente';
+                },
+
+                assignUser(user_id, contact_id) {
+                    axios.post('/api/wpbox/assign/' + contact_id, { user_id: user_id }).then(response => {
+                        if (response.data.status) {
+                            this.activeChat.user_id = user_id;
+                            const indexUpdate = this.all.findIndex(item => item.id == contact_id);
+                            if (indexUpdate !== -1) {
+                                this.all[indexUpdate].user_id = user_id;
+                            }
+                            this.filterContacts();
+                        } else {
+                            js.notify(response.data.errMsg, "danger");
+                        }
+                    }).catch(error => {
+                        console.error(error);
+                    });
+                },
+
+                getReplyNotification(contact) {
+                    if (!contact || !contact.last_client_reply_at) {
+                        return { class: "badge-danger", text: "{{ __('You can no longer reply') }}!" };
                     }
-                    statusOfReply.text+=" {{ __('left to reply')}}";
-                }
-                return statusOfReply;
-            },
-setCurrentChat(contact_id) {
-    if (this.mobileChat) {
-        this.conversationsShown = false;
-    }
+                    var timeSinceLastClientReply = moment.tz(contact.last_client_reply_at, serverTimezone).add(24, 'hours');
+                    const minutesDifference = timeSinceLastClientReply.diff(moment.now(), 'minutes');
+                    var statusOfReply = {
+                        "class": "badge-danger",
+                        "text": "{{ __('You can no longer reply') }}!"
+                    };
+                    if (minutesDifference > 0) {
+                        if (minutesDifference > 60) {
+                            statusOfReply.class = "badge-success";
+                            statusOfReply.text = moment.duration(minutesDifference, 'minutes').humanize();
+                        } else {
+                            statusOfReply.class = "badge-warning";
+                            statusOfReply.text = moment.duration(minutesDifference, 'minutes').humanize();
+                        }
+                        statusOfReply.text += " {{ __('left to reply') }}";
+                    }
+                    return statusOfReply;
+                },
 
-    // Desactiva todos los contactos
-    if (Array.isArray(this.contacts)) {
-        this.contacts.forEach(c => c.isActive = false);
-    }
-    if (Array.isArray(this.all)) {
-        this.all.forEach(c => c.isActive = false);
-    }
+                setCurrentChat(contact_id) {
+                    if (this.mobileChat) {
+                        this.conversationsShown = false;
+                    }
 
-    // Busca el contacto
-    let contactInContacts = Array.isArray(this.contacts) ? this.contacts.find(c => c.id === contact_id) : null;
-    let contactInAll = Array.isArray(this.all) ? this.all.find(c => c.id === contact_id) : null;
+                    this.all.forEach(c => { c.isActive = (c.id === contact_id); });
+                    this.contacts.forEach(c => { c.isActive = (c.id === contact_id); });
 
-    // Si no lo encuentra, salir y no hacer nada
-    if (!contactInContacts && !contactInAll) {
-        console.warn(`Contacto con ID ${contact_id} no encontrado.`);
-        return;
-    }
+                    let selected = this.all.find(c => c.id === contact_id) || this.contacts.find(c => c.id === contact_id);
+                    if (!selected) return;
 
-    // Activa el contacto si existe
-    if (contactInContacts) contactInContacts.isActive = true;
-    if (contactInAll) contactInAll.isActive = true;
+                    this.activeChat = selected;
+                    getChatJS(contact_id);
 
-    // Asigna como contacto activo
-    this.activeChat = contactInAll || contactInContacts;
+                    this.$nextTick(() => {
+                        initEmojiPicker();
+                    });
+                },
 
-    // Llama tu función para cargar mensajes
-    if (typeof getChatJS === 'function') {
-        getChatJS(contact_id);
-    }
+                getChats() {
+                    getChatsJS();
+                },
+                momentIt(date) {
+                    if (!date) return '';
+                    return moment.tz(date, serverTimezone).fromNow();
+                },
+                momentHM(date) {
+                    if (!date) return '';
+                    return moment.tz(date, serverTimezone).format('HH:mm');
+                },
+                momentDay(date) {
+                    if (!date) return '';
+                    return moment.tz(date, serverTimezone).format('dddd, D MMM, YYYY');
+                },
+                scrollToBottomOfChat() {
+                    const scrollableDiv = this.$refs.scrollableDiv;
+                    if (scrollableDiv) {
+                        scrollableDiv.scrollTop = scrollableDiv.scrollHeight;
+                    }
+                },
+                parseJSON(jsonString) {
+                    if (!jsonString) return [];
+                    try {
+                        return typeof jsonString === 'object' ? jsonString : JSON.parse(jsonString);
+                    } catch (e) {
+                        return [];
+                    }
+                },
+                setMessage(message) {
+                    this.$bvModal.hide('modal-replies');
+                    message = message.replace("\{\{name\}\}", this.activeChat.name);
+                    message = message.replace("\{\{phone\}\}", this.activeChat.phone);
+                    this.activeMessage = message;
+                },
+                setVueMessage(message) {
+                    this.activeMessage = this.activeMessage + message;
+                },
 
-    // Scroll al final del chat
-    if (typeof this.scrollToBottomOfChat === 'function') {
-        setTimeout(() => {
-            this.scrollToBottomOfChat();
-        }, 1000);
-    }
-},
-            getChats:function (){
-                getChatsJS();
-            },
-            momentIt: function (date) {
-                return moment.tz(date,serverTimezone).fromNow();
-            },
-            momentHM: function (date) {
-                return moment.tz(date,serverTimezone).format('HH:mm');;
-            },
-            momentDay:function (date) {
-                return moment.tz(date,serverTimezone).format('dddd, D MMM, YYYY');
-            },
-            scrollToBottomOfChat() {
-                const scrollableDiv = this.$refs.scrollableDiv;
-                if( scrollableDiv && scrollableDiv.scrollHeight){
-                    scrollableDiv.scrollTop = scrollableDiv.scrollHeight;
-                   
-                }
-            },
-            parseJSON:function(jsonString){
-                if(jsonString==null||jsonString==""){
-                    return [];
-                }
-                return JSON.parse(jsonString);
-            },
-            setMessage(message){
-                this.$bvModal.hide('modal-replies');    
-                message=message.replace("\{\{name\}\}",this.activeChat.name);   
-                message=message.replace("\{\{phone\}\}",this.activeChat.phone);   
-                this.activeMessage=message;
-            },
-            setVueMessage(message){
-                this.activeMessage=this.activeMessage+message;
-            },
-            
+                sendChatMessage() {
+                    const domInput = document.getElementById('message');
+                    if (domInput && domInput.value && this.activeMessage !== domInput.value) {
+                        this.activeMessage = domInput.value;
+                    }
 
-sendChatMessage() {
-    const message = this.activeMessage;
-    if (!message.trim()) return;
-    
-    this.activeMessage = "";
-    
-    // 1. Enviar el mensaje al servidor primero
-    axios.post('/api/wpbox/send/'+this.activeChat.id, {message})
-        .then(response => {
-             this.reorderContacts();
-            if (response.data?.status) {
-                // 2. Esperar 2 segundos para que el servidor procese
-                setTimeout(() => {
-                    // 3. Forzar actualización completa del chat
-                    this.setCurrentChat(this.activeChat.id);
-                    
-                    // 4. Scroll al final después de la actualización
-                    setTimeout(() => {
+                    const message = this.activeMessage;
+                    if (!message || !message.trim() || !this.activeChat.id) return;
+
+                    this.activeMessage = "";
+                    if (domInput) domInput.value = "";
+
+                    const currentContactId = this.activeChat.id;
+                    const nowFormatted = moment().tz(serverTimezone).format('YYYY-MM-DD HH:mm:ss');
+
+                    const tempId = 'temp_' + Date.now();
+                    const tempMessage = {
+                        id: tempId,
+                        contact_id: currentContactId,
+                        value: message,
+                        header_text: '',
+                        header_image: '',
+                        header_document: '',
+                        header_video: '',
+                        header_audio: '',
+                        header_location: '',
+                        footer_text: '',
+                        buttons: '[]',
+                        is_message_by_contact: 0,
+                        is_campign_messages: 0,
+                        status: 1,
+                        created_at: nowFormatted
+                    };
+
+                    if (!chatMessages[currentContactId]) {
+                        chatMessages[currentContactId] = [];
+                    }
+                    chatMessages[currentContactId].push(tempMessage);
+                    this.messages = chatMessages[currentContactId];
+
+                    this.activeChat.last_message = message.length > 40 ? message.substring(0, 40) + '...' : message;
+                    this.activeChat.last_reply_at = nowFormatted;
+                    this.activeChat.is_last_message_by_contact = 0;
+                    this.reorderContacts();
+
+                    this.$nextTick(() => {
                         this.scrollToBottomOfChat();
-                    }, 100);
-                    
-                }, 2000); // 2 segundos de espera
-            } else {
-                js.notify(response.data.errMsg, "danger");
-            }
-        })
-        .catch(error => {
-            js.notify("Error al enviar mensaje", "danger");
-        });
-},
+                    });
 
+                    axios.post('/api/wpbox/send/' + currentContactId, { message })
+                        .then(response => {
+                            if (response.data && response.data.status && response.data.message) {
+                                const list = chatMessages[currentContactId];
+                                const realId = response.data.message.id;
+                                const tempIdx = list.findIndex(m => m.id === tempId);
+                                const alreadyByPusherIdx = list.findIndex(m => m.id === realId);
 
-            showConversations(){
-                const indexRemove = this.contacts.findIndex(item => item.id === this.activeChat.id);
-                if (indexRemove !== -1) {
-                    this.contacts[indexRemove].name = this.contacts[indexRemove].name+" ";
-                    this.contacts[indexRemove].isActive = false;
-                }   
-                this.activeChat={};
-                this.conversationsShown=true;
-            },
-            openImageSelector() {
-                // Trigger the file input click event
-                this.$refs.imageInput.click();
-            },
-            openFileSelector() {
-                // Trigger the file input click event
-                this.$refs.fileInput.click();
-            },
-            handleImageChange(event) {
-                // Get the selected image file
-                this.selectedImage = event.target.files[0];
+                                if (tempIdx !== -1 && alreadyByPusherIdx !== -1 && tempIdx !== alreadyByPusherIdx) {
+                                    list.splice(tempIdx, 1);
+                                } else if (tempIdx !== -1) {
+                                    this.$set(list, tempIdx, response.data.message);
+                                }
+                            } else if (response.data && !response.data.status) {
+                                js.notify(response.data.errMsg || "No se pudo enviar el mensaje", "danger");
+                            }
+                        })
+                        .catch(() => {
+                            js.notify("Error de red al enviar el mensaje", "danger");
+                        });
+                },
 
-                if (!this.selectedImage) {
-                    alert('Please select an image first.');
-                    return;
-                }else{
-                     // Create a FormData object to send the image to the API
+                showConversations() {
+                    if (this.activeChat && this.activeChat.id) {
+                        const indexRemove = this.contacts.findIndex(item => item.id === this.activeChat.id);
+                        if (indexRemove !== -1) {
+                            this.contacts[indexRemove].isActive = false;
+                        }
+                    }
+                    this.activeChat = {};
+                    this.conversationsShown = true;
+                },
+                openImageSelector() {
+                    this.$refs.imageInput.click();
+                },
+                openFileSelector() {
+                    this.$refs.fileInput.click();
+                },
+                handleImageChange(event) {
+                    this.selectedImage = event.target.files[0];
+                    if (!this.selectedImage) return;
+
                     const formData = new FormData();
                     formData.append('image', this.selectedImage);
-                    axios.post('/api/wpbox/sendimage/'+chatList.activeChat.id, formData);
-                }
-            },
-            handleFileChange(event) {
-                // Get the selected file
-                this.selectedFile = event.target.files[0];
+                    axios.post('/api/wpbox/sendimage/' + this.activeChat.id, formData).then(res => {
+                        if (res.data && res.data.message) {
+                            const exists = chatMessages[this.activeChat.id].some(m => m.id === res.data.message.id);
+                            if (!exists) {
+                                chatMessages[this.activeChat.id].push(res.data.message);
+                            }
+                            this.$nextTick(() => this.scrollToBottomOfChat());
+                        }
+                    });
+                },
+                handleFileChange(event) {
+                    this.selectedFile = event.target.files[0];
+                    if (!this.selectedFile) return;
 
-                if (!this.selectedFile) {
-                    alert('Please select a file first.');
-                    return;
-                }else{
-                     // Create a FormData object to send the image to the API
                     const formData = new FormData();
                     formData.append('file', this.selectedFile);
-                    axios.post('/api/wpbox/sendfile/'+chatList.activeChat.id, formData);
+                    axios.post('/api/wpbox/sendfile/' + this.activeChat.id, formData).then(res => {
+                        if (res.data && res.data.message) {
+                            const exists = chatMessages[this.activeChat.id].some(m => m.id === res.data.message.id);
+                            if (!exists) {
+                                chatMessages[this.activeChat.id].push(res.data.message);
+                            }
+                            this.$nextTick(() => this.scrollToBottomOfChat());
+                        }
+                    });
                 }
-            },
-            },
-        })
-
-     
-    };
-
-
+            }
+        });
+    });
 </script>
