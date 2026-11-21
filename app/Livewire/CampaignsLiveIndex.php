@@ -17,6 +17,14 @@ class CampaignsLiveIndex extends Component
 {
     use WithPagination;
 
+public function boot(): void
+    {
+        if (auth()->check() && ! auth()->user()->hasAgentMenuAccess('campaigns')) {
+            abort(403);
+        }
+    }
+
+
     public $name = '';
     public $type = null;
     public array $selectedCampaigns = [];

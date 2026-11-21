@@ -10,17 +10,14 @@
         @yield('title')
         <title>{{ config('app.name', 'Site') }}</title>
 
-         <!-- Fonts -->
-         <link rel="preconnect" href="https://fonts.bunny.net">
-         <link href="https://fonts.bunny.net/css?family=figtree:400,500,600&display=swap" rel="stylesheet" />
+        <!-- Fonts -->
+        <link rel="preconnect" href="https://fonts.bunny.net">
+        <link href="https://fonts.bunny.net/css?family=figtree:400,500,600&display=swap" rel="stylesheet" />
 
-
-        
         <!-- Icons -->
         <link href="{{ asset('vendor/argon') }}/vendor/nucleo/css/nucleo.css" rel="stylesheet">
         <link type="text/css" href="{{ asset('vendor/argon') }}/css/argon.css?v=1.0.0" rel="stylesheet">
         <link rel="stylesheet" href="{{ asset('vendor') }}/jasny/css/jasny-bootstrap.min.css">
-   
 
         @yield('head')
 
@@ -41,277 +38,458 @@
         <!-- Bootstap VUE -->
         <link type="text/css" href="{{ asset('vendor') }}/vue/bootstrap-vue.css" rel="stylesheet" />
 
-      
         <style>
             .swal2-small-text .swal2-title {
-                font-size: 1rem !important; /* Título más pequeño */
+                font-size: 1rem !important;
             }
 
             .swal2-small-text .swal2-html-container {
-                font-size: 0.9rem !important; /* Texto del contenido */
+                font-size: 0.9rem !important;
             }
 
             .swal2-small-text .swal2-confirm {
-                font-size: 0.9rem !important; /* Botón */
+                font-size: 0.9rem !important;
             }
-/* para los margenes de los lados del card */
+
+            /* para los margenes de los lados del card */
             .main-content .container-fluid {
                 padding-right: 20px !important;
                 padding-left: 20px !important;
             }
-            .navbar-brand-img 
-            {
+            .navbar-brand-img {
                 max-width: 100% !important;
                 max-height: 10rem !important;
+                transition: all 0.25s ease !important;
             }
 
-
             /* para los botones verdes */
-.btn-green {
-    background-color: #4caf50 !important;
-    border-color: #4caf50 !important;
-    color: #ffffff !important; /* texto blanco */
-}
+            .btn-green {
+                background-color: #4caf50 !important;
+                border-color: #4caf50 !important;
+                color: #ffffff !important;
+            }
 
-.btn-green:hover,
-.btn-green:focus,
-.btn-green:active {
-    background-color: #43a047 !important;
-    border-color: #388e3c !important;
-    color: #ffffff !important; /* mantener texto blanco */
-}
-/* =======fin para los botones verdes =====*/
+            .btn-green:hover,
+            .btn-green:focus,
+            .btn-green:active {
+                background-color: #43a047 !important;
+                border-color: #388e3c !important;
+                color: #ffffff !important;
+            }
 
+            /* ====== para el usuario en el topbar ====== */
+            .user-profile-box {
+                padding: 6px 10px !important;
+                background: #e8f5e9 !important;
+                border: 1px solid #c8e6c9 !important;
+                border-radius: 6px !important;
+                display: inline-flex !important;
+                width: auto !important;
+                gap: 8px !important;
+            }
 
-/* ====== para el usuario en el topbar ====== */
+            .avatar-circle {
+                width: 34px !important;
+                height: 34px !important;
+                border-radius: 50% !important;
+                background: linear-gradient(135deg, #43a047 0%, #66bb6a 100%) !important;
+                display: flex !important;
+                align-items: center !important;
+                justify-content: center !important;
+                flex-shrink: 0 !important;
+                box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12) !important;
+            }
 
-/* Contenedor principal con fondo y borde - MÁS COMPACTO */
-.user-profile-box {
-    padding: 6px 10px !important;
-    background: #e8f5e9 !important;
-    border: 1px solid #c8e6c9 !important;
-    border-radius: 6px !important;
-    display: inline-flex !important;
-    width: auto !important;
-    gap: 8px !important;
-}
+            .avatar-initials {
+                color: #ffffff !important;
+                font-size: 13px !important;
+                font-weight: 600 !important;
+                text-transform: uppercase !important;
+            }
 
-/* Avatar con iniciales - MÁS PEQUEÑO */
-.avatar-circle {
-    width: 34px !important;
-    height: 34px !important;
-    border-radius: 50% !important;
-    background: linear-gradient(135deg, #43a047 0%, #66bb6a 100%) !important;
-    display: flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-    flex-shrink: 0 !important;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12) !important;
-}
+            .user-profile-box .media-body {
+                margin-left: 0 !important;
+                display: flex !important;
+                flex-direction: column !important;
+                justify-content: center !important;
+            }
 
-.avatar-initials {
-    color: #ffffff !important;
-    font-size: 13px !important;
-    font-weight: 600 !important;
-    text-transform: uppercase !important;
-}
+            .user-profile-box .media-body .text-sm {
+                line-height: 1.2 !important;
+                color: #2d3748 !important;
+                font-size: 13px !important;
+                margin-bottom: 1px !important;
+            }
 
-/* Media body sin margin extra */
-.user-profile-box .media-body {
-    margin-left: 0 !important;
-    display: flex !important;
-    flex-direction: column !important;
-    justify-content: center !important;
-}
+            .user-profile-box .media-body .text-xs {
+                font-size: 10px !important;
+                color: #4a5568 !important;
+                line-height: 1.2 !important;
+            }
 
-/* Ajustes para el texto - MÁS PEQUEÑO */
-.user-profile-box .media-body .text-sm {
-    line-height: 1.2 !important;
-    color: #2d3748 !important;
-    font-size: 13px !important;
-    margin-bottom: 1px !important;
-}
+            /* === INICIO DE OVERRIDES === */
+            .card.card-stats {
+                background: var(--white) !important;
+                border-radius: 15px !important;
+                box-shadow: var(--shadow-light, 0 2px 8px rgba(0,0,0,0.1)) !important;
+                display: flex !important;
+                align-items: center !important;
+                justify-content: flex-start !important;
+                padding: 15px 10px !important;
+                gap: 10px !important;
+                transition: all 0.3s ease !important;
+                position: relative !important;
+                overflow: hidden !important;
+                border: none !important;
+                flex-direction: row !important;
+            }
 
-.user-profile-box .media-body .text-xs {
-    font-size: 10px !important;
-    color: #4a5568 !important;
-    line-height: 1.2 !important;
-}
+            .card.card-stats::before {
+                content: '' !important;
+                position: absolute !important;
+                top: 0 !important;
+                left: 0 !important;
+                width: 4px !important;
+                height: 100% !important;
+                background: linear-gradient(to bottom, var(--primary-green, #4caf50), var(--light-green, #81c784)) !important;
+            }
 
-/* ==== fin para el usuario en el topbar ==== */
+            .card.card-stats:hover {
+                transform: translateY(-5px) !important;
+                box-shadow: var(--shadow-medium, 0 4px 12px rgba(0,0,0,0.15)) !important;
+            }
 
+            .card.card-stats .icon {
+                flex-shrink: 0 !important;
+                width: 45px !important;
+                height: 45px !important;
+                border-radius: 12px !important;
+                display: flex !important;
+                align-items: center !important;
+                justify-content: center !important;
+                font-size: 22px !important;
+                background: rgba(76, 175, 80, 0.1) !important;
+                color: #4caf50 !important;
+                box-shadow: none !important;
+                margin-right: 8px !important;
+            }
 
- /* === INICIO DE OVERRIDES === */
-.card.card-stats {
-    background: var(--white) !important;
-    border-radius: 15px !important;
-    box-shadow: var(--shadow-light, 0 2px 8px rgba(0,0,0,0.1)) !important;
-    display: flex !important;
-    align-items: center !important;
-    justify-content: flex-start !important;
-    padding: 15px 10px !important;
-    gap: 10px !important;
-    transition: all 0.3s ease !important;
-    position: relative !important;
-    overflow: hidden !important;
-    border: none !important;
-    flex-direction: row !important;
-}
+            .card.card-stats .card-body {
+                padding: 0 !important;
+                flex: 1 !important;
+                min-width: 0 !important;
+                display: flex !important;
+                flex-direction: column !important;
+                align-items: stretch !important;
+            }
 
-.card.card-stats::before {
-    content: '' !important;
-    position: absolute !important;
-    top: 0 !important;
-    left: 0 !important;
-    width: 4px !important;
-    height: 100% !important;
-    background: linear-gradient(to bottom, var(--primary-green, #4caf50), var(--light-green, #81c784)) !important;
-}
+            .card.card-stats .card-body .row {
+                display: flex !important;
+                align-items: center !important;
+                margin: 0 !important;
+            }
 
-.card.card-stats:hover {
-    transform: translateY(-5px) !important;
-    box-shadow: var(--shadow-medium, 0 4px 12px rgba(0,0,0,0.15)) !important;
-}
+            .card.card-stats .col {
+                padding: 0 !important;
+            }
 
-/* Ícono a la izquierda */
-.card.card-stats .icon {
-    flex-shrink: 0 !important;
-    width: 45px !important;
-    height: 45px !important;
-    border-radius: 12px !important;
-    display: flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-    font-size: 22px !important;
-    background: rgba(76, 175, 80, 0.1) !important;
-    color: #4caf50 !important;
-    box-shadow: none !important;
-    margin-right: 8px !important;
-}
+            .card.card-stats .col-auto {
+                order: -1 !important;
+                padding: 0 !important;
+            }
 
-/* Contenido de texto */
-.card.card-stats .card-body {
-    padding: 0 !important;
-    flex: 1 !important;
-    min-width: 0 !important;
-    display: flex !important;
-    flex-direction: column !important;
-    align-items: stretch !important; /* Hace que los hijos ocupen todo el ancho */
-}
+            .card.card-stats .card-title {
+                font-size: 12px !important;
+                color: var(--gray-dark, #555) !important;
+                opacity: 0.8 !important;
+                margin-bottom: 5px !important;
+                text-align: left !important;
+                line-height: 1.2 !important;
+                word-break: break-word !important;
+            }
 
-.card.card-stats .card-body .row {
-    display: flex !important;
-    align-items: center !important;
-    justify-content:  !important;
-    margin: 0 !important;
-}
+            .card.card-stats .h2 {
+                font-size: 24px !important;
+                font-weight: 700 !important;
+                color: var(--gray-dark, #333) !important;
+                margin-bottom: 5px !important;
+                text-align: center !important;
+            }
 
-.card.card-stats .col {
-    padding: 0 !important;
-}
+            .card.card-stats p.text-sm {
+                font-size: 11px !important;
+                color: var(--gray-dark, #666) !important;
+                margin: 8px 0 0 0 !important;
+                padding: 0 !important;
+                text-align: left !important;
+                width: 100% !important;
+            }
 
-.card.card-stats .col-auto {
-    order: -1 !important;
-    padding: 0 !important;
-}
+            .card.card-stats p.text-sm span {
+                font-weight: 600 !important;
+                padding: 2px 6px !important;
+                border-radius: 12px !important;
+                display: inline-block !important;
+            }
 
-/* Título y valor */
-.card.card-stats .card-title {
-    font-size: 12px !important;
-    color: var(--gray-dark, #555) !important;
-    opacity: 0.8 !important;
-    margin-bottom: 5px !important;
-    text-align: left !important;
-    line-height: 1.2 !important;
-    word-break: break-word !important;
-}
+            .card.card-stats p.text-sm .text-success {
+                background: rgba(76, 175, 80, 0.1) !important;
+                color: #4caf50 !important;
+            }
 
-.card.card-stats .h2 {
-    font-size: 24px !important;
-    font-weight: 700 !important;
-    color: var(--gray-dark, #333) !important;
-    margin-bottom: 5px !important;
-    text-align: center !important;
-}
+            .card.card-stats p.text-sm .text-danger {
+                background: rgba(244, 67, 54, 0.1) !important;
+                color: #f44336 !important;
+            }
 
-/* Subtexto centrado - SIMPLIFICADO */
-.card.card-stats p.text-sm {
-    font-size: 11px !important;
-    color: var(--gray-dark, #666) !important;
-    margin: 8px 0 0 0 !important;
-    padding: 0 !important;
-    text-align: left !important;
-    width: 100% !important;
-}
+            /* === PARA LOS MENUS === */
+            .navbar-nav .nav-link {
+                border-radius: 8px !important;
+                transition: all 0.25s ease !important;
+            }
 
-.card.card-stats p.text-sm span {
-    font-weight: 600 !important;
-    padding: 2px 6px !important;
-    border-radius: 12px !important;
-    display: inline-block !important;
-}
+            /* Flecha indicadora a la derecha para menús maestros con submenús */
+            #sidenav-collapse-main .navbar-nav .nav-link[data-toggle="collapse"] {
+                display: flex !important;
+                align-items: center !important;
+                padding-right: 2.2rem !important;
+                position: relative !important;
+            }
 
-.card.card-stats p.text-sm .text-success {
-    background: rgba(76, 175, 80, 0.1) !important;
-    color: #4caf50 !important;
-}
+            #sidenav-collapse-main .navbar-nav .nav-link[data-toggle="collapse"]::after {
+                content: "" !important;
+                position: absolute !important;
+                right: 14px !important;
+                top: 50% !important;
+                width: 7px !important;
+                height: 7px !important;
+                border-right: 2px solid #94a3b8 !important;
+                border-bottom: 2px solid #94a3b8 !important;
+                transform: translateY(-50%) rotate(-45deg) !important;
+                transition: transform 0.22s ease, border-color 0.22s ease !important;
+                background: none !important;
+                font-family: inherit !important;
+            }
 
-.card.card-stats p.text-sm .text-danger {
-    background: rgba(244, 67, 54, 0.1) !important;
-    color: #f44336 !important;
-}
+            #sidenav-collapse-main .navbar-nav .nav-link[data-toggle="collapse"]:hover::after,
+            #sidenav-collapse-main .navbar-nav .nav-link[data-toggle="collapse"].active::after {
+                border-color: #2e7d32 !important;
+            }
 
-/* === FIN DE OVERRIDES === */
+            #sidenav-collapse-main .navbar-nav .nav-link[data-toggle="collapse"][aria-expanded="true"]::after {
+                transform: translateY(-65%) rotate(45deg) !important;
+                border-color: #00a884 !important;
+            }
 
-/* PARA LOS MENUS */
+            .navbar-nav .nav-link:hover {
+                background-color: rgba(76, 175, 80, 0.15) !important;
+                color: #4caf50 !important;
+            }
 
+            .navbar-nav .nav-link:hover i {
+                color: #4caf50 !important;
+            }
 
-/* Enlaces del menú */
-.navbar-nav .nav-link {
-    border-radius: 8px !important;
-    transition: all 0.3s ease !important;
-}
+            .navbar-nav .nav-link.active {
+                background-color: rgba(76, 175, 80, 0.22) !important;
+                color: #2e7d32 !important;
+                font-weight: 600 !important;
+            }
 
-/* Hover: verde suave de fondo, texto e ícono verdes */
-.navbar-nav .nav-link:hover {
-    background-color: rgba(76, 175, 80, 0.15) !important; /* verde suave translúcido */
-    color: #4caf50 !important; /* texto verde */
-}
+            .navbar-nav .nav-link.active i {
+                color: #2e7d32 !important;
+            }
 
-/* Íconos también verdes en hover */
-.navbar-nav .nav-link:hover i {
-    color: #4caf50 !important;
-}
+            /* === MINI-SIDEBAR COLAPSABLE SOLO EN ESCRITORIO (>= 768px) === */
+            @media (min-width: 768px) {
+                #sidenav-main {
+                    transition: width 0.25s ease, max-width 0.25s ease !important;
+                }
 
-/* Enlace activo: un poco más fuerte pero sin exagerar */
-.navbar-nav .nav-link.active {
-    background-color: rgba(76, 175, 80, 0.25) !important;
-    color: #4caf50 !important;
-}
+                .main-content {
+                    transition: margin-left 0.25s ease !important;
+                }
 
-.navbar-nav .nav-link.active i {
-    color: #4caf50 !important;
-}
+                /* Botón limpio integrado dentro de la cabecera del sidebar */
+                .sidebar-toggle-btn {
+                    width: 28px;
+                    height: 28px;
+                    border-radius: 8px;
+                    background: #f1f5f9;
+                    border: 1px solid #cbd5e1;
+                    color: #475569;
+                    display: inline-flex;
+                    align-items: center;
+                    justify-content: center;
+                    cursor: pointer;
+                    transition: all 0.2s ease;
+                    padding: 0;
+                    font-size: 12px;
+                }
 
+                .sidebar-toggle-btn:hover {
+                    background: #00a884;
+                    border-color: #00a884;
+                    color: #ffffff;
+                }
 
-/* FIN PARA LOS MENUS */
+                /* Estado colapsado */
+                body.sidebar-collapsed #sidenav-main,
+                html.sidebar-collapsed-init #sidenav-main {
+                    width: 74px !important;
+                    max-width: 74px !important;
+                }
 
+                body.sidebar-collapsed .main-content,
+                html.sidebar-collapsed-init .main-content {
+                    margin-left: 74px !important;
+                }
 
-            /* 🔻 En pantallas móviles (menores a 768px) */
+                body.sidebar-collapsed #sidenav-main .container-fluid,
+                html.sidebar-collapsed-init #sidenav-main .container-fluid {
+                    padding-left: 8px !important;
+                    padding-right: 8px !important;
+                }
+
+                /* Centrar el botón de colapso cuando está minimizado */
+                body.sidebar-collapsed .sidebar-toggle-wrapper,
+                html.sidebar-collapsed-init .sidebar-toggle-wrapper {
+                    justify-content: center !important;
+                }
+
+                body.sidebar-collapsed #sidebarToggleBtn i,
+                html.sidebar-collapsed-init #sidebarToggleBtn i {
+                    transform: rotate(180deg);
+                }
+
+                /* Logo compacto en modo colapsado */
+                body.sidebar-collapsed #sidenav-main .navbar-brand,
+                html.sidebar-collapsed-init #sidenav-main .navbar-brand {
+                    padding: 8px 0 12px 0 !important;
+                    display: flex !important;
+                    justify-content: center !important;
+                    margin-right: 0 !important;
+                }
+
+                body.sidebar-collapsed #sidenav-main .navbar-brand-img,
+                html.sidebar-collapsed-init #sidenav-main .navbar-brand-img {
+                    max-height: 38px !important;
+                    max-width: 50px !important;
+                    object-fit: contain;
+                }
+
+                /* Asegurar que el contenedor principal del menú siga visible en escritorio */
+                body.sidebar-collapsed #sidenav-collapse-main,
+                html.sidebar-collapsed-init #sidenav-collapse-main {
+                    display: flex !important;
+                    flex-direction: column !important;
+                }
+
+                /* Ocultar textos y centrar íconos */
+                body.sidebar-collapsed #sidenav-collapse-main .navbar-nav .nav-link,
+                html.sidebar-collapsed-init #sidenav-collapse-main .navbar-nav .nav-link {
+                    font-size: 0 !important;
+                    justify-content: center !important;
+                    padding: 12px 0 !important;
+                    margin: 2px 4px !important;
+                }
+
+                body.sidebar-collapsed #sidenav-collapse-main .navbar-nav .nav-link i,
+                html.sidebar-collapsed-init #sidenav-collapse-main .navbar-nav .nav-link i {
+                    font-size: 1.15rem !important;
+                    min-width: auto !important;
+                    margin: 0 !important;
+                    text-align: center;
+                }
+
+                body.sidebar-collapsed #sidenav-collapse-main .navbar-nav .nav-link svg,
+                html.sidebar-collapsed-init #sidenav-collapse-main .navbar-nav .nav-link svg {
+                    width: 18px !important;
+                    height: 18px !important;
+                    margin: 0 !important;
+                }
+
+                /* Ocultar solo textos <span>, headings y submenús internos (NO el contenedor padre) */
+                body.sidebar-collapsed #sidenav-collapse-main .navbar-nav .nav-link span,
+                body.sidebar-collapsed #sidenav-collapse-main .navbar-heading,
+                body.sidebar-collapsed #sidenav-collapse-main .sidebar-version-date,
+                body.sidebar-collapsed #sidenav-collapse-main .collapse,
+                html.sidebar-collapsed-init #sidenav-collapse-main .navbar-nav .nav-link span,
+                html.sidebar-collapsed-init #sidenav-collapse-main .navbar-heading,
+                html.sidebar-collapsed-init #sidenav-collapse-main .sidebar-version-date,
+                html.sidebar-collapsed-init #sidenav-collapse-main .collapse {
+                    display: none !important;
+                }
+
+                /* Ocultar flecha desplegable de grupos en modo mini */
+                body.sidebar-collapsed #sidenav-collapse-main .nav-link[data-toggle="collapse"]::after,
+                html.sidebar-collapsed-init #sidenav-collapse-main .nav-link[data-toggle="collapse"]::after {
+                    display: none !important;
+                }
+            }
+
+            /* En pantallas móviles (menores a 768px) */
             @media (max-width: 768px) {
                 .navbar-brand-img {
                     max-height: 6rem !important;
                 }
             }
 
+            /* === MAYÚSCULAS GLOBALES EN CALENDARIO, APPOINTMENTS Y CONTACTS === */
+            /* 1. Calendario (FullCalendar: días, títulos, eventos, botones y modales) */
+            .fc,
+            .fc *,
+            #eventModal,
+            #eventModal *,
+            #appointmentModal,
+            #appointmentModal * {
+                text-transform: uppercase !important;
+            }
 
+            /* 2. Appointments (KPIs, filtros, tabla PC, lista móvil y modal detalle) */
+            .ap-kpi-bar,
+            .ap-kpi-bar *,
+            .ap-filter-card,
+            .ap-filter-card *,
+            .ap-table-wrap,
+            .ap-table-wrap *,
+            .ap-mobile-list,
+            .ap-mobile-list *,
+            #apDetailOverlay,
+            #apDetailOverlay * {
+                text-transform: uppercase !important;
+            }
 
+            /* 3. Contacts, Groups y Fields (acciones, filtros, tabla PC, lista móvil, ficha y formularios) */
+            .ct-actions-bar,
+            .ct-actions-bar *,
+            .ct-filter-card,
+            .ct-filter-card *,
+            .ct-table-wrap,
+            .ct-table-wrap *,
+            .ct-mobile-list,
+            .ct-mobile-list *,
+            #contactDetailOverlay,
+            #contactDetailOverlay *,
+            .ct-edit-card,
+            .ct-edit-card * {
+                text-transform: uppercase !important;
+            }
+
+            /* Excepción: mantener minúsculas en inputs de correo para evitar errores al capturar */
+            input[type="email"] {
+                text-transform: none !important;
+            }
         </style>
 
- 
+        <!-- Evitar parpadeo al recargar si el menú estaba colapsado en escritorio -->
+        <script>
+            if (window.innerWidth >= 768 && localStorage.getItem('wpbox_sidebar_collapsed') === '1') {
+                document.documentElement.classList.add('sidebar-collapsed-init');
+            }
+        </script>
 
-      @livewireStyles
-
+        @livewireStyles
     </head>
     <body class="{{ $class ?? '' }}">
         @auth()
@@ -327,140 +505,168 @@
         </div>
 
         @guest()
-           
         @endguest
 
-            <!-- Commented because navtabs includes same script -->
-           
+        @yield('topjs')
 
-            @yield('topjs')
-    
-            <script>
-                var t="<?php echo 'translations'.App::getLocale() ?>";
-               window.translations = {!! Cache::get('translations'.App::getLocale(),"[]") !!};
-               
-               
-            </script>
-            
-            <!-- Navtabs -->
-            <script src="{{ asset('vendor') }}/jquery/jquery.min.js" type="text/javascript"></script>
-            <script src="{{ asset('vendor/argon') }}/js/popper.min.js" type="text/javascript"></script>
-            
-
-            <script src="{{ asset('vendor/argon') }}/vendor/bootstrap-datepicker/dist/js/bootstrap-datepicker.min.js"></script>
-    
-            <!-- Nouslider -->
-            <script src="{{ asset('vendor/argon') }}/vendor/nouislider/distribute/nouislider.min.js" type="text/javascript"></script>
-    
-            <!-- Latest compiled and minified JavaScript -->
-            <script src="{{ asset('vendor') }}/jasny/js/jasny-bootstrap.min.js"></script>
-    
-   
-            <!-- All in one -->
-            <script src="{{ asset('custom') }}/js/js.js?id={{ config('version.version')}}"></script>
-
-            <!-- Notify JS -->
-            <script src="{{ asset('custom') }}/js/notify.min.js"></script>
-    
-            <!-- Argon JS -->
-            <script src="{{ asset('vendor/argon') }}/js/argon.js?v=1.0.0"></script>
-
-    
-    
-            <script>
-                var ONESIGNAL_APP_ID = "{{ config('settings.onesignal_app_id') }}";
-                var USER_ID = '{{  auth()->user()&&auth()->user()?auth()->user()->id:"" }}';
-                var PUSHER_APP_KEY = "{{ config('broadcasting.connections.pusher.key') }}";
-               
-                var PUSHER_APP_CLUSTER = "{{ config('broadcasting.connections.pusher.options.cluster') }}";
-            </script>
-            @if (auth()->user()!=null&&auth()->user()->hasRole('staff'))
-                <script>
-                    //When staff, use the owner
-                    USER_ID = '{{ auth()->user()->company->user_id }}';
-                </script>
-            @endif
-           
-    
-            <!-- OneSignal -->
-            @if(strlen( config('settings.onesignal_app_id'))>4)
-                <script src="{{ asset('vendor') }}/OneSignalSDK/OneSignalSDK.js" async=""></script>
-                <script src="{{ asset('custom') }}/js/onesignal.js"></script>
-            @endif
-    
-
-            @livewireScripts
-         <!-- Sweet Alert-->
-
-             <script>
-                Livewire.on('notify', ({ type, message }) => {
-                    Swal.fire({
-                        icon: type,
-                        title: message,
-                        showConfirmButton: true,
-                        customClass: 'swal2-small-text',
-                        confirmButtonText: 'Aceptar',
-                        allowOutsideClick: false, // No se cierra si se hace clic fuera
-                        allowEscapeKey: false     // No se cierra con la tecla ESC
-                    });
-                });
-            </script>
-            <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-                         <script>
-                            Livewire.on('notify2', ({ type, message }) => {
-                                Swal.fire({
-                                    toast: true,
-                                    position: 'center',
-                                    icon: type,
-                                    title: message,
-                                    showConfirmButton: true,
-                                    timer: null
-                                });
-                            });
-                        </script> 
-
-     
-            @stack('js')
-            @yield('js')
-    
-
- 
-             <!-- Pusher -->
-             @if(strlen(config('broadcasting.connections.pusher.app_id'))>2)
-                <script src="https://js.pusher.com/8.2.0/pusher.min.js"></script>
-                @if (config('settings.app_code_name','')=="qrpdf")
-                    <script src="{{ asset('custom') }}/js/pusher.js"></script>    
-                @endif
-            @endif
-
-            <!-- Import Select2 --->
-            <script src="{{ asset('vendor') }}/select2/select2.min.js"></script>
-    
-            <!-- Custom JS defined by admin -->
-            <script src="{{ asset('byadmin') }}/back.js"></script>
- 
-            
-
-            <!-- Import Moment -->
-            <script type="text/javascript" src="{{ asset('vendor') }}/moment/moment.min.js"></script>
-            <script type="text/javascript" src="{{ asset('vendor') }}/moment/momenttz.min.js"></script>
-            <script src="https://cdnjs.cloudflare.com/ajax/libs/moment.js/2.29.4/locale/es.min.js"></script> 
-
-            <script src="{{ asset('vendor/argon') }}/js/bootstrap.min.js" type="text/javascript"></script>
-            
-            <!-- Import Vue -->
-            <script src="{{ asset('vendor') }}/vue/vue.js"></script>
-            <script src="{{ asset('vendor') }}/vue/bootstrap-vue.min.js"></script> 
-            
- 
+        <script>
+            var t="<?php echo 'translations'.App::getLocale() ?>";
+            window.translations = {!! Cache::get('translations'.App::getLocale(),"[]") !!};
+        </script>
         
-            <!-- Import AXIOS --->
-            <script src="{{ asset('vendor') }}/axios/axios.min.js"></script>
+        <!-- Navtabs -->
+        <script src="{{ asset('vendor') }}/jquery/jquery.min.js" type="text/javascript"></script>
+        <script src="{{ asset('vendor/argon') }}/js/popper.min.js" type="text/javascript"></script>
+        <script src="{{ asset('vendor/argon') }}/vendor/bootstrap-datepicker/dist/js/bootstrap-datepicker.min.js"></script>
 
-            <?php 
-                echo file_get_contents(base_path('public/byadmin/back.js')) 
-            ?>
-    
-   
+        <!-- Nouslider -->
+        <script src="{{ asset('vendor/argon') }}/vendor/nouislider/distribute/nouislider.min.js" type="text/javascript"></script>
+
+        <!-- Latest compiled and minified JavaScript -->
+        <script src="{{ asset('vendor') }}/jasny/js/jasny-bootstrap.min.js"></script>
+
+        <!-- All in one -->
+        <script src="{{ asset('custom') }}/js/js.js?id={{ config('version.version')}}"></script>
+
+        <!-- Notify JS -->
+        <script src="{{ asset('custom') }}/js/notify.min.js"></script>
+
+        <!-- Argon JS -->
+        <script src="{{ asset('vendor/argon') }}/js/argon.js?v=1.0.0"></script>
+
+        <script>
+            var ONESIGNAL_APP_ID = "{{ config('settings.onesignal_app_id') }}";
+            var USER_ID = '{{ auth()->user()&&auth()->user()?auth()->user()->id:"" }}';
+            var PUSHER_APP_KEY = "{{ config('broadcasting.connections.pusher.key') }}";
+            var PUSHER_APP_CLUSTER = "{{ config('broadcasting.connections.pusher.options.cluster') }}";
+        </script>
+        @if (auth()->user()!=null&&auth()->user()->hasRole('staff'))
+            <script>
+                USER_ID = '{{ auth()->user()->company->user_id }}';
+            </script>
+        @endif
+
+        <!-- OneSignal -->
+        @if(strlen( config('settings.onesignal_app_id'))>4)
+            <script src="{{ asset('vendor') }}/OneSignalSDK/OneSignalSDK.js" async=""></script>
+            <script src="{{ asset('custom') }}/js/onesignal.js"></script>
+        @endif
+
+        @livewireScripts
+
+        <!-- Sweet Alert -->
+        <script>
+            Livewire.on('notify', ({ type, message }) => {
+                Swal.fire({
+                    icon: type,
+                    title: message,
+                    showConfirmButton: true,
+                    customClass: 'swal2-small-text',
+                    confirmButtonText: 'Aceptar',
+                    allowOutsideClick: false,
+                    allowEscapeKey: false
+                });
+            });
+        </script>
+        <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+        <script>
+            Livewire.on('notify2', ({ type, message }) => {
+                Swal.fire({
+                    toast: true,
+                    position: 'center',
+                    icon: type,
+                    title: message,
+                    showConfirmButton: true,
+                    timer: null
+                });
+            });
+        </script> 
+
+        @stack('js')
+        @yield('js')
+
+        <!-- Pusher -->
+        @if(strlen(config('broadcasting.connections.pusher.app_id'))>2)
+            <script src="https://js.pusher.com/8.2.0/pusher.min.js"></script>
+            @if (config('settings.app_code_name','')=="qrpdf")
+                <script src="{{ asset('custom') }}/js/pusher.js"></script>    
+            @endif
+        @endif
+
+        <!-- Import Select2 -->
+        <script src="{{ asset('vendor') }}/select2/select2.min.js"></script>
+
+        <!-- Custom JS defined by admin -->
+        <script src="{{ asset('byadmin') }}/back.js"></script>
+
+        <!-- Import Moment -->
+        <script type="text/javascript" src="{{ asset('vendor') }}/moment/moment.min.js"></script>
+        <script type="text/javascript" src="{{ asset('vendor') }}/moment/momenttz.min.js"></script>
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/moment.js/2.29.4/locale/es.min.js"></script> 
+
+        <script src="{{ asset('vendor/argon') }}/js/bootstrap.min.js" type="text/javascript"></script>
+        
+        <!-- Import Vue -->
+        <script src="{{ asset('vendor') }}/vue/vue.js"></script>
+        <script src="{{ asset('vendor') }}/vue/bootstrap-vue.min.js"></script> 
+
+        <!-- Import AXIOS -->
+        <script src="{{ asset('vendor') }}/axios/axios.min.js"></script>
+
+        <?php 
+            echo file_get_contents(base_path('public/byadmin/back.js')) 
+        ?>
+
+        <!-- Script limpio de Mini-Sidebar (Solo Escritorio) -->
+        <script>
+            document.addEventListener('DOMContentLoaded', function () {
+                var body = document.body;
+                var toggleBtn = document.getElementById('sidebarToggleBtn');
+                var sidenavMenu = document.getElementById('sidenav-collapse-main');
+
+                // 1. Sincronizar clase inicial del sidebar sin parpadeo
+                if (document.documentElement.classList.contains('sidebar-collapsed-init')) {
+                    body.classList.add('sidebar-collapsed');
+                    document.documentElement.classList.remove('sidebar-collapsed-init');
+                }
+
+                // 2. Botón para colapsar/expandir en escritorio
+                if (toggleBtn) {
+                    toggleBtn.addEventListener('click', function () {
+                        var isCollapsed = body.classList.toggle('sidebar-collapsed');
+                        localStorage.setItem('wpbox_sidebar_collapsed', isCollapsed ? '1' : '0');
+
+                        setTimeout(function () {
+                            window.dispatchEvent(new Event('resize'));
+                        }, 280);
+                    });
+                }
+
+                if (sidenavMenu) {
+                    // 3. Tooltips automáticos para cada ícono en modo colapsado
+                    var navLinks = sidenavMenu.querySelectorAll('.navbar-nav .nav-link');
+                    navLinks.forEach(function (link) {
+                        var text = link.textContent ? link.textContent.trim() : '';
+                        if (text && !link.getAttribute('title')) {
+                            link.setAttribute('title', text);
+                        }
+                    });
+
+                    // 4. Si el sidebar está minimizado y haces clic en un grupo con submenús, expandirlo
+                    var groupToggles = sidenavMenu.querySelectorAll('a[data-toggle="collapse"]');
+                    groupToggles.forEach(function (groupLink) {
+                        groupLink.addEventListener('click', function () {
+                            if (window.innerWidth >= 768 && body.classList.contains('sidebar-collapsed')) {
+                                body.classList.remove('sidebar-collapsed');
+                                localStorage.setItem('wpbox_sidebar_collapsed', '0');
+                                setTimeout(function () {
+                                    window.dispatchEvent(new Event('resize'));
+                                }, 280);
+                            }
+                        });
+                    });
+                }
+            });
+        </script>
     </body>
 </html>

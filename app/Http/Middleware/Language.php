@@ -9,16 +9,10 @@ use Symfony\Component\HttpFoundation\Response;
 
 class Language
 {
-    /**
-     * Handle an incoming request.
-     */
-    public function handle($request, Closure $next)
+    public function handle(Request $request, Closure $next): Response
     {
-        $activeLanguage = session('applocale_change');
-        if ($activeLanguage && $activeLanguage != 'android-chrome-256x256.png') {
-            App::setLocale(strtolower($activeLanguage));
-        } else {
-        }
+        App::setLocale('es');
+        session(['applocale_change' => 'es']);
 
         return $next($request);
     }

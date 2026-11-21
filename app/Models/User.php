@@ -27,6 +27,19 @@ class User extends Authenticatable
     use ReceivesWelcomeNotification;
     use TwoFactorAuthenticatable;
 
+    public const AGENT_MENUS = [
+        'contacts' => 'Contactos',
+        'chat' => 'Chat',
+        'citas' => 'Citas',
+        'campaigns' => 'Campañas',
+    ];
+
+    public const DEFAULT_AGENT_MENUS = [
+        'contacts',
+        'chat',
+        'citas',
+    ];
+
     protected $modelName = "App\Models\User";
 
     /**
@@ -39,6 +52,7 @@ class User extends Authenticatable
         'email',
         'password',
         'company_id',
+        'allowed_menus',
     ];
 
     /**
@@ -63,10 +77,6 @@ class User extends Authenticatable
         }
     }
 
-
- 
-
-
     /**
      * The attributes that should be cast.
      *
@@ -74,6 +84,7 @@ class User extends Authenticatable
      */
     protected $casts = [
         'email_verified_at' => 'datetime',
+        'allowed_menus' => 'array',
     ];
 
     /**
@@ -95,6 +106,24 @@ class User extends Authenticatable
         return $this->plan_id ? $this->plan_id : intval(config('settings.free_pricing_id'));
     }
 
+    public function getAllowedAgentMenus(): array
+    {
+        if ($this->allowed_menus === null) {
+            return self::DEFAULT_AGENT_MENUS;
+        }
+
+        return array_values(array_intersect($this->allowed_menus, array_keys(self::AGENT_MENUS)));
+    }
+
+    public function hasAgentMenuAccess(string $menuKey): bool
+    {
+        if (! $this->hasRole('staff')) {
+            return true;
+        }
+
+        return in_array($menuKey, $this->getAllowedAgentMenus(), true);
+    }
+
     public function getExtraMenus()
     {
         $menus = [];
@@ -110,7 +139,6 @@ class User extends Authenticatable
                         } else {
                             array_push($menus, $menu);
                         }
-
                     }
                 }
 
@@ -134,7 +162,6 @@ class User extends Authenticatable
                         } else {
                             array_push($menus, $menu);
                         }
-
                     }
                 }
             }
@@ -143,7 +170,6 @@ class User extends Authenticatable
             foreach (Module::all() as $key => $module) {
                 if (is_array($module->get('ownermenus')) && ($module->get('alwayson') || $allowedPluginsPerPlan == null || in_array($module->get('alias'), $allowedPluginsPerPlan))) {
                     foreach ($module->get('ownermenus') as $key => $menu) {
-
                         if (isset($menu['onlyin'])) {
                             if (config('app.'.$menu['onlyin'])) {
                                 array_push($menus, $menu);
@@ -155,10 +181,17 @@ class User extends Authenticatable
                 }
             }
         } elseif ($this->hasRole('staff')) {
+            $allowedMenus = $this->getAllowedAgentMenus();
             foreach (Module::all() as $key => $module) {
                 if (is_array($module->get('staffmenus'))) {
                     foreach ($module->get('staffmenus') as $key => $menu) {
-                        array_push($menus, $menu);
+                        if (isset($menu['menu_key'])) {
+                            if (in_array($menu['menu_key'], $allowedMenus, true)) {
+                                array_push($menus, $menu);
+                            }
+                        } else {
+                            array_push($menus, $menu);
+                        }
                     }
                 }
             }

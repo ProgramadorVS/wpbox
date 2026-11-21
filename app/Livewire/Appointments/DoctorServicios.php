@@ -26,6 +26,13 @@ class DoctorServicios extends Component
         'precio' => 'required|numeric|min:0',
     ];
 
+    public function boot(): void
+    {
+        if (auth()->check() && ! auth()->user()->hasAgentMenuAccess('citas')) {
+            abort(403);
+        }
+    }
+
     public function mount()
     {
         if (!auth()->check()) {

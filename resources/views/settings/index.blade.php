@@ -1,133 +1,323 @@
-@extends('layouts.app', ['title' => __('Settings')])
+@extends('layouts.app', ['title' => 'Configuración del Sistema'])
+
 @section('admin_title')
-    {{__('Site Settings')}}
+    Configuración del Sistema
 @endsection
+
+@section('head')
+<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+<style>
+    .st-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 16px;
+        box-shadow: 0 4px 18px rgba(15, 23, 42, 0.05);
+        overflow: hidden;
+    }
+
+    .st-tabs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        background: #f1f5f9;
+        padding: 5px;
+        border-radius: 12px;
+        margin-bottom: 20px;
+    }
+
+    .st-tabs .nav-link {
+        border-radius: 9px !important;
+        font-size: 0.84rem;
+        font-weight: 700;
+        color: #475569;
+        padding: 9px 16px;
+        border: none;
+        transition: all 0.15s ease;
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+    }
+
+    .st-tabs .nav-link.active {
+        background: #ffffff !important;
+        color: #00a884 !important;
+        box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+    }
+
+    .st-section-title {
+        font-size: 0.78rem;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: #00a884;
+        margin: 8px 0 16px 0;
+        padding-bottom: 6px;
+        border-bottom: 1px solid #f1f5f9;
+    }
+
+    .st-label {
+        font-size: 0.76rem;
+        font-weight: 700;
+        color: #475569;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+        margin-bottom: 6px;
+        display: block;
+    }
+
+    .st-input,
+    .st-select {
+        height: 42px;
+        border: 1px solid #cbd5e1 !important;
+        border-radius: 10px !important;
+        font-size: 0.88rem !important;
+        font-weight: 600 !important;
+        color: #0f172a !important;
+        padding: 8px 12px !important;
+        background-color: #ffffff !important;
+    }
+
+    .st-input:focus,
+    .st-select:focus {
+        border-color: #00a884 !important;
+        box-shadow: 0 0 0 3px rgba(0, 168, 132, 0.15) !important;
+    }
+
+    .st-switch-box {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        padding: 12px 16px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+    }
+
+    .st-img-card {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 14px;
+        padding: 18px;
+        height: 100%;
+    }
+
+    .st-img-preview {
+        width: 100%;
+        height: 140px;
+        border: 1px dashed #cbd5e1;
+        border-radius: 12px;
+        background: #ffffff;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+        padding: 10px;
+        margin-bottom: 12px;
+    }
+
+    .st-img-preview img {
+        max-width: 100%;
+        max-height: 100%;
+        object-fit: contain;
+    }
+</style>
+@endsection
+
 @section('content')
-<div class="header  pb-7 pt-5 pt-md-8">
+<div class="header pb-7 pt-5 pt-md-7">
     <div class="container-fluid">
-        <div class="header-body">
-            <h1 class="mb-3 mt--3">⚙️ {{__('Settings Management')}}</h1>
-          <div class="row align-items-center pt-2">
-          </div>
+        <div class="d-flex align-items-center justify-content-between flex-wrap" style="gap: 10px;">
+            <div>
+                <h1 class="mb-0" style="font-size: 1.45rem; font-weight: 800; color: #0f172a;">
+                    <i class="bi bi-sliders mr-2" style="color: #00a884;"></i>Configuración de Página
+                </h1>
+                <small class="text-muted">Parámetros generales del sistema, notificaciones, correo e identidad del administrador.</small>
+            </div>
         </div>
     </div>
 </div>
-<div class="container-fluid mt--7">
-    <div class="row">
-        <div class="col-xl-12 order-xl-1">
-            <div class="card bg-secondary shadow">
-                
-                <div class="card-body">
 
-                    @if (session('status'))
-                        <div class="alert alert-success alert-dismissible fade show" role="alert">
-                            {{ session('status') }}
-                            <button type="button" class="close" data-dismiss="alert" aria-label="Close">
-                                <span aria-hidden="true">&times;</span>
-                            </button>
-                        </div>
-                    @endif
+<div class="container-fluid mt--6 pb-5">
+    <div class="row justify-content-center">
+        <div class="col-12 col-xl-11">
+            @if (session('status'))
+                <div class="alert alert-success alert-dismissible fade show" role="alert" style="border-radius: 12px; font-weight: 600;">
+                    <i class="bi bi-check-circle-fill mr-1"></i> {{ session('status') }}
+                    <button type="button" class="close" data-dismiss="alert" aria-label="Cerrar">
+                        <span aria-hidden="true">&times;</span>
+                    </button>
+                </div>
+            @endif
 
-                    @if (session('results'))
-                        <div class="alert alert-success" role="alert">
-                            
-                            <?php print_r(session('results')); ?>
-                            
-                            <button type="button" class="close" data-dismiss="alert" aria-label="Close">
-                                <span aria-hidden="true">&times;</span>
-                            </button>
-                        </div>
-                    @endif
-                        <form id="settings" method="post" action="{{ route('admin.settings.update',1)}}" autocomplete="off" enctype="multipart/form-data">
-                            @csrf
-                            @method('put')
+            @if ($errors->any())
+                <div class="alert alert-danger" style="border-radius: 12px;">
+                    <strong>Revisa los siguientes campos:</strong>
+                    <ul class="mb-0 mt-1 pl-3">
+                        @foreach ($errors->all() as $error)
+                            <li>{{ $error }}</li>
+                        @endforeach
+                    </ul>
+                </div>
+            @endif
 
-                            <div class="nav-wrapper">
-                                <ul class="nav nav-pills nav-fill flex-column flex-md-row" id="tabs-icons-text" role="tablist">
-                                    @foreach ($envConfigs as $groupConfig)
-                                        <li class="nav-item ">
-                                            <a class="nav-link mb-sm-3 mb-md-0  @if ($groupConfig['slug']=="setup") active @endif" id="tabs-icons-text-2-tab" data-toggle="tab" href="#{{$groupConfig['slug']}}" role="tab" aria-controls="tabs-icons-text-2" aria-selected="@if ($groupConfig['slug']=="setup") true @else false @endif"><i class="{{$groupConfig['icon']}}"></i> {{ __ ($groupConfig['name']) }}</a>
-                                        </li>
-                                    @endforeach
-                                    <li class="nav-item">
-                                        <a class="nav-link mb-sm-3 mb-md-0" id="tabs-icons-text-2-tab" data-toggle="tab" href="#tabs-icons-text-2" role="tab" aria-controls="tabs-icons-text-2" aria-selected="false"><i class="ni ni-image mr-2"></i>{{ __ ('Images') }}</a>
-                                    </li>
+            <div class="st-card">
+                <div class="p-3 p-md-4">
+                    <form id="settings" method="post" action="{{ route('admin.settings.update', 1) }}" autocomplete="off" enctype="multipart/form-data">
+                        @csrf
+                        @method('put')
+                        <input type="hidden" name="active_tab" id="activeTabInput" value="{{ $activeTab }}">
 
+                        <!-- Pestañas -->
+                        <ul class="nav nav-pills st-tabs" id="settingsTabs" role="tablist">
+                            @foreach ($envConfigs as $groupConfig)
+                                <li class="nav-item">
+                                    <a class="nav-link {{ $activeTab === $groupConfig['slug'] ? 'active' : '' }}"
+                                       id="tab-{{ $groupConfig['slug'] }}"
+                                       data-toggle="tab"
+                                       data-tab-slug="{{ $groupConfig['slug'] }}"
+                                       href="#pane-{{ $groupConfig['slug'] }}"
+                                       role="tab"
+                                       aria-selected="{{ $activeTab === $groupConfig['slug'] ? 'true' : 'false' }}">
+                                        <i class="{{ $groupConfig['icon'] }}"></i>
+                                        <span>{{ $groupConfig['name'] }}</span>
+                                    </a>
+                                </li>
+                            @endforeach
 
+                            <li class="nav-item">
+                                <a class="nav-link {{ $activeTab === 'images' ? 'active' : '' }}"
+                                   id="tab-images"
+                                   data-toggle="tab"
+                                   data-tab-slug="images"
+                                   href="#pane-images"
+                                   role="tab"
+                                   aria-selected="{{ $activeTab === 'images' ? 'true' : 'false' }}">
+                                    <i class="bi bi-image"></i>
+                                    <span>Imágenes</span>
+                                </a>
+                            </li>
+                        </ul>
 
-                                    
+                        <!-- Contenido de Pestañas -->
+                        <div class="tab-content" id="settingsTabContent">
+                            @foreach ($envConfigs as $groupConfig)
+                                <div class="tab-pane fade {{ $activeTab === $groupConfig['slug'] ? 'show active' : '' }}"
+                                     id="pane-{{ $groupConfig['slug'] }}"
+                                     role="tabpanel"
+                                     aria-labelledby="tab-{{ $groupConfig['slug'] }}">
 
-
-                                    <li class="nav-item">
-                                        <a class="nav-link mb-sm-3 mb-md-0" id="tabs-icons-text-2-tab" data-toggle="tab" href="#cssjs" role="tab" aria-controls="tabs-icons-text-2" aria-selected="false"><i class="ni ni-palette mr-2"></i>{{ __ ('CSS & JS') }}</a>
-                                    </li>
-
-                                   
-
-
-
-
-                                </ul>
-                            </div>
-                            <br/>
-                                <div class="tab-content" id="myTabContent">
-                                
-                                    <div class="tab-pane fade" id="tabs-icons-text-2" role="tabpanel" aria-labelledby="tabs-icons-text-2-tab">
-                                        <div class="row">
-                                                  <!-- INICIO DEL FORMULARIO DE IMAGENES -->
-                                                    @foreach (\App\Models\Company::all() as $company)
-                                                                <div class="col-12 mb-4">
-                                                                    <label class="form-label">{{ __('Logo de la compañía') }}: {{ $company->name }}</label>
-                                                                    <input type="file" class="form-control" name="company_logo_{{ $company->id }}" accept="image/*">
-                                                                    <input type="hidden" name="env[LOGO_URL{{ $company->id }}]" value="{{ env('LOGO_URL' . $company->id) }}">
-                                                                    @if (env('LOGO_URL' . $company->id))
-                                                                        <div class="mt-2">
-                                                                            <img src="{{ env('LOGO_URL' . $company->id) }}" style="width: 200px;">
-                                                                        </div>
-                                                                    @endif
-                                                                </div>
-                                                            @endforeach
-                                                <!-- FIN DEL FORMULARIO DE IMAGENES -->
-
-
-<span> Logo del Administrador ( no tiene compañia ) </span>
-                                            <?php
-                                                $images=[
-                                                    ['name'=>'site_logo','label'=>__('Site Logo'),'value'=>config('settings.logo'),'style'=>'width: 200px;'],
-                                                    ['help'=>"256,256px",'name'=>'favicons','label'=>__('Favicon'),'value'=>'/apple-touch-icon.png','style'=>'width: 120px; height: 120px;']
-                                                 ]; 
-
-                                            ?>
-                                            @foreach ($images as $image)
-                                                <div class="col-md-4">
-                                                    @include('partials.images',$image)
+                                    <div class="row">
+                                        @foreach ($groupConfig['fields'] as $field)
+                                            @if (!empty($field['separator']))
+                                                <div class="col-12">
+                                                    <div class="st-section-title">{{ $field['separator'] }}</div>
                                                 </div>
-                                            @endforeach
-                                        </div>
+                                            @endif
+
+                                            @if ($field['ftype'] === 'bool')
+                                                @php
+                                                    $isChecked = in_array(strtolower((string) $field['value']), ['true', '1', 'on', 'yes'], true);
+                                                @endphp
+                                                <div class="col-12 col-md-6 mb-3">
+                                                    <div class="st-switch-box">
+                                                        <div>
+                                                            <strong style="font-size: 0.86rem; color: #0f172a;">{{ $field['name'] }}</strong>
+                                                            @if (!empty($field['additionalInfo']))
+                                                                <div class="small text-muted">{{ $field['additionalInfo'] }}</div>
+                                                            @endif
+                                                        </div>
+                                                        <label class="custom-toggle mb-0">
+                                                            <input type="hidden" name="{{ $field['id'] }}" value="false">
+                                                            <input type="checkbox" name="{{ $field['id'] }}" value="true" {{ $isChecked ? 'checked' : '' }}>
+                                                            <span class="custom-toggle-slider rounded-circle"></span>
+                                                        </label>
+                                                    </div>
+                                                </div>
+                                            @elseif ($field['ftype'] === 'select')
+                                                <div class="col-12 col-md-6 mb-3">
+                                                    <label class="st-label" for="field_{{ $field['key'] }}">{{ $field['name'] }}</label>
+                                                    <select name="{{ $field['id'] }}" id="field_{{ $field['key'] }}" class="form-control st-select">
+                                                        @foreach ($field['data'] as $optVal => $optLabel)
+                                                            <option value="{{ $optVal }}" {{ (string) $field['value'] === (string) $optVal ? 'selected' : '' }}>
+                                                                {{ $optLabel }}
+                                                            </option>
+                                                        @endforeach
+                                                    </select>
+                                                    @if (!empty($field['additionalInfo']))
+                                                        <small class="text-muted">{{ $field['additionalInfo'] }}</small>
+                                                    @endif
+                                                </div>
+                                            @else
+                                                <div class="col-12 col-md-6 mb-3">
+                                                    <label class="st-label" for="field_{{ $field['key'] }}">{{ $field['name'] }}</label>
+                                                    <input type="{{ $field['type'] }}"
+                                                           name="{{ $field['id'] }}"
+                                                           id="field_{{ $field['key'] }}"
+                                                           class="form-control st-input"
+                                                           value="{{ $field['value'] }}"
+                                                           placeholder="{{ $field['placeholder'] }}">
+                                                    @if (!empty($field['additionalInfo']))
+                                                        <small class="text-muted">{{ $field['additionalInfo'] }}</small>
+                                                    @endif
+                                                </div>
+                                            @endif
+                                        @endforeach
                                     </div>
+                                </div>
+                            @endforeach
 
+                            <!-- Pestaña Imágenes -->
+                            <div class="tab-pane fade {{ $activeTab === 'images' ? 'show active' : '' }}"
+                                 id="pane-images"
+                                 role="tabpanel"
+                                 aria-labelledby="tab-images">
 
+                                <div class="st-section-title">Identidad del Sistema / Administrador</div>
+                                <p class="text-muted small mb-4">
+                                    Estas imágenes se usan en el panel del Administrador y en el Login cuando se accede sin subdominio de empresa. El logo de cada empresa se administra en <strong>Compañías</strong>.
+                                </p>
 
-                                    <div class="tab-pane fade" id="cssjs" role="tabpanel" aria-labelledby="cssjs">
-                                        @include('partials.textarea',['id'=>'jsfront','name'=>'JavaScript - Frontend','placeholder'=>'JavaScript - Frontend','value'=>$jsfront, 'required'=>false])
-                                        @include('partials.textarea',['id'=>'jsback','name'=>'JavaScript - Backend','placeholder'=>'JavaScript - Backend','value'=>$jsback, 'required'=>false])
-                                        @include('partials.textarea',['id'=>'cssfront','name'=>'CSS - Frontend','placeholder'=>'CSS - Frontend','value'=>$cssfront, 'required'=>false])
-                                        @include('partials.textarea',['id'=>'cssback','name'=>'CSS - Backend','placeholder'=>'CSS - Backend','value'=>$cssback, 'required'=>false])
-                                    </div>
-
-                                    @foreach ($envConfigs as $groupConfig)
-                                        <div class="tab-pane  @if ($groupConfig['slug']=="setup") active @else fade @endif " id="{{ $groupConfig['slug'] }}"  role="tabpanel" aria-labelledby="{{ $groupConfig['slug'] }}">
-                                            
-                                            <div class="">
-                                                @include('partials.fields',['fields'=>$groupConfig['fields']])
+                                <div class="row">
+                                    <div class="col-12 col-md-6 mb-3">
+                                        <div class="st-img-card">
+                                            <label class="st-label" for="site_logo">Logo Principal del Sistema</label>
+                                            <div class="st-img-preview" id="siteLogoPreview">
+                                                @if (!empty($siteLogoUrl))
+                                                    <img src="{{ $siteLogoUrl }}" alt="Logo del sistema">
+                                                @else
+                                                    <span class="text-muted small">Sin imagen cargada</span>
+                                                @endif
                                             </div>
+                                            <input type="file" name="site_logo" id="site_logo" class="form-control st-input" accept="image/*" style="padding-top: 6px !important;">
+                                            <small class="text-muted d-block mt-2">Formato PNG o JPG recomendado. Se actualiza al instante al guardar.</small>
                                         </div>
-                                    @endforeach
+                                    </div>
 
-
+                                    <div class="col-12 col-md-6 mb-3">
+                                        <div class="st-img-card">
+                                            <label class="st-label" for="favicons">Favicon (Ícono de Pestaña)</label>
+                                            <div class="st-img-preview" id="faviconPreview">
+                                                @if (!empty($faviconUrl))
+                                                    <img src="{{ $faviconUrl }}" alt="Favicon" style="max-width: 96px; max-height: 96px;">
+                                                @else
+                                                    <span class="text-muted small">Sin favicon</span>
+                                                @endif
+                                            </div>
+                                            <input type="file" name="favicons" id="favicons" class="form-control st-input" accept="image/*" style="padding-top: 6px !important;">
+                                            <small class="text-muted d-block mt-2">Imagen cuadrada recomendada (256 × 256 px o 512 × 512 px).</small>
+                                        </div>
+                                    </div>
+                                </div>
                             </div>
-                        <div class="text-center">
-                            <button type="submit" class="btn btn-success mt-4">{{ __('Save') }}</button>
+                        </div>
+
+                        <hr class="my-4">
+
+                        <div class="d-flex justify-content-end">
+                            <button type="submit" class="btn btn-success" style="background-color: #00a884; border-color: #00a884; border-radius: 10px; font-weight: 700; padding: 10px 26px;">
+                                <i class="bi bi-check-lg mr-1"></i> Guardar Configuración
+                            </button>
                         </div>
                     </form>
                 </div>
@@ -135,15 +325,39 @@
         </div>
     </div>
 </div>
-<br/><br/>
-</div>
 @endsection
+
 @section('js')
-    <script>
-        $('#settings').submit(function() {
-            $('form textarea').each(function(){
-                this.value = this.value.replace(/script/g, 'tagscript');
-            });
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    // Recordar la pestaña activa al guardar
+    var activeTabInput = document.getElementById('activeTabInput');
+    document.querySelectorAll('#settingsTabs a[data-tab-slug]').forEach(function (tabEl) {
+        tabEl.addEventListener('click', function () {
+            if (activeTabInput) {
+                activeTabInput.value = this.getAttribute('data-tab-slug');
+            }
         });
-    </script>
+    });
+
+    // Vista previa instantánea al seleccionar imagen
+    function bindPreview(inputId, previewId) {
+        var input = document.getElementById(inputId);
+        var box = document.getElementById(previewId);
+        if (!input || !box) return;
+        input.addEventListener('change', function (e) {
+            var file = e.target.files && e.target.files[0];
+            if (!file) return;
+            var reader = new FileReader();
+            reader.onload = function (ev) {
+                box.innerHTML = '<img src="' + ev.target.result + '" alt="Vista previa">';
+            };
+            reader.readAsDataURL(file);
+        });
+    }
+
+    bindPreview('site_logo', 'siteLogoPreview');
+    bindPreview('favicons', 'faviconPreview');
+});
+</script>
 @endsection

@@ -4,29 +4,26 @@ namespace App\Http\Controllers;
 
 use Akaunting\Module\Facade as Module;
 use App\Models\Company;
+use App\Traits\Fields;
+use App\Traits\Modules;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 use ZipArchive;
-use Illuminate\Support\Str;
-use App\Traits\Fields;
-use App\Traits\Modules;
 
 class AppsController extends Controller
 {
     use Fields;
     use Modules;
 
-
     public function companyApps(): View
     {
-
         $company = $this->getCompany();
 
-        //App fields
-        $rawFields = $this->vendorFields($company->getAllConfigs());
-        
+        //App fields (solo campos visibles para owner)
+        $rawFields = $this->vendorFields($company->getAllConfigs(), 'vendor_fields', false);
 
         $appFields = $this->convertJSONToFields($rawFields);
 
@@ -42,7 +39,7 @@ class AppsController extends Controller
         try {
             foreach ($appFields as $key => $field) {
                 if ($field['separator']) {
-                    $snake = Str::snake($field['separator']);
+                    $snake = Str::slug($field['separator'], '_');
                     if (isset($field['icon'])) {
                         $icon = $field['icon'];
                     } elseif (isset($icons[$snake])) {
@@ -51,11 +48,9 @@ class AppsController extends Controller
                         $icon = '⚙️';
                     }
                     $field['snake'] = $snake;
-                    //Check if separators is empty array
 
                     array_push($separators, ['icon' => $icon, 'name' => $field['separator'], 'snake' => $snake]);
                     $separators[count($separators) - 1]['fields'][] = $field;
-
                 } else {
                     //Get the last separator
                     $snake = $separators[count($separators) - 1]['snake'];
@@ -77,9 +72,10 @@ class AppsController extends Controller
 
     public function updateApps(Request $request): RedirectResponse
     {
-        //Update custom fields
-        if ($request->has('custom')) {
-            $this->getCompany()->setMultipleConfig($request->custom);
+        //Update custom fields (solo claves permitidas para owner)
+        if ($request->has('custom') && is_array($request->custom)) {
+            $allowedCustom = $this->filterAllowedCustomConfigs($request->custom, false);
+            $this->getCompany()->setMultipleConfig($allowedCustom);
         }
 
         return redirect()->route('admin.apps.company')->withStatus(__('Company app settings successfully updated.'));
@@ -87,7 +83,6 @@ class AppsController extends Controller
 
     public function index(): View
     {
-
         $this->adminOnly();
 
         //1. Get all available apps
@@ -96,7 +91,6 @@ class AppsController extends Controller
         $installed = [];
         foreach (Module::all() as $key => $module) {
             array_push($installed, $module->alias);
-
         }
         $installedAsString = implode(',', $installed);
         //Code
@@ -109,16 +103,14 @@ class AppsController extends Controller
 
         //2. Merge info
         foreach ($rawApps as $key => &$app) {
-            
             $app->installed = Module::has($app->alias);
-           
+
             if ($app->installed) {
                 $app->version = Module::get($app->alias)->get('version');
-               
+
                 if ($app->version == '') {
                     $app->version = '1.0';
                 }
-              
 
                 //Check if app needs update
                 if ($app->latestVersion) {
@@ -126,14 +118,11 @@ class AppsController extends Controller
                 } else {
                     $app->updateAvailable = false;
                 }
-
             }
             if (! isset($app->category)) {
                 $app->category = ['tools'];
             }
         }
-
-        
 
         //Filter apps by type
         $apps = [];
@@ -165,9 +154,9 @@ class AppsController extends Controller
                 }
             }
         }
+
         //3. Return view
         return view('apps.index', compact('apps'));
-
     }
 
     public function remove($alias): RedirectResponse
@@ -184,32 +173,26 @@ class AppsController extends Controller
             abort(404);
         }
     }
-   
 
     public function store(Request $request): RedirectResponse
     {
-        $this->adminOnly(); 
+        $this->adminOnly();
         if ($request->has('file_url')) {
-            
             // Get the file content from URL
             $fileContent = file_get_contents($request->file_url);
 
             // Store the file content to storage/app/appupload
             $fullPath = storage_path('app/appupload/'.basename($request->file_url));
-            
+
             file_put_contents($fullPath, $fileContent);
-        }else{
+        } else {
             $path = $request->appupload->storeAs('appupload', $request->appupload->getClientOriginalName());
             $fullPath = storage_path('app/'.$path);
         }
 
-        
-
-       
         $zip = new ZipArchive;
 
         if ($zip->open($fullPath)) {
-
             //Modules folder - for plugins
             $destination = public_path('../modules');
             $message = __('App is installed');
@@ -218,7 +201,7 @@ class AppsController extends Controller
             if (strpos($fullPath, '_lang') !== false) {
                 $destination = public_path('../resources/lang');
                 $message = __('Language pack is installed');
-            }else if(strpos($fullPath, '_update') !== false){
+            } elseif (strpos($fullPath, '_update') !== false) {
                 $destination = public_path('../');
                 $message = __('Update is installed. Please go to settings.');
             }

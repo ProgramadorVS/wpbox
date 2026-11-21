@@ -6,314 +6,282 @@ use Akaunting\Module\Facade as Module;
 use App\Http\Controllers\Controller;
 use App\Models\Plans;
 use App\Models\Posts;
-use Carbon\Carbon;
 use App\Services\ConfChanger;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\Cookie;
+use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\PersonalAccessToken;
 use Modules\Contacts\Models\Contact;
-use Modules\Wpbox\Models\Campaign;
-use Modules\Wpbox\Models\Reply;
-use Modules\Wpbox\Models\Template;
 
 class DashboardController extends Controller
 {
-
     public function index()
     {
-        if(auth()->user()->hasRole(['owner','staff','client'])){
-
-            //Check if Whatsapp connect is done
-            if($this->getCompany()&&$this->getCompany()->getConfig('whatsapp_webhook_verified','no')!='yes' || $this->getCompany()->getConfig('whatsapp_settings_done','no')!='yes'){
+        if (auth()->user()->hasRole(['owner', 'staff', 'client'])) {
+            if ($this->getCompany() && ($this->getCompany()->getConfig('whatsapp_webhook_verified', 'no') != 'yes' || $this->getCompany()->getConfig('whatsapp_settings_done', 'no') != 'yes')) {
                 return redirect(route('whatsapp.setup'));
             }
+
             return $this->asCompany();
         }
     }
 
-    public function setupEmbedded(){
-        $token = PersonalAccessToken::where('tokenable_id',auth()->user()->id)->where('tokenable_type','App\Models\User')->first();
-        $planText="";
-        if(!$token){
-            $token=auth()->user()->createToken("Whatstapp");
+    public function setupEmbedded()
+    {
+        $token = PersonalAccessToken::where('tokenable_id', auth()->user()->id)->where('tokenable_type', 'App\Models\User')->first();
+        $planText = '';
+        if (! $token) {
+            $token = auth()->user()->createToken('Whatstapp');
             $parts = explode('|', $token->plainTextToken);
-            $planText = $parts[1]; // Get the first part after the '|'
-            auth()->user()->setConfig('plain_token',$planText);
-        }else{
-            //Get old config
-            $planText=auth()->user()->getConfig('plain_token','');
+            $planText = $parts[1];
+            auth()->user()->setConfig('plain_token', $planText);
+        } else {
+            $planText = auth()->user()->getConfig('plain_token', '');
         }
-        return view('wpbox::setup.setup_admin',['token'=>$planText,'company'=>auth()->user(),'is_embedded'=>true]);
+
+        return view('wpbox::setup.setup_admin', ['token' => $planText, 'company' => auth()->user(), 'is_embedded' => true]);
     }
 
-    public function setup(){
-        //if user is admin
-        if(auth()->user()->hasRole('admin')){
+    public function setup()
+    {
+        if (auth()->user()->hasRole('admin')) {
             return $this->setupEmbedded();
         }
-        $token = PersonalAccessToken::where('tokenable_id',auth()->user()->id)->where('tokenable_type','App\Models\User')->first();
-        $planText="";
-        $company= $this->getCompany();
+        $token = PersonalAccessToken::where('tokenable_id', auth()->user()->id)->where('tokenable_type', 'App\Models\User')->first();
+        $planText = '';
+        $company = $this->getCompany();
 
-        //In case, we are in company 1, and we are in demo mode, don't allow this
-        if($company->id==1&&config('settings.is_demo',false)){
+        if ($company->id == 1 && config('settings.is_demo', false)) {
             return redirect(route('campaigns.index'))->withStatus(__('This view is not allowed for the Demo company. Please create your account, so you can see the WhatsApp Cloud Setup view.'));
         }
 
-        if(!$token){
-            $token=auth()->user()->createToken("Whatstapp");
+        if (! $token) {
+            $token = auth()->user()->createToken('Whatstapp');
             $parts = explode('|', $token->plainTextToken);
-            $planText = $parts[1]; // Get the first part after the '|'
-            $company->setConfig('plain_token',$planText);
-        }else{
-            //Get old config
-            $planText=$company->getConfig('plain_token','');
+            $planText = $parts[1];
+            $company->setConfig('plain_token', $planText);
+        } else {
+            $planText = $company->getConfig('plain_token', '');
         }
-        return view('wpbox::setup.index',['token'=>$planText,'company'=>$company]);
+
+        return view('wpbox::setup.index', ['token' => $planText, 'company' => $company]);
     }
 
-    public function savesetup(Request $request){
-        
-        $company=$this->getCompany();
+    public function savesetup(Request $request)
+    {
+        $company = $this->getCompany();
 
-        
-        $setupDone=true;
-        if($request->has('token')&&strlen($request->token)>10){
-            $company->setConfig('whatsapp_permanent_access_token',$request->token);
-        }else{
-            $company->setConfig('whatsapp_permanent_access_token',"");
-            $setupDone=false;
+        $setupDone = true;
+        if ($request->has('token') && strlen($request->token) > 10) {
+            $company->setConfig('whatsapp_permanent_access_token', $request->token);
+        } else {
+            $company->setConfig('whatsapp_permanent_access_token', '');
+            $setupDone = false;
         }
-        if($request->has('phone')&&strlen($request->phone)>4){
-            $company->setConfig('whatsapp_phone_number_id',$request->phone);
-        }else{
-            $company->setConfig('whatsapp_phone_number_id',"");
-            $setupDone=false;
+        if ($request->has('phone') && strlen($request->phone) > 4) {
+            $company->setConfig('whatsapp_phone_number_id', $request->phone);
+        } else {
+            $company->setConfig('whatsapp_phone_number_id', '');
+            $setupDone = false;
         }
-        if($request->has('account')&&strlen($request->account)>4){
-            $company->setConfig('whatsapp_business_account_id',$request->account);
-        }else{
-            $company->setConfig('whatsapp_business_account_id',"");
-            $setupDone=false;
+        if ($request->has('account') && strlen($request->account) > 4) {
+            $company->setConfig('whatsapp_business_account_id', $request->account);
+        } else {
+            $company->setConfig('whatsapp_business_account_id', '');
+            $setupDone = false;
         }
 
-        if($setupDone){
-            $company->setConfig('whatsapp_settings_done',"yes");
-        }else{
-            $company->setConfig('whatsapp_settings_done',"no");
-        }
+        $company->setConfig('whatsapp_settings_done', $setupDone ? 'yes' : 'no');
+
         return redirect(route('whatsapp.setup'))->withStatus(__('Settings updated'));
     }
-    
+
     public function asCompany()
     {
+        $company = $this->getCompany();
 
-        $company=$this->getCompany();
-
-        //Change Language
         ConfChanger::switchLanguage($company);
-
-        //Change currency
         ConfChanger::switchCurrency($company);
 
+        $now = Carbon::now();
+        $today = $now->toDateString();
+        $startOfMonth = $now->copy()->startOfMonth();
+        $endOfMonth = $now->copy()->endOfMonth();
 
-        $data=[
-
-           'campaign'=>[
-                'title'=>'Campaigns',
-                'icon'=>'ni-notification-70',
-                'icon_color'=>'bg-gradient-info',
-                'main_value'=>0,
-                'sub_value'=>0,
-                'sub_value_color'=>'text-success',
-                'sub_title'=>"Read rate",
-                'href'=>route('campaigns.index')
+        // 1. Modo de Bot Activo
+        $botModeKey = (string) $company->getConfig('whatsapp_bot_mode', 'auto');
+        $botModes = [
+            'gemini' => [
+                'label' => 'IA Gemini',
+                'desc' => 'Agendado, reagendado y cancelación automática',
+                'color' => '#6366f1',
+                'bg' => '#eef2ff',
+                'icon' => 'bi-stars',
             ],
-
-            'last_template'=>[
-                'title'=>'Last campaign',
-                'icon'=>'ni-bell-55',
-                'icon_color'=>'bg-gradient-info',
-                'main_value'=>null,
-                'sub_value'=>'',
-                'sub_value_color'=>'text-success',
-                'sub_title'=>"Read rate",
+            'auto' => [
+                'label' => 'Respuestas Automáticas',
+                'desc' => 'Palabras clave y mensaje de bienvenida',
+                'color' => '#059669',
+                'bg' => '#ecfdf5',
+                'icon' => 'bi-robot',
             ],
-
-            'single_send'=>[
-                'title'=>'Single send templates',
-                'icon'=>'ni-send',
-                'icon_color'=>'bg-gradient-info',
-                'main_value'=>'',
-                'sub_value'=>'',
-                'sub_value_color'=>'text-success',
-                'sub_title'=>"Open rate",
+            'flow' => [
+                'label' => 'Flowmaker',
+                'desc' => 'Flujos conversacionales activos',
+                'color' => '#0284c7',
+                'bg' => '#f0f9ff',
+                'icon' => 'bi-diagram-3',
             ],
-
-            'templates'=>[
-                'title'=>'Plantillas',
-                'icon'=>'ni-single-copy-04',
-                'icon_color'=>'bg-gradient-info',
-                'main_value'=>'',
-                'sub_value'=>'',
-                'sub_value_color'=>'text-success',
-                'sub_title'=>"Aprobados",
-                'href'=>route('templates.index')
+            'none' => [
+                'label' => 'Desactivado',
+                'desc' => 'Solo recepción para atención humana',
+                'color' => '#64748b',
+                'bg' => '#f1f5f9',
+                'icon' => 'bi-pause-circle',
             ],
+        ];
+        $botInfo = $botModes[$botModeKey] ?? $botModes['auto'];
 
-            'contacts'=>[
-                'title'=>'Contactos',
-                'icon'=>'ni-single-02',
-                'icon_color'=>'bg-gradient-info',
-                'main_value'=>'',
-                'sub_value'=>'',
-                'sub_value_color'=>'text-success',
-                'sub_title'=>"nuevos este mes",
-                'href'=>route('contacts.index')
-            ],
+        // 2. Contactos / Pacientes
+        $contactLabelPlural = $company->getConfig('label_contact_name_plural', 'Pacientes');
+        $totalContacts = Contact::count();
+        $contactsThisMonth = Contact::where('created_at', '>=', $startOfMonth)->count();
 
-            'chats'=>[
-                'title'=>'Chats Abiertos',
-                'icon'=>'ni-chat-round',
-                'icon_color'=>'bg-gradient-info',
-                'main_value'=>'',
-                'sub_value'=>'',
-                'sub_value_color'=>'text-success',
-                'sub_title'=>"Conversaciones resueltas",
-                'href'=>route('chat.index')
-            ],
+        // 3. Citas de Hoy (excluyendo borradas y canceladas)
+        $citasHoyBase = DB::table('citas')
+            ->where('company_id', $company->id)
+            ->where('borrado', 0)
+            ->whereDate('fecha', $today);
 
-            'bot'=>[
-                'title'=>'Respuestas Automáticas',
-                'icon'=>'ni-curved-next',
-                'icon_color'=>'bg-gradient-info',
-                'main_value'=>'',
-                'sub_value'=>'',
-                'sub_value_color'=>'text-success',
-                'sub_title'=>"Mensajes Enviados",
-                'href'=>route('replies.index')
-            ],
+        $citasHoyTotal = (clone $citasHoyBase)->where('status_id', '!=', 3)->count();
+        $citasHoyConfirmadas = (clone $citasHoyBase)->where('status_id', 2)->count();
 
-            
+        // 4. Citas del Mes Actual
+        $citasMesBase = DB::table('citas')
+            ->where('company_id', $company->id)
+            ->where('borrado', 0)
+            ->whereBetween('fecha', [$startOfMonth->toDateString(), $endOfMonth->toDateString()]);
+
+        $citasMesActivas = (clone $citasMesBase)->where('status_id', '!=', 3)->count();
+        $citasMesAsistio = (clone $citasMesBase)->where('status_id', '!=', 3)->where('asiste', 1)->count();
+        $citasMesCanceladas = (clone $citasMesBase)->where('status_id', 3)->count();
+        $porcentajeAsistencia = $citasMesActivas > 0 ? round(($citasMesAsistio / $citasMesActivas) * 100) : 0;
+
+        // 5. Gráfica de Barras: Citas por Mes (últimos 6 meses)
+        $mesesES = [
+            1 => 'Ene', 2 => 'Feb', 3 => 'Mar', 4 => 'Abr',
+            5 => 'May', 6 => 'Jun', 7 => 'Jul', 8 => 'Ago',
+            9 => 'Sep', 10 => 'Oct', 11 => 'Nov', 12 => 'Dic',
         ];
 
-        if(Module::has('flowiseai')){
-            $data['aibots']=[
-                'title'=>'AI Bots',
-                'icon'=>'ni-atom',
-                'icon_color'=>'bg-gradient-info',
-                'main_value'=>null,
-                'sub_value'=>'',
-                'sub_value_color'=>'text-success',
-                'sub_title'=>"Custom",
-                'href'=>route('flowisebots.indexcompany')
-            ];
+        $start6Months = $now->copy()->subMonths(5)->startOfMonth();
+        $monthlyRows = DB::table('citas')
+            ->select(
+                DB::raw("DATE_FORMAT(fecha, '%Y-%m') as ym"),
+                DB::raw('SUM(CASE WHEN status_id != 3 AND asiste = 1 THEN 1 ELSE 0 END) as asistio'),
+                DB::raw('SUM(CASE WHEN status_id != 3 AND asiste = 0 THEN 1 ELSE 0 END) as no_asistio'),
+                DB::raw('SUM(CASE WHEN status_id = 3 THEN 1 ELSE 0 END) as canceladas')
+            )
+            ->where('company_id', $company->id)
+            ->where('borrado', 0)
+            ->where('fecha', '>=', $start6Months->toDateString())
+            ->groupBy('ym')
+            ->orderBy('ym', 'asc')
+            ->get()
+            ->keyBy('ym');
+
+        $chartLabels = [];
+        $chartAsistio = [];
+        $chartNoAsistio = [];
+        $chartCanceladas = [];
+
+        for ($i = 5; $i >= 0; $i--) {
+            $m = $now->copy()->subMonths($i);
+            $ym = $m->format('Y-m');
+            $chartLabels[] = $mesesES[(int) $m->format('n')].' '.$m->format('Y');
+            $row = $monthlyRows->get($ym);
+            $chartAsistio[] = $row ? (int) $row->asistio : 0;
+            $chartNoAsistio[] = $row ? (int) $row->no_asistio : 0;
+            $chartCanceladas[] = $row ? (int) $row->canceladas : 0;
         }
 
-        
+        // 6. Gráfica de Dona: Origen de Citas del Mes (Consultorio vs IA Gemini)
+        $origenRows = DB::table('citas')
+            ->select('origen_registro', DB::raw('COUNT(*) as total'))
+            ->where('company_id', $company->id)
+            ->where('borrado', 0)
+            ->whereBetween('fecha', [$startOfMonth->toDateString(), $endOfMonth->toDateString()])
+            ->whereIn('origen_registro', [0, 2])
+            ->groupBy('origen_registro')
+            ->pluck('total', 'origen_registro')
+            ->toArray();
 
-        $startOfMonth=Carbon::now()->startOfMonth();
+        $origenData = [
+            'consultorio' => (int) ($origenRows[0] ?? 0),
+            'gemini' => (int) ($origenRows[2] ?? 0),
+        ];
 
-        //campaign
-        $campaigns = Campaign::where('send_to', '>', 1)->where('is_simple', 0);// no toma en cuenta las de citas 
-        if($campaigns->count()>0&&$campaigns->sum('delivered_to')>0){
-            $data['campaign']['main_value']=$campaigns->count();
-            $data['campaign']['sub_value'] = round((($campaigns->sum('read_by') / $campaigns->sum('delivered_to')) * 100), 2) . "%";        
-        }
-        
-        //last_template
-        $last_template = Campaign::where('send_to', '>', 1)->where('is_simple', 0)->orderBy('id', 'desc')->first();
-        if($last_template&&$last_template->delivered_to>0){
-            // $data['last_template']['main_value']=$last_template->send_to." ".__('Recipients');
-            $data['last_template']['main_value']=$last_template->send_to;
-            $data['last_template']['sub_value'] = round((($last_template->read_by / $last_template->delivered_to) * 100), 2) . "%";
-
-        }
-
-        //single_send
-       $single_send = Campaign::whereNotNull('contact_id')->where('is_simple', 0);
-        if($single_send->count()>0&&$single_send->sum('delivered_to')>0){
-            $data['single_send']['main_value']=$single_send->count();
-            $data['single_send']['sub_value']=round((($single_send->sum('read_by')/$single_send->sum('delivered_to'))*100),2)."%";
-        }
-
-        //templates
-        $data['templates']['main_value']=Template::count();
-        $data['templates']['sub_value']=Template::where('status','APPROVED')->count();
-
-         //contacts
-         $data['contacts']['main_value']=Contact::count();
-         $data['contacts']['sub_value']=Contact::where('created_at', '>=',$startOfMonth )->count();
-        
-        //chats
-        $data['chats']['main_value']=Contact::where('has_chat',1)->where('resolved_chat',0)->count();
-        $data['chats']['sub_value']=Contact::where('has_chat',1)->where('resolved_chat',1)->count();
-          
-  
-        
-        //bot
-        $data['bot']['main_value']=Reply::count();
-        $data['bot']['sub_value']=Reply::sum('used');
-        
-        //aibots
-        try {
-            $data['aibots']['main_value']=\Modules\Flowiseai\Models\Bot::whereNull('company_id')->orWhere('company_id',  $company->id)->count();
-            $data['aibots']['sub_value']=\Modules\Flowiseai\Models\Bot::where('company_id',$company->id)->count();
-        } catch (\Throwable $th) {
-           
-        }
-
-        return $data;
+        return [
+            'bot_mode' => $botInfo,
+            'contact_label' => $contactLabelPlural,
+            'contacts_total' => $totalContacts,
+            'contacts_month' => $contactsThisMonth,
+            'citas_hoy_total' => $citasHoyTotal,
+            'citas_hoy_confirmadas' => $citasHoyConfirmadas,
+            'citas_mes_activas' => $citasMesActivas,
+            'citas_mes_asistio' => $citasMesAsistio,
+            'citas_mes_canceladas' => $citasMesCanceladas,
+            'porcentaje_asistencia' => $porcentajeAsistencia,
+            'chart_monthly' => [
+                'labels' => $chartLabels,
+                'asistio' => $chartAsistio,
+                'no_asistio' => $chartNoAsistio,
+                'canceladas' => $chartCanceladas,
+            ],
+            'chart_origen' => $origenData,
+        ];
     }
 
     public function landing()
     {
-
-        //Change Language
         $locale = Cookie::get('lang') ? Cookie::get('lang') : config('settings.app_locale');
-        if(isset($_GET['lang'])){
-             //this is language route
-             $locale = $_GET['lang'];
+        if (isset($_GET['lang'])) {
+            $locale = $_GET['lang'];
         }
 
-        if($locale!="android-chrome-256x256.png"){
+        if ($locale != 'android-chrome-256x256.png') {
             App::setLocale(strtolower($locale));
             session(['applocale_change' => strtolower($locale)]);
         }
 
-   
+        $features = Posts::where('post_type', 'feature')->get();
+        $testimonials = Posts::where('post_type', 'testimonial')->get();
+        $faqs = Posts::where('post_type', 'faq')->get();
+        $mainfeatures = Posts::where('post_type', 'mainfeature')->get();
 
-         //Landing page content
-         $features = Posts::where('post_type', 'feature')->get();
-         $testimonials = Posts::where('post_type', 'testimonial')->get();
-         $faqs = Posts::where('post_type', 'faq')->get();
-         $mainfeatures = Posts::where('post_type', 'mainfeature')->get();
+        $colCounter = [1, 2, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4];
+        $plans = config('settings.forceUserToPay', false)
+            ? Plans::where('id', '!=', intval(config('settings.free_pricing_id')))->get()
+            : Plans::get();
 
-         
-
-
-         $colCounter = [1, 2, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4];
-         $plans = config('settings.forceUserToPay',false)?Plans::where('id','!=',intval(config('settings.free_pricing_id')))->get():Plans::get();
-        $data=[
-            'col' => count($plans)>0?$colCounter[count($plans)-1]:4,
-            'plans'=>$plans,
+        $data = [
+            'col' => count($plans) > 0 ? $colCounter[count($plans) - 1] : 4,
+            'plans' => $plans,
             'features' => $features,
             'processes' => $features,
             'mainfeatures' => $mainfeatures,
-            'locale'=>strtolower($locale),
+            'locale' => strtolower($locale),
             'faqs' => $faqs,
             'testimonials' => $testimonials,
-            'hasAIBots'=>Module::has('flowiseai')
+            'hasAIBots' => Module::has('flowiseai'),
         ];
 
         $response = new \Illuminate\Http\Response(view('wpbox::landing.index', $data));
         App::setLocale(strtolower($locale));
         $response->withCookie(cookie('lang', $locale, 120));
-        App::setLocale(strtolower($locale));
-        
 
         return $response;
     }
-
 }

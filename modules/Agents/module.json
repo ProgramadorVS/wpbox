@@ -1,6 +1,6 @@
 {
     "alias": "agents",
-    "version":"1.3",
+    "version": "1.3",
     "description": "",
     "keywords": [],
     "active": 1,
@@ -11,25 +11,21 @@
     "aliases": {},
     "files": [],
     "requires": [],
-    "vendor_fields":[{
-        "separator":"Agents",
-        "icon":"👥",
-        "title": "Habilitar Agentes",
-        "key": "agent_enable",
-        "ftype": "bool",
-        "value":true
-    },
-    {
-        "title": "Muestra solo chats a agentes asignados",
-        "key": "agent_assigned_only",
-        "ftype": "bool",
-        "value":false
-    }],
-    "ownermenus":[
+    "vendor_fields": [
         {
-            "name":"Agents",
-            "route":"agent.index",
-            "icon":"ni ni-single-02 text-blue"
+            "separator": "Agentes",
+            "icon": "👥",
+            "title": "Muestra solo chats a agentes asignados",
+            "key": "agent_assigned_only",
+            "ftype": "bool",
+            "value": false
+        }
+    ],
+    "ownermenus": [
+        {
+            "name": "Agents",
+            "route": "agent.index",
+            "icon": "ni ni-single-02 text-blue"
         }
     ]
 }

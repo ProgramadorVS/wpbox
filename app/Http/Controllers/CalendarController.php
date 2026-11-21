@@ -49,9 +49,10 @@ class CalendarController extends Controller
     }
 
 
-    public function index(Request $request)
+public function index(Request $request)
     {
-        $this->authChecker();$company = auth()->user()->company ?? null;
+        $this->authChecker();
+        $company = auth()->user()->company ?? null;
 
         $companyLabels = [
             'label_contact_name_full' => $company?->getConfig('label_contact_name_full', 'NOMBRE DEL PACIENTE'),
@@ -61,11 +62,13 @@ class CalendarController extends Controller
             'label_responsable_name_singular' => $company?->getConfig('label_responsable_name_singular', 'DOCTOR'),
             'label_responsable_name_plural' => $company?->getConfig('label_responsable_name_plural', 'DOCTORES'),
         ];
- 
+
         return view($this->view_path . 'index', [
             'setup' => [
                 'title'          => $this->titlePlural,
                 'iscontent'      => true,
+                'action_link'    => route('appointments.index'),
+                'action_name'    => __('Listado de Citas') . ' →',
                 'item_names'     => $this->titlePlural,
                 'webroute_path'  => $this->webroute_path,
                 'fields'         => [],

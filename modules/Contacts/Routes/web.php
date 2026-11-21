@@ -10,21 +10,16 @@
 | contains the "web" middleware group. Now create something great!
 |
 */
-  
 
-
-
-Route::prefix('contacts')->group(function() {
+Route::prefix('contacts')->group(function () {
     Route::get('/', 'ContactsController@index');
 });
 
-
 Route::group([
-    'middleware' =>[ 'web','impersonate','XssSanitizer','auth'],
-    'namespace' => 'Modules\Contacts\Http\Controllers'
+    'middleware' => ['web', 'impersonate', 'XssSanitizer', 'auth', 'agent.menu:contacts'],
+    'namespace' => 'Modules\Contacts\Http\Controllers',
 ], function () {
-    Route::prefix('contacts')->group(function() {
-
+    Route::prefix('contacts')->group(function () {
         //Contacts
         Route::get('contacts', 'Main@index')->name('contacts.index');
         Route::get('contacts/{contact}/edit', 'Main@edit')->name('contacts.edit');
@@ -35,7 +30,7 @@ Route::group([
         Route::get('contacts/bulkremove/{contacts}', 'Main@bulkremove')->name('contacts.bulkremove');
         Route::get('contacts/assigntogroup/{contacts}', 'Main@assigntogroup')->name('contacts.assigntogroup');
         Route::get('contacts/assigntoagent/{contacts}', 'Main@assigntoagent')->name('contacts.assigntoagent');
-        Route::get('contacts/removeagent/{contacts}', 'Main@removeagent')->name('contacts.removeagent');                                                     
+        Route::get('contacts/removeagent/{contacts}', 'Main@removeagent')->name('contacts.removeagent');
         Route::get('contacts/removefromgroup/{contacts}', 'Main@removefromgroup')->name('contacts.removefromgroup');
 
         //Group
@@ -43,7 +38,6 @@ Route::group([
         Route::get('groups/{group}/edit', 'GroupsController@edit')->name('contacts.groups.edit');
         Route::get('groups/create', 'GroupsController@create')->name('contacts.groups.create');
         Route::post('groups', 'GroupsController@store')->name('contacts.groups.store');
-        
         Route::put('groups/{group}', 'GroupsController@update')->name('contacts.groups.update');
         Route::get('groups/del/{group}', 'GroupsController@destroy')->name('contacts.groups.delete');
 
@@ -55,10 +49,8 @@ Route::group([
         Route::put('fields/{field}', 'FieldsController@update')->name('contacts.fields.update');
         Route::get('fields/del/{field}', 'FieldsController@destroy')->name('contacts.fields.delete');
 
-
         //Import
         Route::get('import', 'Main@importindex')->name('contacts.import.index');
         Route::post('import', 'Main@import')->name('contacts.import.store');
-      
     });
 });

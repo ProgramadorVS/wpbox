@@ -2,200 +2,159 @@
 
 namespace Modules\Contacts\Http\Controllers;
 
-use Modules\Contacts\Models\Group;
-use Illuminate\Http\Request;
 use App\Http\Controllers\Controller;
+use Illuminate\Http\Request;
+use Modules\Contacts\Models\Group;
 
 class GroupsController extends Controller
 {
-    /**
-     * Provide class.
-     */
     private $provider = Group::class;
-
-    /**
-     * Web RoutePath for the name of the routes.
-     */
     private $webroute_path = 'contacts.groups.';
-
-    /**
-     * View path.
-     */
     private $view_path = 'contacts::groups.';
-
-    /**
-     * Parameter name.
-     */
     private $parameter_name = 'group';
-
-    /**
-     * Title of this crud.
-     */
     private $title = 'grupo';
-
-    /**
-     * Title of this crud in plural.
-     */
     private $titlePlural = 'Grupos';
 
-    private function getFields($class='col-md-4')
+    private function getFields($class = 'col-md-4') {$fields = [];
+        $fields[0] = [ 'class' =>$class,
+            'ftype' => 'input',
+            'name' => 'Name',
+            'id' => 'name',
+            'placeholder' => 'Nombre del grupo',
+            'required' => true,
+        ];
+
+        return $fields;
+    }
+
+    private function getFilterFields()
     {
-        $fields=[];
-        
-        //Add name field
-        $fields[0]=['class'=>$class, 'ftype'=>'input', 'name'=>'Name', 'id'=>'name', 'placeholder'=>'Enter name', 'required'=>true];
+        $fields = $this->getFields('col-md-3');$fields[0]['required'] = false;
 
-        //Return fields
         return $fields;
     }
 
-
-    private function getFilterFields(){
-        $fields=$this->getFields('col-md-3');
-        $fields[0]['required']=true;
-        return $fields;
-    }
-
-    /**
-     * Auth checker functin for the crud.
-     */
     private function authChecker()
     {
         $this->ownerAndStaffOnly();
     }
 
-    /**
-     * Display a listing of the resource.
-     *
-     * @return \Illuminate\Http\Response
-     */
-    public function index()
+    public function index(Request $request)
     {
         $this->authChecker();
 
-        $items=$this->provider::orderBy('name' );
-        if(isset($_GET['name'])&&strlen($_GET['name'])>1){
-            $items=$items->where('name',  'like', '%'.$_GET['name'].'%');
-        }
-        $items=$items->paginate(config('settings.paginate'));
+        $items = $this->provider::query()
+            ->withCount('contacts')
+            ->orderBy('name', 'asc');
 
-        return view($this->view_path.'index', ['setup' => [
-            'usefilter'=>true,
-            'title'=> $this->titlePlural ,
-            'action_link'=>route($this->webroute_path.'create'),
-            'action_name'=>__('crud.add_new_item', ['item'=>__($this->title)]),
-            'items'=>$items,
-            'item_names'=>$this->titlePlural,
-            'webroute_path'=>$this->webroute_path,
-            'fields'=>$this->getFields(),
-            'filterFields'=>$this->getFilterFields(),
-            'custom_table'=>true,
-            'parameter_name'=>$this->parameter_name,
-            'parameters'=>count($_GET) != 0,
-            
+        $search = trim((string) $request->query('q', $request->query('name', '')));
+        if (strlen($search) > 0) {
+            $items->where('name', 'like', '%' . $search . '%');
+        }
+
+        $tipo = (string) $request->query('esauto', '');
+        if (in_array($tipo, ['0', '1'], true)) {
+            $items->where('esauto', (int) $tipo);
+        }
+
+        $totalItems = $items->count();
+        $items = $items->paginate(config('settings.paginate'))->appends($request->query());
+
+        return view($this->view_path . 'index', ['setup' => [
+            'iscontent' => true,
+            'title' => $this->titlePlural,
+            'subtitle' => $totalItems == 1 ? '1 Grupo' : $totalItems . ' Grupos',
+            'groups_action_link' => route($this->webroute_path . 'create'),
+            'groups_action_name' => __('crud.add_new_item', ['item' => __($this->title)]),
+            'contacts_back_link' => route('contacts.index'),
+            'items' => $items,
+            'item_names' => $this->titlePlural,
+            'webroute_path' => $this->webroute_path,
+            'fields' => $this->getFields(),
+            'filterFields' => $this->getFilterFields(),
+            'parameter_name' => $this->parameter_name,
+            'parameters' => count($request->except('page')) != 0,
         ]]);
     }
 
-    /**
-     * Show the form for creating a new resource.
-     *
-     * @return \Illuminate\Http\Response
-     */
     public function create()
     {
         $this->authChecker();
 
-
-        return view('general.form', ['setup' => [
-            'title'=>__('crud.new_item', ['item'=>__($this->title)]),
-            'action_link'=>route($this->webroute_path.'index'),
-            'action_name'=>__('crud.back'),
-            'iscontent'=>true,
-            'action'=>route($this->webroute_path.'store'),
-            'breadcrumbs' => [
-                [__('Contacts'), route('contacts.index')]
+        return view($this->view_path . 'edit', [
+            'setup' => [
+                'title' => __('crud.new_item', ['item' => __($this->title)]),
+                'action_link' => route($this->webroute_path . 'index'),
+                'action_name' => __('crud.back'),
+                'iscontent' => true,
+                'action' => route($this->webroute_path . 'store'),
+                'breadcrumbs' => [
+                    [__('Contacts'), route('contacts.index')],
+                ],
             ],
-        ],
-        'fields'=>$this->getFields() ]);
+            'fields' => $this->getFields(),
+        ]);
     }
 
-    /**
-     * Store a newly created resource in storage.
-     *
-     * @param  \Illuminate\Http\Request  $request
-     * @return \Illuminate\Http\Response
-     */
     public function store(Request $request)
     {
         $this->authChecker();
-        
-        //Create new contact
-        $contact = $this->provider::create([
-            'name' => $request->name,
+
+        $request->validate([
+            'name' => 'required|string|max:191',
         ]);
-        $contact->save();
 
-        return redirect()->route($this->webroute_path.'index')->withStatus(__('crud.item_has_been_added', ['item'=>__($this->title)]));
+        $group =$this->provider::create([
+            'name' => trim($request->name),
+        ]);
+        $group->save();
+
+        return redirect()->route($this->webroute_path . 'index')
+            ->withStatus(__('crud.item_has_been_added', ['item' => __($this->title)]));
     }
 
-    
-
-    /**
-     * Show the form for editing the specified resource.
-     *
-     * @param  \App\Contact  $contacts
-     * @return \Illuminate\Http\Response
-     */
-    public function edit(group $group)
+    public function edit(Group $group)
     {
         $this->authChecker();
 
-        $fields = $this->getFields();
-        $fields[0]['value'] = $group->name;
+        $fields =$this->getFields();
+        $fields[0]['value'] =$group->name;
 
-        $parameter = [];
-        $parameter[$this->parameter_name] = $group->id;
+        $parameter = [];$parameter[$this->parameter_name] =$group->id;
 
-        return view($this->view_path.'edit', ['setup' => [
-            'title'=>__('crud.edit_item_name', ['item'=>__($this->title), 'name'=>$group->name]),
-            'action_link'=>route($this->webroute_path.'index'),
-            'action_name'=>__('crud.back'),
-            'iscontent'=>true,
-            'isupdate'=>true,
-            'action'=>route($this->webroute_path.'update', $parameter),
-        ],
-        'fields'=>$fields, ]);
+        return view($this->view_path . 'edit', [
+            'setup' => [
+                'title' => __('crud.edit_item_name', ['item' => __($this->title), 'name' =>$group->name]),
+                'action_link' => route($this->webroute_path . 'index'),
+                'action_name' => __('crud.back'),
+                'iscontent' => true,
+                'isupdate' => true,
+                'action' => route($this->webroute_path . 'update',$parameter),
+            ],
+            'fields' => $fields,
+        ]);
     }
 
-    /**
-     * Update the specified resource in storage.
-     *
-     * @param  \Illuminate\Http\Request  $request
-     * @param  \App\Contact  $contacts
-     * @return \Illuminate\Http\Response
-     */
-    public function update(Request $request, $id)
+    public function update(Request $request,$id)
     {
         $this->authChecker();
-        $item = $this->provider::findOrFail($id);
-        $item->name = $request->name;
-        $item->update();
 
-        return redirect()->route($this->webroute_path.'index')->withStatus(__('crud.item_has_been_updated', ['item'=>__($this->title)]));
+        $request->validate([
+            'name' => 'required|string|max:191',
+        ]);
+
+        $item =$this->provider::findOrFail($id);$item->name = trim($request->name);$item->update();
+
+        return redirect()->route($this->webroute_path . 'index')
+            ->withStatus(__('crud.item_has_been_updated', ['item' => __($this->title)]));
     }
 
-    /**
-     * Remove the specified resource from storage.
-     *
-     * @param  \App\Contact  $contacts
-     * @return \Illuminate\Http\Response
-     */
     public function destroy($id)
     {
         $this->authChecker();
-        $item = $this->provider::findOrFail($id);
-        $item->delete();
-        return redirect()->route($this->webroute_path.'index')->withStatus(__('crud.item_has_been_removed', ['item'=>__($this->title)]));
+        $item =$this->provider::findOrFail($id);$item->delete();
+
+        return redirect()->route($this->webroute_path . 'index')
+            ->withStatus(__('crud.item_has_been_removed', ['item' => __($this->title)]));
     }
-    
 }

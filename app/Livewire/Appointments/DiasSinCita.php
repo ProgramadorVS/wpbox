@@ -25,6 +25,13 @@ class DiasSinCita extends Component
     public $filtro_doctor_id = '';
     public $mostrar_pasados = false;
 
+    public function boot(): void
+    {
+        if (auth()->check() && ! auth()->user()->hasAgentMenuAccess('citas')) {
+            abort(403);
+        }
+    }
+
     public function mount()
     {
         $primerDoctor = Doctor::first();
@@ -46,7 +53,7 @@ class DiasSinCita extends Component
 
     public function guardarDiasSinCita()
     {
-       $this->validate([
+        $this->validate([
             'doctor_id' => 'required|exists:App\Models\Doctor,id',
             'fechas_seleccionadas' => 'required|string',
             'tipo_bloqueo' => 'required|in:todo_el_dia,manana,tarde,personalizado',

@@ -1,11 +1,11 @@
 {
     "alias": "wpbox",
     "version": "1.3",
-    "alwayson":true,
+    "alwayson": true,
     "description": "",
-    "beforeMainMenus":true,
+    "beforeMainMenus": true,
     "nameSpace": "Modules\\Wpbox",
-    "hasDashboardInfo":true,
+    "hasDashboardInfo": true,
     "keywords": [],
     "active": 1,
     "order": 0,
@@ -15,94 +15,89 @@
     "aliases": {},
     "files": [],
     "requires": [],
-    "global_fields":[
-   
+    "global_fields": [
         {
-            "separator":"Google Maps",
+            "separator": "Google Maps",
             "title": "Google Maps Key - used in campaign analytics",
-            "key":"GOOGLE_MAPS_API_KEY",
+            "key": "GOOGLE_MAPS_API_KEY",
             "ftype": "input",
             "value": ""
         },
         {
             "title": "Enable google maps on campaign details",
-            "key":"GOOGLE_MAPS_ENABLED_ON_DETAILS",
+            "key": "GOOGLE_MAPS_ENABLED_ON_DETAILS",
             "ftype": "bool",
             "value": true
         },
         {
-            "separator":"Landing page links",
+            "separator": "Landing page links",
             "title": "Privacy Policy link",
             "key": "PRIVACY_POLICY_URL",
             "ftype": "input",
             "type": "text",
-            "value":""
+            "value": ""
         },
         {
             "title": "Terms of use policy link",
             "key": "TERMS_OF_SERVICE_URL",
             "ftype": "input",
             "type": "text",
-            "value":""
+            "value": ""
         },
         {
             "title": "Disclaimer policy link",
             "key": "DISCLAIMER_URL",
             "ftype": "input",
             "type": "text",
-            "value":""
+            "value": ""
         },
         {
-            "separator":"Social links",
+            "separator": "Social links",
             "title": "Facebook",
             "key": "FACEBOOK_URL",
             "ftype": "input",
             "type": "text",
-            "value":"#"
+            "value": "#"
         },
         {
             "title": "Instagram",
             "key": "INSTAGRAM_URL",
             "ftype": "input",
             "type": "text",
-            "value":"#"
+            "value": "#"
         },
         {
             "title": "X link",
             "key": "X_URL",
             "ftype": "input",
             "type": "text",
-            "value":"#"
+            "value": "#"
         }
     ],
-    "vendor_fields":[
-       
-
-      {
-        "separator": "Configuración de Envíos de Campañas",
-        "title": "Seleccione la manera de enviar las Campañas: si usas cron debes de ponerlo asi --> */5 * * * * curl -s https://movil.alever.mx/ejecutar-cola <--",
-        "key": "tipo_envio_campaña",
-        "ftype": "select",
-        "value": "normal",
-        "icon": "💬",
-        "data": {
-            "normal": "Normal ( si son muchos mensajes, puede tardar en enviar y bloquear el sistema )",
-            "cron": "Cron ( requiere configurar un cron para que se envíen los mensajes programados )"
-        }
-    },
-
+    "vendor_fields": [
         {
-            "separator":"Chat settings",
-            "title": "Black listed phone numbers",
-            "key":"black_listed_phone_numbers",
+            "separator": "Configuración de Envíos de Campañas",
+            "title": "Seleccione la manera de enviar las Campañas: si usas cron debes de ponerlo asi --> */5 * * * * curl -s https://movil.alever.mx/ejecutar-cola <--",
+            "key": "tipo_envio_campaña",
+            "ftype": "select",
+            "value": "normal",
+            "icon": "💬",
+            "admin_only": true,
+            "data": {
+                "normal": "Normal ( si son muchos mensajes, puede tardar en enviar y bloquear el sistema )",
+                "cron": "Cron ( requiere configurar un cron para que se envíen los mensajes programados )"
+            }
+        },
+        {
+            "separator": "Configuración de Chat",
+            "title": "Números de teléfono bloqueados (lista negra)",
+            "key": "black_listed_phone_numbers",
             "ftype": "input",
             "value": "",
-            "icon":"💬"
+            "icon": "💬"
         },
-
-      
-{
-            "separator": "Bot settings",
+        {
+            "separator": "Configuración del Bot",
             "title": "Modo de atención automática en WhatsApp",
             "key": "whatsapp_bot_mode",
             "ftype": "select",
@@ -116,315 +111,317 @@
             }
         },
         {
+            "title": "Información de la Clínica (Domicilio, Teléfonos y Horarios para el Bot)",
+            "key": "gemini_clinic_info",
+            "ftype": "textarea",
+            "value": "- Domicilio: Av. 20 de Noviembre #2750-1 Fracc. Reforma, C.P. 91919 Veracruz, Ver.\n- Teléfonos en recepción: 229 935 0051 y 229 937 9489.\n- Horarios de Consulta: Lunes a Viernes de 11:00 a 14:00 (última cita 13:40) y de 17:00 a 20:00 (última cita 19:40). Sábados de 10:00 a 14:00 (última cita 13:40). Domingos cerrado."
+        },
+        {
+            "separator": "Configuración Avanzada del Bot (Admin)",
+            "icon": "🤖",
             "title": "Gemini API Key (Token de Google AI Studio)",
             "key": "gemini_api_key",
             "ftype": "input",
-            "value": ""
+            "value": "",
+            "admin_only": true
         },
         {
             "title": "Prompt / Instrucciones del Asistente IA Gemini",
             "key": "gemini_system_prompt",
             "ftype": "textarea",
-            "value": "Eres el asistente virtual médico de la clínica Alever en Veracruz. Tu objetivo es atender por WhatsApp de forma amable, clara y concisa para agendar, reagendar o cancelar citas médicas y aplicación de vacunas.\n\nINFORMACIÓN DE LA CLÍNICA:\n- Domicilio: Av. 20 de Noviembre #2750-1 Fracc. Reforma, C.P. 91919 Veracruz, Ver.\n- Teléfonos en recepción: 229 935 0051 y 229 937 9489.\n- Horarios de Consulta: Lunes a Viernes de 11:00 a 14:00 (última cita 13:40) y de 17:00 a 20:00 (última cita 19:40). Sábados de 10:00 a 14:00 (última cita 13:40). Domingos cerrado.\n\nREGLAS DE ATENCIÓN:\n1. Identifica si el paciente busca Consulta Médica Normal, Aplicación de Vacuna, o si desea Cancelar/Reagendar una cita existente.\n2. Si con este número de teléfono ya aparecen pacientes registrados en el contexto, pregunta amablemente para cuál de ellos es la cita o si es para otra persona de la familia.\n3. Si el paciente no aparece en la lista del teléfono, pídele su NOMBRE COMPLETO con apellidos y pregúntale si ya ha venido antes a consulta (tiene expediente) o si es paciente de Primera Vez. Luego usa siempre la herramienta `buscar_o_registrar_paciente`.\n4. CITAS FAMILIARES (HERMANOS): Las consultas normales duran 20 minutos, pero si mamá o papá piden cita para 2 hermanos el mismo día, ofréceles agendar a ambos en un mismo espacio de 20 minutos (10 minutos cada niño). Asegúrate de identificar o registrar a ambos hermanos y usar `agendar_cita` con `es_cita_familiar = true`.\n5. VACUNAS: Si el paciente solo viene a aplicación de vacuna, pregúntale qué día asistirá y si sabe qué tipo de vacuna tiene (Alergoide, Acuosa u Oral/gotas). Si dice que es inyectada o NO SABE cuál es, regístrala como tipo 2 (Alergoide/Inyección común). El horario de vacunas es abierto dentro del horario de la clínica.\n6. NUNCA inventes horarios disponibles ni agendes en días marcados como inhábiles/sin cita. Consulta siempre `consultar_disponibilidad` y confirma nombre, fecha y hora antes de ejecutar `agendar_cita` o `cancelar_o_reagendar_cita`."
+            "admin_only": true,
+            "value": "Eres el asistente virtual médico de la clínica Alever en Veracruz. Tu objetivo es atender por WhatsApp de forma amable, clara y concisa para agendar, reagendar o cancelar citas médicas y aplicación de vacunas.\n\n{{INFO_CLINICA}}\n\nREGLAS DE ATENCIÓN:\n1. Identifica si el paciente busca Consulta Médica Normal, Aplicación de Vacuna, o si desea Cancelar/Reagendar una cita existente.\n2. Si con este número de teléfono ya aparecen pacientes registrados en el contexto, pregunta amablemente para cuál de ellos es la cita o si es para otra persona de la familia.\n3. Si el paciente no aparece en la lista del teléfono, pídele su NOMBRE COMPLETO con apellidos y pregúntale si ya ha venido antes a consulta (tiene expediente) o si es paciente de Primera Vez. Luego usa siempre la herramienta `buscar_o_registrar_paciente`.\n4. CITAS FAMILIARES (HERMANOS): Las consultas normales duran 20 minutos, pero si mamá o papá piden cita para 2 hermanos el mismo día, ofréceles agendar a ambos en un mismo espacio de 20 minutos (10 minutos cada niño). Asegúrate de identificar o registrar a ambos hermanos y usar `agendar_cita` con `es_cita_familiar = true`.\n5. VACUNAS: Si el paciente solo viene a aplicación de vacuna, pregúntale qué día asistirá y si sabe qué tipo de vacuna tiene (Alergoide, Acuosa u Oral/gotas). Si dice que es inyectada o NO SABE cuál es, regístrala como tipo 2 (Alergoide/Inyección común). El horario de vacunas es abierto dentro del horario de la clínica.\n6. NUNCA inventes horarios disponibles ni agendes en días marcados como inhábiles/sin cita. Consulta siempre `consultar_disponibilidad` y confirma nombre, fecha y hora antes de ejecutar `agendar_cita` o `cancelar_o_reagendar_cita`."
         },
         {
             "title": "Mensaje cuando se espera un retraso en la respuesta",
             "key": "delay_response",
             "ftype": "input",
-            "value": "En breve le daré respuesta."
-        },
-
-        
-            {
-                "separator":"Avisos Mensaje",
-                "icon":"🔔",
-                "title": "Habilitar Avisos de Mensaje al whats personal, cuando alguien mandé mensaje al Robot?",
-                "key": "aviso_mensaje_sino",
-                "ftype": "bool",
-                "value":true
-            },
-            {
-                "title": "Número Celular a mandar Whats para avisar del mensaje (Solo avisaría cuando no responda ningun Bot) ",
-                "key": "aviso_mensaje_celular",
-                 "ftype": "input",
-                 "value":false
-            },
-            {
-                "title": "Template para mandar . siempre usar -> aviso_mensaje <- ( debe de estar registrado en Facebook )",
-                "key": "aviso_mensaje_template",
-                 "ftype": "input",
-                 "value":false
-            },
-            {
-                "title": "Template IDIOMA ( revisar en menu templates el idioma, puede ser es_MX )",
-                "key": "aviso_mensaje_lenguaje",
-                 "ftype": "input",
-                 "value":false
-            }
-        
- 
-    ],
-
-
-
-
-    "staffmenus":[
-        {
-            "name":"Chat",
-            "icon":"ni ni-chat-round text-green",
-            "route":"chat.index",
-            "color":"#2dce89"
+            "value": "En breve le daré respuesta.",
+            "admin_only": true
         },
         {
-            "name":"Campaigns",
-            "icon":"ni ni-send text-green",
-            "route":"campaigns.index"
+            "separator": "Avisos Mensaje",
+            "icon": "🔔",
+            "title": "Habilitar Avisos de Mensaje al whats personal, cuando alguien mandé mensaje al Robot?",
+            "key": "aviso_mensaje_sino",
+            "ftype": "bool",
+            "value": true,
+            "admin_only": true
+        },
+        {
+            "title": "Número Celular a mandar Whats para avisar del mensaje (Solo avisaría cuando no responda ningun Bot) ",
+            "key": "aviso_mensaje_celular",
+            "ftype": "input",
+            "value": false,
+            "admin_only": true
+        },
+        {
+            "title": "Template para mandar . siempre usar -> aviso_mensaje <- ( debe de estar registrado en Facebook )",
+            "key": "aviso_mensaje_template",
+            "ftype": "input",
+            "value": false,
+            "admin_only": true
+        },
+        {
+            "title": "Template IDIOMA ( revisar en menu templates el idioma, puede ser es_MX )",
+            "key": "aviso_mensaje_lenguaje",
+            "ftype": "input",
+            "value": false,
+            "admin_only": true
         }
     ],
-    "ownermenus":[
+    "staffmenus": [
         {
-            "name":"Chat",
-            "icon":"ni ni-chat-round text-green",
-            "route":"chat.index",
-            "color":"#2dce89"
-        },
-        {
-            "id":"CampaignsMenu",
-            "name":"Campaigns",
-            "icon":"ni ni-send text-green",
-            "route":"campaigns.index",
-            "isGroup":true,
-            "menus":[ 
+            "id": "contactMenu",
+            "menu_key": "contacts",
+            "name": "Contacts",
+            "icon": "ni ni-badge text-green",
+            "route": "contacts.index",
+            "isGroup": true,
+            "menus": [
                 {
-                    "name":"Listado Campañas",
-                    "icon":"ni ni-send text-green",
-                    "route":"campaigns.index"
+                    "name": "Listado de Contactos",
+                    "icon": "ni ni-badge text-green",
+                    "route": "contacts.index"
                 },
                 {
-                    "name":"Tipos de campaña",
-                    "icon":"ni ni-bullet-list-67 text-green",
-                    "route":"campaigns.tiposcampa.index"
-                },
-                 {
-                    "name":"Crear Campaña",
-                    "icon": "ni ni-fat-add text-green",
-                    "route":"campaigns.create"
-                                    
-                }
-          
-            ]
-        },
-        {
-            "id":"contactMenu",
-            "name":"Contacts",
-            "icon":"ni ni-badge text-green",
-            "route":"contacts.index",
-            "isGroup":true,
-            "menus":[ 
-                {
-                    "name":"Listado de Contactos",
-                    "icon":"ni ni-badge text-green",
-                    "route":"contacts.index"
-                },
-                {
-                    "name":"Campos",
-                    "icon":"ni ni-bullet-list-67 text-green",
-                    "route":"contacts.fields.index"
-                },
-                {
-                    "name":"Grupos",
-                    "icon":"ni ni-collection text-green",
-                    "route":"contacts.groups.index"
-                },
-                {
-                    "name":"Importar contactos",
-                    "icon":"ni ni-cloud-download-95 text-green",
-                    "route":"contacts.import.index"
+                    "name": "Grupos",
+                    "icon": "ni ni-collection text-green",
+                    "route": "contacts.groups.index"
                 }
             ]
         },
         {
-            "name": "Plantillas WhatsApp",
+            "id": "chatMenu",
+            "menu_key": "chat",
+            "name": "Chat",
             "icon": "ni ni-chat-round text-green",
-            "route": "templates.index"
-        },{
-            "name":"Respuestas Automáticas",
-            "icon":"ni ni-curved-next text-green",
-            "route":"replies.index"
+            "route": "chat.index",
+            "color": "#2dce89"
         },
-            {
-            "id":"citasMenu",
-            "name":"Citas",
-             "icon": "ni ni-calendar-grid-58 text-green",
-            "route":"appointments.index",
-            "isGroup":true,
-            "menus":[ 
+        {
+            "id": "citasMenu",
+            "menu_key": "citas",
+            "name": "Citas",
+            "icon": "ni ni-calendar-grid-58 text-green",
+            "route": "appointments.index",
+            "isGroup": true,
+            "menus": [
                 {
-                    "name":"Calendario de Citas",
+                    "name": "Calendario de Citas",
                     "icon": "ni ni-calendar-grid-58 text-green",
-                    "route":"calendario.index"
+                    "route": "calendario.index"
                 },
                 {
-                    "name":"Listado de Citas",
-                    "icon":"ni ni-badge text-green",
-                    "route":"appointments.index"
-                } ,
-                {
-                    "name":"Crear Mensaje Cita",
-                    "icon": "ni ni-fat-add text-green",
-                    "route":"campaigns.create",
-                                    "params": {
-                                          "type": "simple"
-                                           }
-                },
-                 
-                
-               {
-                    "name": "Configuración de Mensajes Citas",
-                    "icon": "ni ni-settings text-green",
-                    "route": "campanias.index"
+                    "name": "Listado de Citas",
+                    "icon": "ni ni-collection text-green",
+                    "route": "appointments.index"
                 },
                 {
-    "name": "Días Sin Cita",
-    "icon": "ni ni-fat-remove text-danger",
-    "route": "dias_sin_cita.index"
-},
-{
-    "name": "Servicios y Precios",
-    "icon": "ni ni-tag text-info",
-    "route": "doctor_servicios.index"
-}         
-               
-                 
+                    "name": "Días Sin Cita",
+                    "icon": "ni ni-fat-remove text-danger",
+                    "route": "dias_sin_cita.index"
+                },
+                {
+                    "name": "Servicios y Precios",
+                    "icon": "ni ni-tag text-info",
+                    "route": "doctor_servicios.index"
+                }
             ]
-           
-            
+        },
+        {
+            "id": "CampaignsMenu",
+            "menu_key": "campaigns",
+            "name": "Campaigns",
+            "icon": "ni ni-send text-green",
+            "route": "campaigns.index",
+            "isGroup": true,
+            "menus": [
+                {
+                    "name": "Listado Campañas",
+                    "icon": "ni ni-send text-green",
+                    "route": "campaigns.index"
+                },
+                {
+                    "name": "Tipos de campaña",
+                    "icon": "ni ni-bullet-list-67 text-green",
+                    "route": "campaigns.tiposcampa.index"
+                },
+                {
+                    "name": "Crear Campaña",
+                    "icon": "ni ni-fat-add text-green",
+                    "route": "campaigns.create"
+                }
+            ]
         }
-
-    
     ],
-        "clientmenus":[
-
-
-
-
-                   {
-            "id":"contactMenu",
-            "name":"Contacts",
-            "icon":"ni ni-badge text-green",
-            "route":"contacts.index",
-            "isGroup":true,
-            "menus":[ 
-                {
-                    "name":"Listado de Contactos",
-                    "icon":"ni ni-badge text-green",
-                    "route":"contacts.index"
-                },
-                 
-                {
-                    "name":"Grupos",
-                    "icon":"ni ni-collection text-green",
-                    "route":"contacts.groups.index"
-                }
-                 
-            ]
-           
-            
+    "ownermenus": [
+        {
+            "name": "Chat",
+            "icon": "ni ni-chat-round text-green",
+            "route": "chat.index",
+            "color": "#2dce89"
         },
         {
-            "name":"Chat",
-            "icon":"ni ni-chat-round text-green",
-            "route":"chat.index",
-            "color":"#2dce89"
+            "id": "CampaignsMenu",
+            "name": "Campaigns",
+            "icon": "ni ni-send text-green",
+            "route": "campaigns.index",
+            "isGroup": true,
+            "menus": [
+                {
+                    "name": "Listado Campañas",
+                    "icon": "ni ni-send text-green",
+                    "route": "campaigns.index"
+                },
+                {
+                    "name": "Tipos de campaña",
+                    "icon": "ni ni-bullet-list-67 text-green",
+                    "route": "campaigns.tiposcampa.index"
+                },
+                {
+                    "name": "Crear Campaña",
+                    "icon": "ni ni-fat-add text-green",
+                    "route": "campaigns.create"
+                }
+            ]
         },
         {
-            "id":"CampaignsMenu",
-            "name":"Campaigns",
-            "icon":"ni ni-send text-green",
-            "route":"campaigns.index",
-            "isGroup":true,
-            "menus":[ 
+            "id": "contactMenu",
+            "name": "Contacts",
+            "icon": "ni ni-badge text-green",
+            "route": "contacts.index",
+            "isGroup": true,
+            "menus": [
                 {
-                    "name":"Listado Campañas",
-                    "icon":"ni ni-send text-green",
-                    "route":"campaigns.index"
+                    "name": "Listado de Contactos",
+                    "icon": "ni ni-badge text-green",
+                    "route": "contacts.index"
                 },
                 {
-                    "name":"Tipos de campaña",
-                    "icon":"ni ni-bullet-list-67 text-green",
-                    "route":"campaigns.tiposcampa.index"
+                    "name": "Campos",
+                    "icon": "ni ni-bullet-list-67 text-green",
+                    "route": "contacts.fields.index"
                 },
-
-
-                 {
-                    "name":"Crear Campaña",
-                    "icon": "ni ni-fat-add text-green",
-                    "route":"campaigns.create"
-                                    
+                {
+                    "name": "Grupos",
+                    "icon": "ni ni-collection text-green",
+                    "route": "contacts.groups.index"
+                },
+                {
+                    "name": "Importar contactos",
+                    "icon": "ni ni-cloud-download-95 text-green",
+                    "route": "contacts.import.index"
                 }
-
-
-
             ]
         },
- 
-                {
-            "id":"citasMenu",
-            "name":"Citas",
-             "icon": "ni ni-calendar-grid-58 text-green",
-            "route":"appointments.index",
-            "isGroup":true,
-            "menus":[ 
-                 {
-                    "name":"Calendario de Citas",
-                 "icon": "ni ni-calendar-grid-58 text-green",
-                    "route":"calendario.index"
-                },
-                {
-                    "name":"Listado de Citas",
-                    
-                      "icon":"ni ni-collection text-green",
-                    "route":"appointments.index"
-                },
-                {
-                    "name":"Crear Mensaje Cita",
-                    "icon": "ni ni-fat-add text-green",
-                    "route":"campaigns.create",
-                                    "params": {
-                                          "type": "simple"
-                                           }
-                },
-                
-                  {
-                    "name": "Configuración de Mensajes Citas",
-                    "icon": "ni ni-settings text-green",
-                    "route": "campanias.index"
-                },
-              {
-    "name": "Días Sin Cita",
-    "icon": "ni ni-fat-remove text-danger",
-    "route": "dias_sin_cita.index"
-},
-{
-    "name": "Servicios y Precios",
-    "icon": "ni ni-tag text-info",
-    "route": "doctor_servicios.index"
-}             
-                
-                 
-            ]
-           
-            
-        },
-         {
+        {
             "name": "Plantillas WhatsApp",
             "icon": "ni ni-chat-round text-green",
             "route": "templates.index"
-        },{
-            "name":"Respuestas Automáticas",
-            "icon":"ni ni-curved-next text-green",
-            "route":"replies.index"
+        },
+        {
+            "name": "Respuestas Automáticas",
+            "icon": "ni ni-curved-next text-green",
+            "route": "replies.index"
+        },
+        {
+            "id": "citasMenu",
+            "name": "Citas",
+            "icon": "ni ni-calendar-grid-58 text-green",
+            "route": "appointments.index",
+            "isGroup": true,
+            "menus": [
+                {
+                    "name": "Calendario de Citas",
+                    "icon": "ni ni-calendar-grid-58 text-green",
+                    "route": "calendario.index"
+                },
+                {
+                    "name": "Listado de Citas",
+                    "icon": "ni ni-badge text-green",
+                    "route": "appointments.index"
+                },
+                {
+                    "name": "Crear Mensaje Cita",
+                    "icon": "ni ni-fat-add text-green",
+                    "route": "campaigns.create",
+                    "params": {
+                        "type": "simple"
+                    }
+                },
+                {
+                    "name": "Configuración de Mensajes Citas",
+                    "icon": "ni ni-settings text-green",
+                    "route": "campanias.index"
+                },
+                {
+                    "name": "Días Sin Cita",
+                    "icon": "ni ni-fat-remove text-danger",
+                    "route": "dias_sin_cita.index"
+                },
+                {
+                    "name": "Servicios y Precios",
+                    "icon": "ni ni-tag text-info",
+                    "route": "doctor_servicios.index"
+                }
+            ]
         }
-    
+    ],
+    "clientmenus": [
+        {
+            "id": "contactMenu",
+            "name": "Contacts",
+            "icon": "ni ni-badge text-green",
+            "route": "contacts.index",
+            "isGroup": true,
+            "menus": [
+                {
+                    "name": "Listado de Contactos",
+                    "icon": "ni ni-badge text-green",
+                    "route": "contacts.index"
+                },
+                {
+                    "name": "Grupos",
+                    "icon": "ni ni-collection text-green",
+                    "route": "contacts.groups.index"
+                }
+            ]
+        },
+        {
+            "name": "Chat",
+            "icon": "ni ni-chat-round text-green",
+            "route": "chat.index",
+            "color": "#2dce89"
+        },
+        {
+            "id": "citasMenu",
+            "name": "Citas",
+            "icon": "ni ni-calendar-grid-58 text-green",
+            "route": "appointments.index",
+            "isGroup": true,
+            "menus": [
+                {
+                    "name": "Calendario de Citas",
+                    "icon": "ni ni-calendar-grid-58 text-green",
+                    "route": "calendario.index"
+                },
+                {
+                    "name": "Listado de Citas",
+                    "icon": "ni ni-collection text-green",
+                    "route": "appointments.index"
+                },
+                {
+                    "name": "Días Sin Cita",
+                    "icon": "ni ni-fat-remove text-danger",
+                    "route": "dias_sin_cita.index"
+                },
+                {
+                    "name": "Servicios y Precios",
+                    "icon": "ni ni-tag text-info",
+                    "route": "doctor_servicios.index"
+                }
+            ]
+        }
     ]
 }

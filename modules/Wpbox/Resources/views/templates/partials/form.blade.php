@@ -1,248 +1,200 @@
-  <!-- Temmplate Details -->
-  <div class="col-xl-5 mt-2">
-    <div class="card shadow">
-        <div class="card-header bg-white border-0">
-            <div class="row align-items-center">
-                <div class="col-8">
-                    <h3 class="mb-0">{{__('Configuración del Mensaje')}}</h3>
-                </div>
+<!-- Columna 2: Configuración del Mensaje -->
+<div class="col-xl-5 mt-2">
+    <div class="tpl-card">
+        <div class="tpl-card-header">
+            <div class="d-flex align-items-center">
+                <span class="tpl-step-badge">2</span>
+                <h4 class="mb-0 font-weight-bold text-dark">{{ __('Configuración del Mensaje') }}</h4>
             </div>
         </div>
-        <div class="card-body">
-           <!-- Template header - None, Text, Media -->
-            <div class="form-group">
-                <label for="header"><strong>{{__('Tipo de Encabezado')}}</strong></label>
-                <span class="badge badge-primary" style="color:#8898aa">{{ __('Opcional')}}</span><br />
-                <small>{{__('Selecciona el tipo del encabezado.')}}</small>
-                <select name="header" id="header" class="form-control" v-model="headerType">
-                    <option value="none">{{__('Ninguno')}}</option>
-                    <option value="text">{{__('Texto')}}</option>
-                    <option value="image">{{__('Imagen')}}</option>
-                    <option value="video">{{__('Video')}}</option>
-                    <option value="pdf">{{__('PDF')}}</option>
+        <div class="card-body p-3">
+            <!-- Encabezado -->
+            <div class="form-group mb-3">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                    <label class="text-xs font-weight-bold text-uppercase text-muted mb-0" for="header">{{ __('Tipo de Encabezado') }}</label>
+                    <span class="badge badge-light border text-muted">{{ __('Opcional') }}</span>
+                </div>
+                <select name="header" id="header" class="form-control tpl-input" v-model="headerType">
+                    <option value="none">{{ __('Ninguno') }}</option>
+                    <option value="text">📝 {{ __('Texto') }}</option>
+                    <option value="image">🖼️ {{ __('Imagen') }}</option>
+                    <option value="video">🎬 {{ __('Video') }}</option>
+                    <option value="pdf">📄 {{ __('Documento PDF') }}</option>
                 </select>
             </div>
 
-            <!-- Template header text -->
-            <div v-if="headerType=='text'" class="form-group">
-                <label for="header_text"><strong>{{__('Texto del Encabezado')}}</strong></label>
+            <!-- Encabezado de Texto -->
+            <div v-if="headerType=='text'" class="tpl-subbox mb-3">
+                <label class="text-xs font-weight-bold text-dark" for="header_text">{{ __('Texto del Encabezado') }}</label>
                 <div class="input-group">
-                    <input v-model="headerText" type="text" name="header_text" id="header_text" class="form-control" placeholder="{{__('Texto del Encabezado')}}" value="{{ old('header_text') }}">
+                    <input v-model="headerText" type="text" name="header_text" id="header_text" class="form-control tpl-input" placeholder="{{ __('Ej. Aviso de Cita Médica') }}">
                     <div class="input-group-append">
-                        <button type="button" class="btn btn-outline-primary btn-sm" @click="addHeaderVariable()">{{__('Agregar variable')}}</button>
+                        <button type="button" class="btn btn-outline-primary btn-sm font-weight-bold" @click="addHeaderVariable()">+ @{{ '{' }}{1}@{{ '}' }}</button>
                     </div>
                 </div>
-
-                <div class="mt-2">
-                    <small>{{__('Puedes usar variables para personalizar el encabezado.')}}</small>
-                </div>
-
                 <div class="mt-2" v-if="headervariableAdded">
-                    <div class="form-group p-4 "  style="background-color: #e9ecef; !important">
-                        <label for="headerExampleVariable"><strong>{{__('Nombres de las Variables')}}</strong></label>
-                        <br /><small>{{ __('Teclea los nombres de las variables.')}}</small>
-                        <div class="input-group">
-                            <div class="input-group-prepend">
-                                
-                                <span class="input-group-text" id="basic-addon1">@{{ '{' }}{1}@{{ '}' }}</span>
-                            </div>
-                            <input v-model="headerExampleVariable" type="text" class="form-control" placeholder="{{ __('Escribe el nombre de la variable')}}" aria-describedby="basic-addon1">
+                    <label class="text-xs font-weight-bold text-muted mb-1">{{ __('Ejemplo para la variable del encabezado:') }}</label>
+                    <div class="input-group input-group-sm">
+                        <div class="input-group-prepend">
+                            <span class="input-group-text">@{{ '{' }}{1}@{{ '}' }}</span>
                         </div>
+                        <input v-model="headerExampleVariable" type="text" class="form-control" placeholder="{{ __('Ej. Juan Pérez') }}">
                     </div>
                 </div>
             </div>
 
-            <!-- Template header image -->
-            <div v-if="headerType=='image'" class="form-group">
-                <label for="header_image"><strong>{{__('Imagen de Encabezado')}}</strong></label>
-                <input @change="handleImageUpload" type="file"  accept="image/*" name="header_image" id="header_image" class="form-control" placeholder="{{__('Header image')}}" value="{{ old('header_image') }}">
+            <!-- Encabezado de Imagen -->
+            <div v-if="headerType=='image'" class="tpl-subbox mb-3">
+                <label class="text-xs font-weight-bold text-dark" for="header_image">{{ __('Subir Imagen de Ejemplo') }}</label>
+                <input @change="handleImageUpload" type="file" accept="image/*" name="header_image" id="header_image" class="form-control tpl-input">
+                <small v-if="isUploadingMedia" class="text-primary font-weight-bold d-block mt-1">⏳ Subiendo archivo a Meta...</small>
             </div>
 
-            <!-- Template header video -->
-            <div v-if="headerType=='video'" class="form-group">
-                <label for="header_video"><strong>{{__('Video de Encabezado')}}</strong></label>
-                <input @change="handleVideoUpload" type="file" accept="video/*" name="header_video" id="header_video" class="form-control" placeholder="{{__('Header video')}}" value="{{ old('header_video') }}">
+            <!-- Encabezado de Video -->
+            <div v-if="headerType=='video'" class="tpl-subbox mb-3">
+                <label class="text-xs font-weight-bold text-dark" for="header_video">{{ __('Subir Video de Ejemplo') }}</label>
+                <input @change="handleVideoUpload" type="file" accept="video/*" name="header_video" id="header_video" class="form-control tpl-input">
+                <small v-if="isUploadingMedia" class="text-primary font-weight-bold d-block mt-1">⏳ Subiendo video a Meta...</small>
             </div>
 
-            <!-- Template header pdf -->
-            <div v-if="headerType=='pdf'" class="form-group">
-                <label for="header_pdf"><strong>{{__('PDF de Encabezado')}}</strong></label>
-                <input type="file" accept="application/pdf" name="header_pdf" id="header_pdf" class="form-control" placeholder="{{__('Header pdf')}}" value="{{ old('header_pdf') }}">
+            <!-- Encabezado de PDF (Corregido con @change="handlePdfUpload") -->
+            <div v-if="headerType=='pdf'" class="tpl-subbox mb-3">
+                <label class="text-xs font-weight-bold text-dark" for="header_pdf">{{ __('Subir PDF de Ejemplo') }}</label>
+                <input @change="handlePdfUpload" type="file" accept="application/pdf" name="header_pdf" id="header_pdf" class="form-control tpl-input">
+                <small v-if="isUploadingMedia" class="text-primary font-weight-bold d-block mt-1">⏳ Subiendo PDF a Meta...</small>
             </div>
 
-            <hr />
+            <hr class="my-3" />
 
-
-            <!-- Body -->
-            <div class="form-group">
-                <label for="body"><strong>{{__('Contenido')}}</strong></label>
-                <span class="badge badge-primary" style="color:#8898aa">{{ __('Requerido')}}</span>
-                <p class="small">{{__('Escribe el cuerpo del mensaje.')}}</p>
-                <textarea rows="5" v-model="bodyText" name="body" id="body" class="form-control" placeholder="{{__('Mensaje')}}" value="{{ old('body') }}"></textarea>
-                <div class="text-right mt-4">
-                    <button @click="addBold()" class="btn btn-outline-secondary btn-sm mx-2" type="button" title="Bold">
-                        <strong>B</strong>
-                    </button>
-                    <button @click="addItalic()" class="btn btn-outline-secondary btn-sm mx-2" type="button" title="Italic">
-                        <em>I</em>
-                    </button>
-                    <button @click="addCode()" class="btn btn-outline-secondary btn-sm mx-2" type="button" title="Code">
-                        <code>&lt;&gt;</code>
-                    </button>
-                    <button @click="addVariable()" class="btn btn-secondary btn-sm mx-2" type="button">
-                        {{ __('Agregar Variable') }}
-                    </button>
+            <!-- Cuerpo del Mensaje -->
+            <div class="form-group mb-3">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                    <label class="text-xs font-weight-bold text-uppercase text-muted mb-0" for="body">{{ __('Contenido del Mensaje') }}</label>
+                    <span class="badge badge-success">{{ __('Requerido') }}</span>
                 </div>
-                <div class="mt-2" v-if="bodyVariables">
-                    <div class="form-group p-4 "  style="background-color: #e9ecef; !important">
-                        <label for="headerExampleVariable"><strong>{{__('Nombre de variables')}}</strong></label>
-                        <br /><small>{{ __('Escribe los nombres de las variables.')}}</small>
-                        <div v-for="(v, index) in bodyVariables" class="input-group">
-                            <div class="input-group-prepend">
-                                <span class="input-group-text" id="basic-addon1">@{{v}}</span>
-                            </div>
-                            <input v-model="bodyExampleVariable[index]" type="text" class="form-control" placeholder="{{ __('Nombre de variable')}}" aria-describedby="basic-addon1">
+                <textarea rows="5" v-model="bodyText" name="body" id="body" class="form-control tpl-input" placeholder="{{ __('Escribe aquí el cuerpo de la plantilla...') }}"></textarea>
+
+                <div class="d-flex justify-content-between align-items-center flex-wrap mt-2">
+                    <small class="text-muted text-xs">Caracteres: <strong>@{{ bodyText.length }}</strong> / 1024</small>
+                    <div>
+                        <button @click="addBold()" class="btn btn-light border btn-sm mx-1" type="button" title="Negrita">
+                            <strong>B</strong>
+                        </button>
+                        <button @click="addItalic()" class="btn btn-light border btn-sm mx-1" type="button" title="Cursiva">
+                            <em>I</em>
+                        </button>
+                        <button @click="addCode()" class="btn btn-light border btn-sm mx-1" type="button" title="Código">
+                            <code>&lt;&gt;</code>
+                        </button>
+                        <button @click="addVariable()" class="btn btn-outline-primary btn-sm ml-1 font-weight-bold" type="button">
+                            + {{ __('Variable') }}
+                        </button>
+                    </div>
+                </div>
+
+                <div class="mt-3 tpl-subbox" v-if="bodyVariables">
+                    <label class="text-xs font-weight-bold text-dark mb-1">{{ __('Ejemplos obligatorios para Meta (uno por variable):') }}</label>
+                    <div v-for="(v, index) in bodyVariables" :key="index" class="input-group input-group-sm mb-2">
+                        <div class="input-group-prepend">
+                            <span class="input-group-text font-weight-bold">@{{ v }}</span>
                         </div>
+                        <input v-model="bodyExampleVariable[index]" type="text" class="form-control" placeholder="{{ __('Escribe un valor de ejemplo (ej. María, 10:30 AM)') }}">
                     </div>
                 </div>
             </div>
 
-            <hr />
+            <hr class="my-3" />
 
-            <!-- Footer -->
-            <div class="form-group">
-                <label for="footer"><strong>{{__('Footer')}}</strong></label>
-                <span class="badge badge-primary" style="color:#8898aa">{{ __('Opcional')}}</span>
-                <p class="small">{{__('Escribe el pie de pagina del mensaje.')}}</p>
-                <input v-model="footerText" type="text" name="footer" id="footer" class="form-control" placeholder="{{__('Footer')}}" value="{{ old('footer') }}">
+            <!-- Pie de página (Footer) -->
+            <div class="form-group mb-3">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                    <label class="text-xs font-weight-bold text-uppercase text-muted mb-0" for="footer">{{ __('Pie de Mensaje (Footer)') }}</label>
+                    <span class="badge badge-light border text-muted">{{ __('Opcional') }}</span>
+                </div>
+                <input v-model="footerText" type="text" name="footer" id="footer" class="form-control tpl-input" maxlength="60" placeholder="{{ __('Ej. Centro Integral de Asma y Alergia ALEVER') }}">
             </div>
 
-            <hr />
-            
-            <!-- Quick Reply Buttonns -->
-            <div class="form-group">
-                <label for="footer"><strong>{{__('Respuesta con Botones')}}</strong></label>
-                <span class="badge badge-primary" style="color:#8898aa">{{ __('Opcional')}}</span>
-                <p class="small">{{__('Crea botones para que respondan con clic')}}</p>
-                
-                <!-- Add the button -->
-                <div class="text-right mt-2">
-                    <button @click="addQuickReply()" class="btn btn-outline-primary btn-sm" type="button">
-                        <span class="btn-inner--icon">{{ __('Agregar Botón')}}</span>
-                    </button> 
+            <hr class="my-3" />
+
+            <!-- Botones de Respuesta Rápida -->
+            <div class="form-group mb-3">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <div>
+                        <label class="text-xs font-weight-bold text-uppercase text-muted mb-0">{{ __('Botones de Respuesta Rápida') }}</label>
+                        <small class="d-block text-muted text-xs">{{ __('Para que el paciente responda con un toque') }}</small>
+                    </div>
+                    <button @click="addQuickReply()" :disabled="quickReplies.length >= 3" class="btn btn-outline-primary btn-sm font-weight-bold" type="button">
+                        + {{ __('Agregar Botón') }}
+                    </button>
                 </div>
-                <div class="mt-2" v-if="quickReplies.length>0">
-                    <div class="form-group p-4 "  style="background-color: #e9ecef; !important">
-                        <label><strong>{{__('Botones')}}</strong></label>
-                        <div v-for="(v, index) in quickReplies" class="form-group">
-                            <div class="input-groups">
-                                
-                                <div class="row">
-                                    <div class="col-10">
-                                        <input v-model="quickReplies[index]" type="text" class="form-control mr-4 pr-4" placeholder="{{ __('Button text') }}">
-                                    </div>
-                                    <div class="col-2 mt-2">
-                                        <button type="button" class="btn btn-outline-secondary btn-sm" @click="deleteQuickReply(index)">
-                                            <span class="btn-inner--icon"> X </span>
-                                        </button>
-                                    </div>
-                                       
-                                </div>
-                                
-                                
-                            </div>
-                        </div>
+
+                <div class="tpl-subbox" v-if="quickReplies.length > 0">
+                    <div v-for="(v, index) in quickReplies" :key="index" class="d-flex align-items-center mb-2">
+                        <input v-model="quickReplies[index]" type="text" maxlength="25" class="form-control tpl-input mr-2" placeholder="{{ __('Texto del botón (máx 25 caracteres)') }}">
+                        <button type="button" class="btn btn-outline-danger btn-sm" @click="deleteQuickReply(index)">✕</button>
                     </div>
                 </div>
-                
-                
             </div>
 
-            <hr />
-            
-            <!-- Call to Action Buttonns -->
-            <div class="form-group">
-                <label for="footer"><strong>{{__('Botones de Acción')}}</strong></label>
-                <span class="badge badge-primary" style="color:#8898aa">{{ __('Opcional')}}</span>
-                <p class="small">{{__('Crear botones con una acción')}}</p>
-                <!-- Add the button -->
-                <div class="text-right mt-2">
-                    <button :disabled="vistiWebsite.length>1" @click="addVisitWebsite()" class="btn btn-outline-primary btn-sm" type="button">
-                        <span class="btn-inner--icon">{{ __('Visita website - x2')}}</span>
-                    </button> 
+            <hr class="my-3" />
+
+            <!-- Botones de Acción (URL, Teléfono, Copiar) -->
+            <div class="form-group mb-1">
+                <label class="text-xs font-weight-bold text-uppercase text-muted mb-2 d-block">{{ __('Botones de Acción (CTA)') }}</label>
+                <div class="d-flex flex-wrap" style="gap: 6px;">
+                    <button :disabled="vistiWebsite.length > 1" @click="addVisitWebsite()" class="btn btn-outline-primary btn-sm" type="button">
+                        🌐 {{ __('Sitio Web') }}
+                    </button>
                     <button v-if="!hasPhone" @click="addCallPhone()" class="btn btn-outline-primary btn-sm" type="button">
-                        <span class="btn-inner--icon">{{ __('Llama a Teléfono')}}</span>
-                    </button> 
+                        📞 {{ __('Llamar Teléfono') }}
+                    </button>
                     <button v-if="hasPhone" @click="deletePhone()" class="btn btn-outline-danger btn-sm" type="button">
-                        <span class="btn-inner--icon">{{ __('Borrar Teléfono')}}</span>
-                    </button> 
+                        ✕ {{ __('Quitar Teléfono') }}
+                    </button>
                     <button v-if="!copyOfferCode" @click="addCopyOfferCode()" class="btn btn-outline-primary btn-sm" type="button">
-                        <span class="btn-inner--icon">{{ __('Copiar texto')}}</span>
-                    </button> 
+                        📋 {{ __('Copiar Código') }}
+                    </button>
                     <button v-if="copyOfferCode" @click="deleteCopyOfferCode()" class="btn btn-outline-danger btn-sm" type="button">
-                        <span class="btn-inner--icon">{{ __('Borrar Copiar texto')}}</span>
+                        ✕ {{ __('Quitar Código') }}
                     </button>
                 </div>
-            </div>
 
-            <div class="mt-2" v-if="vistiWebsite.length>0">
-                <div class="form-group p-4 "  style="background-color: #e9ecef; !important">
-                    <label><strong>{{__('Visita Pagina Web')}}</strong></label>
-                    <div v-for="(v, index) in vistiWebsite" class="form-group">
-                        <div class="input-groups">
-                            
-                            <div class="row">
-                                <div class="col-4">
-                                    <input v-model="vistiWebsite[index]['title']" type="text" class="form-control" placeholder="{{ __('Texto del Botón') }}">
-                                </div>
-                                <div class="col-7">  
-                                    <input v-model="vistiWebsite[index]['url']" type="text" class="form-control" placeholder="{{ __('URL') }}">
-                                </div>
-                                <div class="col-1 mt-2">
-                                    <button type="button" class="btn btn-outline-secondary btn-sm" @click="deleteVisitWebsite(index)">
-                                        <span class="btn-inner--icon"> X </span>
-                                    </button>
-                                </div>
-                                   
-                            </div>
+                <!-- Sitio Web -->
+                <div class="mt-2 tpl-subbox" v-if="vistiWebsite.length > 0">
+                    <label class="text-xs font-weight-bold text-dark">{{ __('Enlaces a Sitio Web') }}</label>
+                    <div v-for="(v, index) in vistiWebsite" :key="index" class="row g-2 align-items-center mb-2">
+                        <div class="col-4 pr-1">
+                            <input v-model="vistiWebsite[index]['title']" type="text" class="form-control tpl-input" placeholder="{{ __('Texto botón') }}">
+                        </div>
+                        <div class="col-7 px-1">
+                            <input v-model="vistiWebsite[index]['url']" type="text" class="form-control tpl-input" placeholder="https://...">
+                        </div>
+                        <div class="col-1 pl-1 text-right">
+                            <button type="button" class="btn btn-outline-danger btn-sm" @click="deleteVisitWebsite(index)">✕</button>
                         </div>
                     </div>
                 </div>
-            </div>
 
-            <!-- Call phone number -->
-            <div class="mt-2" v-if="hasPhone">
-                <div class="form-group p-4 "  style="background-color: #e9ecef; !important">
-                    <div class="form-group">
-                        <label for="call_phone"><strong>{{__('Llama a Teléfono')}}</strong></label>
-                        <div class="input-group">
-                            <input v-model="callPhoneButtonText" type="text" name="call_phone_name" id="call_phone_name" class="form-control" placeholder="{{__('Nombre del Botón')}}" value="{{ old('call_phone_name') }}">
+                <!-- Llamar Teléfono -->
+                <div class="mt-2 tpl-subbox" v-if="hasPhone">
+                    <label class="text-xs font-weight-bold text-dark">{{ __('Botón de Llamada') }}</label>
+                    <input v-model="callPhoneButtonText" type="text" class="form-control tpl-input mb-2" placeholder="{{ __('Nombre del Botón (ej. Llamar a Clínica)') }}">
+                    <div class="row">
+                        <div class="col-4 pr-1">
+                            <input v-model="dialCode" type="text" class="form-control tpl-input" placeholder="+52">
                         </div>
-                        <div class="input-group mt-2">
-                            <input v-model="dialCode" type="text" name="call_phone_dial_code" id="call_phone_dial_code" class="form-control" placeholder="{{__('Codigo Zona')}}" value="{{ old('call_phone_dial_code') }}">
-                            <input v-model="phoneNumber" type="text" name="call_phone_number" id="call_phone_number" class="form-control" placeholder="{{__('Número Teléfonico')}}" value="{{ old('call_phone_number') }}">
+                        <div class="col-8 pl-1">
+                            <input v-model="phoneNumber" type="text" class="form-control tpl-input" placeholder="{{ __('Número (10 dígitos)') }}">
                         </div>
                     </div>
                 </div>
-            </div>
 
-            <!-- Copy offer code -->
-            <div class="mt-2" v-if="copyOfferCode">
-                <div class="form-group p-4 "  style="background-color: #e9ecef; !important">
-                    <div class="form-group">
-                        <label for="offer_code"><strong>{{__('Copia Texto')}}</strong></label>
-                        <div class="input-group">
-                            <input v-model="offerCode" type="text" name="offer_code" id="offer_code" class="form-control" placeholder="{{__('Ejemplo Copia Texto')}}" value="{{ old('offer_code') }}">
-                        </div>
-                    </div>
+                <!-- Copiar código -->
+                <div class="mt-2 tpl-subbox" v-if="copyOfferCode">
+                    <label class="text-xs font-weight-bold text-dark">{{ __('Código de Ejemplo a Copiar') }}</label>
+                    <input v-model="offerCode" type="text" class="form-control tpl-input" placeholder="{{ __('Ej. CITA2026') }}">
                 </div>
             </div>
-
-
-
-            
-
-           
         </div>
     </div>
 </div>

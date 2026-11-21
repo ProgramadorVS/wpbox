@@ -14,70 +14,53 @@ class Controller extends BaseController
 {
     use AuthorizesRequests, ValidatesRequests;
 
-    /**
-     * @param {String} folder
-     * @param {Object} laravel_image_resource, the resource
-     * @param {Array} versinos
-     */
-    public function saveImageVersions($folder, $laravel_image_resource, $versions, $return_full_url = false)
+    public function saveImageVersions($folder,$laravel_image_resource, $versions,$return_full_url = false)
     {
-        //Make UUID
         $uuid = Str::uuid()->toString();
 
         if (config('settings.use_s3_as_storage', false)) {
-            //S3 - store per company
-            $path = $laravel_image_resource->storePublicly('uploads/companies', 's3');
+            $path =$laravel_image_resource->storePublicly('uploads/companies', 's3');
 
             return Storage::disk('s3')->url($path);
         }
 
-        //Make the versions
-        foreach ($versions as $key => $version) {
-            $ext = 'jpg';
+        foreach ($versions as$key => $version) {$ext = 'jpg';
             if (isset($version['type'])) {
-                $ext = $version['type'];
+                $ext =$version['type'];
             }
 
-            //Save location
             $saveLocation = public_path($folder).$uuid.'_'.$version['name'].'.'.'jpg';
             if (strlen(config('settings.image_store_path'.'')) > 3) {
                 $saveLocation = config('settings.image_store_path'.'').$folder.$uuid.'_'.$version['name'].'.'.'jpg';
             }
 
-            if (isset($version['w']) && isset($version['h'])) {
-                $img = Image::make($laravel_image_resource->getRealPath())->fit($version['w'], $version['h']);
-                $img->save($saveLocation, 100, $ext);
+            if (isset($version['w']) && isset($version['h'])) {$img = Image::make($laravel_image_resource->getRealPath())->fit($version['w'], $version['h']);$img->save($saveLocation, 100,$ext);
             } else {
-                //Original image
-                $img = Image::make($laravel_image_resource->getRealPath());
-                $img->save($saveLocation, 100, $ext);
+                $img = Image::make($laravel_image_resource->getRealPath());$img->save($saveLocation, 100,$ext);
             }
         }
 
         if ($return_full_url) {
             $url = config('app.url').'/'.$folder.$uuid.'_'.$version['name'].'.'.'jpg';
 
-            return preg_replace('#(https?:\/\/[^\/]+)\/\/#', '$1/', $url);
+            return preg_replace('#(https?:\/\/[^\/]+)\/\/#', '$1/',$url);
         } else {
             return $uuid;
         }
-
     }
 
-    public function saveDocument($folder, $laravel_file_resource)
+    public function saveDocument($folder,$laravel_file_resource)
     {
         if (config('settings.use_s3_as_storage', false)) {
-            //S3 - store per company
-            $path = $laravel_file_resource->storePublicly('uploads/companies', 's3');
+            $path =$laravel_file_resource->storePublicly('uploads/companies', 's3');
 
             return Storage::disk('s3')->url($path);
         } else {
             $path = $laravel_file_resource->store($folder, 'public_uploads');
             $url = config('app.url').'/uploads/'.$path;
 
-            return preg_replace('#(https?:\/\/[^\/]+)\/\/#', '$1/', $url);
+            return preg_replace('#(https?:\/\/[^\/]+)\/\/#', '$1/',$url);
         }
-
     }
 
     public function getCompany()
@@ -86,28 +69,21 @@ class Controller extends BaseController
             return null;
         }
 
-        //If the owner hasn't set auth()->user()->company_id set it now
         if (auth()->user()->hasRole('owner')) {
             if (auth()->user()->company_id == null) {
                 auth()->user()->company_id = Company::where('user_id', auth()->user()->id)->first()->id;
                 auth()->user()->update();
             }
-            //Get company for currerntly logged in user
             $company = Company::where('user_id', auth()->user()->id)->first();
             if ($company == null) {
-                //There is error, company is not found, or removed
                 auth()->logout();
                 abort(403);
             }
 
-            return Company::where('user_id', auth()->user()->id)->first();
+            return $company;
         } else {
-            //Staff
-            
             return Company::findOrFail(auth()->user()->company_id);
-          
         }
-
     }
 
     public function ownerOnly()
@@ -119,25 +95,21 @@ class Controller extends BaseController
 
     public function ownerAndStaffOnly()
     {
-
-     if (!auth()->check()) {
-        // Si no está logueado, redirige al login
-        return redirect()->route('login');
-     }
+        if (! auth()->check()) {
+            return redirect()->route('login');
+        }
 
         if (! auth()->user()->hasRole(['owner', 'staff', 'client'])) {
             abort(403, 'yUnauthorized action.');
         }
     }
 
-
-   public function ownerAndClientOnly()
+    public function ownerAndClientOnly()
     {
-        if (! auth()->user()->hasRole(['owner', 'client'])) {
+        if (! auth()->user()->hasRole(['owner', 'staff', 'client'])) {
             abort(403, 'Unauthorized action.');
         }
     }
-
 
     public function adminOnly()
     {
@@ -148,11 +120,7 @@ class Controller extends BaseController
 
     public function simple_replace_spec_char($subject)
     {
-        $char_map = [
-        ];
-
         return $subject;
-        //return strtr($subject, $char_map);
     }
 
     public function replace_spec_char($subject)
@@ -167,7 +135,7 @@ class Controller extends BaseController
             'Ф' => 'F', 'Ƒ' => 'F',
             'Ğ' => 'G', 'Ġ' => 'G', 'Ģ' => 'G', 'Ĝ' => 'G', 'Г' => 'G', 'ג' => 'G', 'Ґ' => 'G',
             'ח' => 'H', 'Ħ' => 'H', 'Х' => 'H', 'Ĥ' => 'H', 'ה' => 'H',
-            'I' => 'I', 'Ï' => 'I', 'Î' => 'I', 'Í' => 'I', 'Ì' => 'I', 'Į' => 'I', 'Ĭ' => 'I', 'I' => 'I', 'И' => 'I', 'Ĩ' => 'I', 'Ǐ' => 'I', 'י' => 'I', 'Ї' => 'I', 'Ī' => 'I', 'І' => 'I',
+            'I' => 'I', 'Ï' => 'I', 'Î' => 'I', 'Í' => 'I', 'Ì' => 'I', 'Į' => 'I', 'Ĭ' => 'I', 'И' => 'I', 'Ĩ' => 'I', 'Ǐ' => 'I', 'י' => 'I', 'Ї' => 'I', 'Ī' => 'I', 'І' => 'I',
             'Й' => 'J', 'Ĵ' => 'J',
             'ĸ' => 'K', 'כ' => 'K', 'Ķ' => 'K', 'К' => 'K', 'ך' => 'K',
             'Ł' => 'L', 'Ŀ' => 'L', 'Л' => 'L', 'Ļ' => 'L', 'Ĺ' => 'L', 'Ľ' => 'L', 'ל' => 'L',
@@ -203,36 +171,28 @@ class Controller extends BaseController
             'ק' => 'q',
             'ŕ' => 'r', 'ř' => 'r', 'ŗ' => 'r', 'ר' => 'r', 'р' => 'r', '®' => 'r',
             'ş' => 's', 'ś' => 's', 'ș' => 's', 'š' => 's', 'с' => 's', 'ŝ' => 's', 'ס' => 's',
-            'т' => 't', 'ț' => 't', 'ט' => 't', 'ŧ' => 't', 'ת' => 't', 'ť' => 't', 'ţ' => 't',
+            'т' => 't', 'ț' => 't', 'ט' => 't', 'ŧ' => 't', 'ת' => 't', 'Ť' => 't', 'Ţ' => 't',
             'ù' => 'u', 'û' => 'u', 'ú' => 'u', 'ū' => 'u', 'у' => 'u', 'ũ' => 'u', 'ư' => 'u', 'ǔ' => 'u', 'ų' => 'u', 'ŭ' => 'u', 'ů' => 'u', 'ű' => 'u', 'ǖ' => 'u', 'ǜ' => 'u', 'ǚ' => 'u', 'ǘ' => 'u',
             'в' => 'v', 'ו' => 'v',
             'ý' => 'y', 'ы' => 'y', 'ŷ' => 'y', 'ÿ' => 'y',
             'ź' => 'z', 'ž' => 'z', 'ż' => 'z', 'з' => 'z', 'ז' => 'z', 'ſ' => 'z',
-            '™' => 'tm',
-            '@' => 'at',
+            '™' => 'tm', '@' => 'at',
             'Ä' => 'ae', 'Ǽ' => 'ae', 'ä' => 'ae', 'æ' => 'ae', 'ǽ' => 'ae',
-            'ĳ' => 'ij', 'Ĳ' => 'ij',
-            'я' => 'ja', 'Я' => 'ja',
-            'Э' => 'je', 'э' => 'je',
-            'ё' => 'jo', 'Ё' => 'jo',
-            'ю' => 'ju', 'Ю' => 'ju',
+            'ĳ' => 'ij', 'Ĳ' => 'ij', 'я' => 'ja', 'Я' => 'ja', 'Э' => 'je', 'э' => 'je',
+            'ё' => 'jo', 'Ё' => 'jo', 'ю' => 'ju', 'Ю' => 'ju',
             'œ' => 'oe', 'Œ' => 'oe', 'ö' => 'oe', 'Ö' => 'oe',
-            'щ' => 'sch', 'Щ' => 'sch',
-            'ш' => 'sh', 'Ш' => 'sh',
-            'ß' => 'ss',
-            'Ü' => 'ue',
-            'Ж' => 'zh', 'ж' => 'zh',
+            'щ' => 'sch', 'Щ' => 'sch', 'ш' => 'sh', 'Ш' => 'sh', 'ß' => 'ss',
+            'Ü' => 'ue', 'Ж' => 'zh', 'ж' => 'zh',
         ];
 
-        return strtr($subject, $char_map);
+        return strtr($subject,$char_map);
     }
 
     public function makeAlias($name)
     {
         $name = $this->replace_spec_char($name);
-        $name = str_replace(' ', '-', $name);
+        $name = str_replace(' ', '-',$name);
 
-        //return strtolower(preg_replace('/[^A-Za-z0-9-]/', '', $name));
         return Str::slug($name, '');
     }
 }

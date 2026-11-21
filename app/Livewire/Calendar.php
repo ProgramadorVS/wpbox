@@ -12,6 +12,13 @@ class Calendar extends Component
 {
     public $companyLabels = [];
 
+    public function boot(): void
+    {
+        if (auth()->check() && ! auth()->user()->hasAgentMenuAccess('citas')) {
+            abort(403);
+        }
+    }
+
     public function mount()
     {
         // Si no hay sesión activa, redirigimos al login para evitar errores al acceder a auth()->user()

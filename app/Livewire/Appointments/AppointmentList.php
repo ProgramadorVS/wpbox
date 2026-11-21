@@ -32,6 +32,13 @@ class AppointmentList extends Component
         'origen_registro'
     ];
 
+    public function boot(): void
+    {
+        if (auth()->check() && ! auth()->user()->hasAgentMenuAccess('citas')) {
+            abort(403);
+        }
+    }
+
     public function getEstadoAgenda($whatscita_agenda)
     {
         $estados = [

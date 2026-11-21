@@ -1,17 +1,16 @@
 <div class="card shadow max-height-vh-70 overflow-auto overflow-x-hidden mt-4">
     <div class="card-header shadow-lg">
-        <b>{{ __('Step 3: Get you Account ID and Phone number ID') }}</b>
+        <b>Paso 3: Obtén el ID de cuenta y el ID de número de teléfono</b>
     </div>
-    <div class="card-body overflow-auto overflow-x-hidden scrollable-div" ref="scrollableDiv" >
+    <div class="card-body overflow-auto overflow-x-hidden scrollable-div" ref="scrollableDiv">
         <p>
-       1. {{__('In the facebook app, in Whatasppa -> API setup, you will find your Phone number ID and your WhatsApp Business Account ID.') }} 
-       <br />
-       2. {{__('Copy them and enter it here') }} 
-       @include('partials.input',['value'=>$company->getConfig('whatsapp_phone_number_id',''),'class'=>'col-md-6','required'=>false,'id'=>'phone','name'=>"Phone number ID",'placeholder'=>"Phone number ID"])
-       @include('partials.input',['value'=>$company->getConfig('whatsapp_business_account_id',''),'class'=>'col-md-6','required'=>false,'id'=>'account','name'=>"WhatsApp Business Account ID",'placeholder'=>"WhatsApp Business Account ID"])
-        
-          <button class="btn btn-secondary" type="submit">{{ __('Submit')}}</button>
-       <br />
-    <p>
+            1. En la app de Facebook, dentro de WhatsApp -> Configuración de API, encontrarás el ID de número de teléfono (Phone number ID) y el ID de cuenta de WhatsApp Business (WhatsApp Business Account ID).
+            <br />
+            2. Cópialos y escríbelos aquí:
+            @include('partials.input',['value'=>$company->getConfig('whatsapp_phone_number_id',''),'class'=>'col-md-6','required'=>false,'id'=>'phone','name'=>"ID de número de teléfono (Phone number ID)",'placeholder'=>"ID de número de teléfono"])
+            @include('partials.input',['value'=>$company->getConfig('whatsapp_business_account_id',''),'class'=>'col-md-6','required'=>false,'id'=>'account','name'=>"ID de cuenta de WhatsApp Business (WABA ID)",'placeholder'=>"ID de cuenta de WhatsApp Business"])
+
+            <button class="btn btn-secondary" type="submit">Guardar</button>
+        </p>
     </div>
 </div>

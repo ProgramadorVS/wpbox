@@ -1,86 +1,92 @@
 <script>
     "use strict";
-    var templateManager=null;
+    var templateManager = null;
 
     window.onload = function () {
-        Vue.config.devtools=true;
-        
+        Vue.config.devtools = true;
+
         templateManager = new Vue({
-        el: '#template_creator',
+            el: '#template_creator',
             data: {
-                "template_name": "",
-                "category": "MARKETING",
-                "language": "es_MX",
-                "headerType": "none",
-                "headerHandle": "",
-                "headerImage": "",
-                "headerVideo": "",
-                "headerPdf": "",
-                "headerText": "",
-                "headerExampleVariable": "",
-                "bodyText": "",
-                "bodyExampleVariable": [],
-                "footerText": "",
-                "quickReplies": [],
-                "vistiWebsite": [],
-                "hasPhone": false,
-                "dialCode": "",
-                "phoneNumber": "",
-                "callPhoneButtonText": "",
-                "copyOfferCode":false,
-                "offerCode":"",
-                "isSending":false
+                template_name: "",
+                category: "UTILITY",
+                allowCategoryChange: false,
+                language: "es_MX",
+                headerType: "none",
+                headerHandle: "",
+                headerImage: "",
+                headerVideo: "",
+                headerPdf: "",
+                headerText: "",
+                headerExampleVariable: "",
+                bodyText: "",
+                bodyExampleVariable: [],
+                footerText: "",
+                quickReplies: [],
+                vistiWebsite: [],
+                hasPhone: false,
+                dialCode: "",
+                phoneNumber: "",
+                callPhoneButtonText: "",
+                copyOfferCode: false,
+                offerCode: "",
+                isSending: false,
+                isUploadingMedia: false,
+                metaError: ""
             },
             watch: {
-                template_name: function (newVal, oldVal) {
-                    //Don't allow spaces in the template name
-                    this.template_name = newVal.replace(/\s/g, '_');    
-                    
-                    //Replace - with _
-                    this.template_name = this.template_name.replace(/-/g, '_');
-
-                    //Replace Capital letters with lowercase
-                    this.template_name = this.template_name.toLowerCase();
+                template_name: function (newVal) {
+                    this.template_name = newVal
+                        .replace(/\s/g, '_')
+                        .replace(/-/g, '_')
+                        .toLowerCase()
+                        .replace(/[^a-z0-9_]/g, '');
                 }
             },
             methods: {
+                applySuggestedUtilityText: function () {
+                    if (!this.template_name) {
+                        this.template_name = "aviso_seguimiento_cita";
+                    }
+                    this.bodyText = "Hola, le contactamos del consultorio médico respecto al seguimiento de su cita y atención médica. Por favor responda a este mensaje para brindarle la información correspondiente.";
+                    this.footerText = "Consultorio Médico ALEVER";
+                },
                 addHeaderVariable: function () {
-                    if(!this.headervariableAdded){
+                    if (!this.headervariableAdded) {
                         this.headerText += ' \{\{1\}\}';
-                    } 
+                    }
                 },
                 addBold: function () {
-                    this.bodyText += '*ENTER_CONTENT_HERE*';
+                    this.bodyText += '*TEXTO*';
                 },
                 addItalic: function () {
-                    this.bodyText += '_ENTER_CONTENT_HERE_';
+                    this.bodyText += '_TEXTO_';
                 },
                 addCode: function () {
-                    this.bodyText += '```ENTER_CODE_HERE```';
+                    this.bodyText += '```TEXTO```';
                 },
                 addVariable: function () {
-                    // Add a variable to the body text
-                    // First, get the next variable number
                     let nextVariable = this.bodyText.match(/\{\{[0-9]+\}\}/g);
-                    if(nextVariable){
+                    if (nextVariable) {
                         nextVariable = parseInt(nextVariable.pop().replace(/\{|\}/g, '')) + 1;
                     } else {
                         nextVariable = 1;
                     }
-                    
-                    this.bodyText += '\{\{'+nextVariable+'\}\}';
+                    this.bodyText += '\{\{' + nextVariable + '\}\}';
                 },
                 addQuickReply: function () {
-                   this.quickReplies.push("");
+                    if (this.quickReplies.length < 3) {
+                        this.quickReplies.push("");
+                    }
                 },
                 deleteQuickReply: function (index) {
                     this.quickReplies.splice(index, 1);
                 },
                 addVisitWebsite: function () {
-                    if(this.vistiWebsite.length >= 2){
+                    if (this.vistiWebsite.length >= 2) {
                         return;
                     }
-                    this.vistiWebsite.push({title: "", url: ""});
+                    this.vistiWebsite.push({ title: "", url: "" });
                 },
                 deleteVisitWebsite: function (index) {
                     this.vistiWebsite.splice(index, 1);
@@ -98,223 +104,203 @@
                     this.copyOfferCode = false;
                 },
                 handleImageUpload: function (event) {
+                    if (!event.target.files[0]) return;
+                    this.isUploadingMedia = true;
                     const formData = new FormData();
                     formData.append('imageupload', event.target.files[0]);
                     axios.post('/templates/upload-image', formData, {
-                        headers: {
-                            'Content-Type': 'multipart/form-data'
-                        }
+                        headers: { 'Content-Type': 'multipart/form-data' }
                     }).then(response => {
-                        if(response.data.status=='success'){
+                        if (response.data.status == 'success') {
                             this.headerImage = response.data.url;
                             this.headerHandle = response.data.handle;
-                        }else{
-                            alert(response.data.response);
+                        } else {
+                            this.metaError = response.data.response || 'Error al subir la imagen a Meta.';
                         }
-                    })
+                    }).catch(() => {
+                        this.metaError = 'Error de red al subir la imagen.';
+                    }).finally(() => {
+                        this.isUploadingMedia = false;
+                    });
                 },
                 handleVideoUpload: function (event) {
+                    if (!event.target.files[0]) return;
+                    this.isUploadingMedia = true;
                     const formData = new FormData();
                     formData.append('videoupload', event.target.files[0]);
                     axios.post('/templates/upload-video', formData, {
-                        headers: {
-                            'Content-Type': 'multipart/form-data'
-                        }
+                        headers: { 'Content-Type': 'multipart/form-data' }
                     }).then(response => {
-                        console.log('Archivo subido éxitosamente', response);
-                        console.log(response.data);
-                        this.headerVideo = response.data.url;
-                        this.headerHandle = response.data.handle;
-                    })
+                        if (response.data.status == 'success') {
+                            this.headerVideo = response.data.url;
+                            this.headerHandle = response.data.handle;
+                        } else {
+                            this.metaError = response.data.response || 'Error al subir el video a Meta.';
+                        }
+                    }).catch(() => {
+                        this.metaError = 'Error de red al subir el video.';
+                    }).finally(() => {
+                        this.isUploadingMedia = false;
+                    });
                 },
                 handlePdfUpload: function (event) {
+                    if (!event.target.files[0]) return;
+                    this.isUploadingMedia = true;
                     const formData = new FormData();
                     formData.append('pdfupload', event.target.files[0]);
                     axios.post('/templates/upload-pdf', formData, {
-                        headers: {
-                            'Content-Type': 'multipart/form-data'
-                        }
+                        headers: { 'Content-Type': 'multipart/form-data' }
                     }).then(response => {
-                        console.log('Archivo subido éxitosamente', response);
-                        this.headerPdf = response.data.url;
-                        this.headerHandle = response.data.handle;
-                    })
+                        if (response.data.status == 'success') {
+                            this.headerPdf = response.data.url;
+                            this.headerHandle = response.data.handle;
+                        } else {
+                            this.metaError = response.data.response || 'Error al subir el PDF a Meta.';
+                        }
+                    }).catch(() => {
+                        this.metaError = 'Error de red al subir el PDF.';
+                    }).finally(() => {
+                        this.isUploadingMedia = false;
+                    });
                 },
                 showDisabledInDemo: function () {
-                    console.log('This feature is disabled in the demo');
-                    alert('This feature is disabled in the demo');
+                    alert('Esta función está deshabilitada en modo demo.');
                 },
                 submitTemplate: function () {
-                    if(!this.isSending){
-                        this.isSending=true;
-                        var metaTemplate={
-                            "name":this.template_name,
-                            "category":this.category,
-                            "language":this.language,
-                            "allow_category_change":true,
+                    this.metaError = "";
+
+                    if (!this.template_name || !this.bodyText.trim()) {
+                        this.metaError = "Por favor ingresa el nombre de la plantilla y el contenido del mensaje.";
+                        return;
+                    }
+
+                    if (!this.isSending) {
+                        this.isSending = true;
+                        var metaTemplate = {
+                            "name": this.template_name,
+                            "category": this.category,
+                            "language": this.language,
+                            "allow_category_change": Boolean(this.allowCategoryChange)
                         };
 
-                        var components=[];
+                        var components = [];
 
-                        //Add the body component
-                        var bodyComponent={
-                            "type":"BODY",
-                            "text":this.bodyText
+                        var bodyComponent = {
+                            "type": "BODY",
+                            "text": this.bodyText
                         };
                         components.push(bodyComponent);
 
-                        if(this.bodyVariables){
-                            bodyComponent.example={
-                                "body_text":[this.bodyExampleVariable]
+                        if (this.bodyVariables) {
+                            bodyComponent.example = {
+                                "body_text": [this.bodyExampleVariable]
                             };
                         }
 
-                        //Header 
-                        if(this.headerType == 'text'){
-                            //Text
-                            var headerComponent={
-                                "type":"HEADER",
+                        if (this.headerType == 'text') {
+                            var headerComponent = {
+                                "type": "HEADER",
                                 "format": "TEXT",
-                                "text":this.headerText
+                                "text": this.headerText
                             };
-                            if(this.headerExampleVariable){
-                                headerComponent.example={
-                                    "header_text":[this.headerExampleVariable]
+                            if (this.headerExampleVariable) {
+                                headerComponent.example = {
+                                    "header_text": [this.headerExampleVariable]
                                 };
                             }
-                            components.push(headerComponent); 
-                        }else if(this.headerType == 'image'){
-                            //Header Image
-                            var headerComponent={
-                                "type":"HEADER",
+                            components.push(headerComponent);
+                        } else if (this.headerType == 'image') {
+                            components.push({
+                                "type": "HEADER",
                                 "format": "IMAGE",
-                                "example": {
-                                    "header_handle":[ 
-                                        this.headerHandle
-                                    ]
-                                }
-                            };
-                            components.push(headerComponent);
-                        }else if(this.headerType == 'video'){
-                            //Header Video
-                            var headerComponent={
-                                "type":"HEADER",
+                                "example": { "header_handle": [this.headerHandle] }
+                            });
+                        } else if (this.headerType == 'video') {
+                            components.push({
+                                "type": "HEADER",
                                 "format": "VIDEO",
-                                "example": {
-                                    "header_handle":[
-                                        this.headerHandle
-                                    ]
-                                }
-                            };
-                            components.push(headerComponent);
-                        } else if(this.headerType == 'pdf'){
-                            //Header PDF
-                            var headerComponent={
-                                "type":"HEADER",
+                                "example": { "header_handle": [this.headerHandle] }
+                            });
+                        } else if (this.headerType == 'pdf') {
+                            components.push({
+                                "type": "HEADER",
                                 "format": "DOCUMENT",
-                                "example": {
-                                    "header_handle":[
-                                        this.headerHandle
-                                    ]
-                                }
-                            };
-                            components.push(headerComponent);
-                        } else if(this.headerType == 'none'){
-                            //No Header
-
+                                "example": { "header_handle": [this.headerHandle] }
+                            });
                         }
 
-                        //Footer Text
-                        if(this.footerText.length > 0){
-                            var footerComponent={
-                                "type":"FOOTER",
-                                "text":this.footerText
-                            };
-                            components.push(footerComponent);
+                        if (this.footerText.length > 0) {
+                            components.push({
+                                "type": "FOOTER",
+                                "text": this.footerText
+                            });
                         }
 
-                        //Buttons
-                        var buttonsComponent={
-                            "type":"BUTTONS",
-                            "buttons":[]
+                        var buttonsComponent = {
+                            "type": "BUTTONS",
+                            "buttons": []
                         };
 
-                        //Quick Replies
-                        if(this.quickReplies.length > 0){
+                        if (this.quickReplies.length > 0) {
                             this.quickReplies.forEach(function (reply) {
-                                buttonsComponent.buttons.push({
-                                    "type":"QUICK_REPLY",
-                                    "text":reply
-                                });
+                                if (reply && reply.trim()) {
+                                    buttonsComponent.buttons.push({
+                                        "type": "QUICK_REPLY",
+                                        "text": reply.trim()
+                                    });
+                                }
                             });
                         }
 
-                        //Visit Website
-                        if(this.vistiWebsite.length > 0){
+                        if (this.vistiWebsite.length > 0) {
                             this.vistiWebsite.forEach(function (website) {
-                                buttonsComponent.buttons.push({
-                                    "type":"URL",
-                                    "text":website.title,
-                                    "url":website.url
-                                });
+                                if (website.title && website.url) {
+                                    buttonsComponent.buttons.push({
+                                        "type": "URL",
+                                        "text": website.title,
+                                        "url": website.url
+                                    });
+                                }
                             });
                         }
 
-                        //Call Phone
-                        if(this.hasPhone){
+                        if (this.hasPhone) {
                             buttonsComponent.buttons.push({
-                                "type":"PHONE_NUMBER",
-                                "text":this.callPhoneButtonText,
-                                "phone_number":this.dialCode+this.phoneNumber
+                                "type": "PHONE_NUMBER",
+                                "text": this.callPhoneButtonText,
+                                "phone_number": this.dialCode + this.phoneNumber
                             });
                         }
 
-                        //Copy Offer Code
-                        if(this.copyOfferCode){
+                        if (this.copyOfferCode) {
                             buttonsComponent.buttons.push({
-                                "type":"COPY_CODE",
-                                "example":this.offerCode
+                                "type": "COPY_CODE",
+                                "example": this.offerCode
                             });
                         }
 
-                       
-
-                        //Add buttons to the components
-                        if(buttonsComponent.buttons.length > 0){
+                        if (buttonsComponent.buttons.length > 0) {
                             components.push(buttonsComponent);
                         }
-                        
 
-                        //Add the components to the metaTemplate
-                        metaTemplate.components=components;
+                        metaTemplate.components = components;
 
-                
-
-                        console.log(metaTemplate);
-
-
-
-                        //Send the metaTemplate to the server
-                        axios.post('/templates/submit',metaTemplate)
+                        var self = this;
+                        axios.post('/templates/submit', metaTemplate)
                             .then(function (response) {
-                                // Handle success callback
-                                console.log(response);
-
-                                if(response.data.status=="success"){
-                                    //Redirect to the template list
+                                if (response.data.status == "success") {
                                     window.location.href = '/templates?ok=1&refresh=yes';
-                                }else{
-                                    alert('An error occurred while submitting the template. Check the console.')
+                                } else {
+                                    self.isSending = false;
+                                    var fbErr = response.data?.response?.content?.error;
+                                    self.metaError = fbErr
+                                        ? (fbErr.error_user_title ? fbErr.error_user_title + ': ' : '') + (fbErr.error_user_msg || fbErr.message)
+                                        : 'Meta rechazó la plantilla. Verifica que el texto cumpla con la categoría seleccionada.';
                                 }
-                               
-                                
-                                
                             })
                             .catch(function (error) {
-                                // Handle error callback
-                                console.log(error);
-                                alert('An error occurred while submitting the template. Check the console.')
-                               // window.location.href = '/templates?ok=0&refresh=yes';
+                                self.isSending = false;
+                                self.metaError = error.response?.data?.message || 'Error de conexión al enviar la plantilla.';
                             });
                     }
                 }
@@ -328,16 +314,18 @@
                 },
                 bodyReplacedWithExample: function () {
                     let bodyText = this.bodyText;
-                    if(this.bodyExampleVariable){
+                    if (this.bodyExampleVariable) {
                         this.bodyExampleVariable.forEach(function (example, index) {
-                            bodyText = bodyText.replace('\{\{'+(index+1)+'\}\}', example);
+                            if (example) {
+                                bodyText = bodyText.replace('\{\{' + (index + 1) + '\}\}', example);
+                            }
                         });
                     }
                     return bodyText;
                 },
                 headerReplacedWithExample: function () {
                     let headerText = this.headerText;
-                    if(this.headerExampleVariable){
+                    if (this.headerExampleVariable) {
                         headerText = headerText.replace('\{\{1\}\}', this.headerExampleVariable);
                     }
                     return headerText;

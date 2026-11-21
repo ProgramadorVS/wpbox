@@ -1,23 +1,87 @@
 @extends('general.index', $setup)
+
+@section('head')
+<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+<style>
+    .ag-avatar {
+        width: 36px;
+        height: 36px;
+        border-radius: 50%;
+        background: linear-gradient(135deg, #00a884, #10b981);
+        color: #fff;
+        font-weight: 700;
+        font-size: 0.8rem;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+    }
+    .ag-action-btn {
+        width: 32px;
+        height: 32px;
+        border-radius: 8px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border: 1px solid #e2e8f0;
+        background: #fff;
+        color: #475569;
+        transition: all 0.15s ease;
+        text-decoration: none !important;
+    }
+    .ag-action-btn:hover { transform: translateY(-1px); }
+    .ag-action-btn.login:hover { background: #ecfdf5; border-color: #a7f3d0; color: #059669; }
+    .ag-action-btn.edit:hover { background: #eff6ff; border-color: #bfdbfe; color: #2563eb; }
+    .ag-action-btn.del:hover { background: #fef2f2; border-color: #fecaca; color: #dc2626; }
+</style>
+@endsection
+
 @section('tbody')
-<div class="d-flex justify-content-end">
-    <a href="{{ route('logs.index') }}" class="btn btn-primary">
-        Ver Logs
+<div class="d-flex justify-content-end mb-3">
+    <a href="{{ route('logs.index') }}" class="btn btn-sm btn-outline-primary" style="border-radius: 8px; font-weight: 700;">
+        <i class="bi bi-journal-text mr-1"></i> Ver Logs
     </a>
 </div>
-    @foreach ($setup['items'] as $item)
-        <tr>
-            <td>{{ $item->name }}</td>
-            <td>{{ $item->email }}</td>
-            <?php
-                $param=[];
-                $param[$setup['parameter_name']]=$item->id;
-            ?>
-            <td>
-                <a href="{{ route( $setup['webroute_path']."edit",$param) }}" class="btn btn-primary btn-sm">{{ __('crud.edit') }}</a>
-                <a href="{{ route( $setup['webroute_path']."delete",$param) }}" class="btn btn-danger btn-sm">{{ __('crud.delete') }}</a>
-                <a href="{{ route( $setup['webroute_path']."loginas",["agent"=>$item->id]) }}" class="btn btn-success btn-sm">{{ __('Login as') }}</a>
-            </td>
-        </tr> 
-    @endforeach
+@foreach ($setup['items'] as $item)
+    @php
+        $param = [$setup['parameter_name'] => $item->id];
+        $parts = preg_split('/\s+/', trim((string) $item->name));
+        $initials = strtoupper(substr($parts[0] ?? 'A', 0, 1) . substr($parts[1] ?? '', 0, 1));
+        $menus = $item->getAllowedAgentMenus();
+    @endphp
+    <tr>
+        <td>
+            <div class="d-flex align-items-center" style="gap: 10px;">
+                <span class="ag-avatar">{{ $initials }}</span>
+                <div>
+                    <div class="font-weight-bold text-dark">{{ $item->name }}</div>
+                    <span class="badge badge-success" style="font-size: 0.68rem;">Agente (Staff)</span>
+                </div>
+            </div>
+        </td>
+        <td class="text-muted">{{ $item->email }}</td>
+        <td>
+            @if (empty($menus))
+                <span class="badge badge-secondary">Solo Dashboard</span>
+            @else
+                @foreach ($menus as $menuKey)
+                    <span class="badge badge-info mr-1 mb-1">{{ $setup['available_menus'][$menuKey] ?? $menuKey }}</span>
+                @endforeach
+            @endif
+        </td>
+        <td style="white-space: nowrap;">
+            <div class="d-inline-flex align-items-center" style="gap: 6px;">
+                <a href="{{ route($setup['webroute_path'].'loginas', ['agent' => $item->id]) }}" class="ag-action-btn login" title="Entrar como este agente">
+                    <i class="bi bi-box-arrow-in-right"></i>
+                </a>
+                <a href="{{ route($setup['webroute_path'].'edit', $param) }}" class="ag-action-btn edit" title="Editar agente">
+                    <i class="bi bi-pencil"></i>
+                </a>
+                <a href="{{ route($setup['webroute_path'].'delete', $param) }}" class="ag-action-btn del" title="Eliminar agente" onclick="return confirm('¿Seguro que deseas eliminar este agente?')">
+                    <i class="bi bi-trash"></i>
+                </a>
+            </div>
+        </td>
+    </tr>
+@endforeach
 @endsection

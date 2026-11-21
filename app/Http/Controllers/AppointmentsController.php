@@ -59,26 +59,20 @@ class AppointmentsController extends Controller
 
 public function index(Request $request)
 {
- 
-   $this->authChecker();
-
+    $this->authChecker();
 
     return view($this->view_path . 'index', [
-       
         'setup' => [
             'title'          => __('crud.item_managment', ['item' => __($this->titlePlural)]),
             'iscontent'      => true,
-            'action_link'    => route('dashboard'),
-            'action_name'    => ' ← '. __('Dashboard') ,
-             
+            'action_link'    => route('calendario.index'),
+            'action_name'    => '← ' . __('Calendario'),
             'item_names'     => $this->titlePlural,
             'webroute_path'  => $this->webroute_path,
             'fields'         => [],
             'custom_table'   => true,
             'parameter_name' => $this->parameter_name,
             'parameters'     => $request->query->count() !== 0,
- 
-            
         ],
     ]);
 }

@@ -15,6 +15,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Session;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 use Maatwebsite\Excel\Facades\Excel;
 
@@ -57,7 +58,8 @@ class CompaniesController extends Controller
                 'parameters' => count($_GET) != 0,
                 'hasCloner' => Module::has('cloner'),
                 'allRes' => $companies->orderBy('id', 'desc')->pluck('name', 'id'),
-                'companies' => $companies->orderBy('id', 'desc')->paginate(10)]);
+                'companies' => $companies->orderBy('id', 'desc')->paginate(10),
+            ]);
         } else {
             return redirect()->route('dashboard');
         }
@@ -108,6 +110,10 @@ class CompaniesController extends Controller
     {
         $company = Company::findOrFail($company_id);
 
+        if (! $this->verifyAccess($company)) {
+            return redirect()->route('dashboard')->withStatus(__('No Access'));
+        }
+
         //Languages
         $available_languages = [];
         $default_language = null;
@@ -119,29 +125,56 @@ class CompaniesController extends Controller
             $currency = config('settings.cashier_currency');
         }
 
-        //App fields
-        $appFields = $this->convertJSONToFields($this->vendorFields($company->getAllConfigs()));
+        //App fields agrupados por sección (Admin vs Owner)
+        $isAdmin = auth()->user()->hasRole('admin');
+        $appFields = $this->convertJSONToFields($this->vendorFields($company->getAllConfigs(), 'vendor_fields', $isAdmin));
 
-        if ($this->verifyAccess($company)) {
-            return view('companies.edit', [
-                'hasCloner' => Module::has('cloner') && auth()->user()->hasRole(['admin', 'manager']),
-                'company' => $company,
-                'plans' => Plans::get()->pluck('name', 'id'),
-                'available_languages' => $available_languages,
-                'default_language' => $default_language,
-                'currency' => $currency,
-                'appFields' => $appFields,
-            ]);
+        $separators = [];
+        foreach ($appFields as $field) {
+            if (! empty($field['separator'])) {
+                $snake = Str::slug($field['separator'], '_');
+                $separators[] = [
+                    'icon' => $field['icon'] ?? '⚙️',
+                    'name' => $field['separator'],
+                    'snake' => $snake,
+                    'admin_only' => ! empty($field['admin_only']),
+                    'fields' => [],
+                ];
+            }
+
+            if (! empty($separators)) {
+                $lastIndex = count($separators) - 1;
+                $field['snake'] = $separators[$lastIndex]['snake'];
+                $separators[$lastIndex]['fields'][] = $field;
+            }
         }
 
-        return redirect()->route('dashboard')->withStatus(__('No Access'));
+        $adminSeparators = array_values(array_filter($separators, fn ($sep) => $sep['admin_only']));
+        $ownerSeparators = array_values(array_filter($separators, fn ($sep) => ! $sep['admin_only']));
+
+        return view('companies.edit', [
+            'hasCloner' => Module::has('cloner') && auth()->user()->hasRole(['admin', 'manager']),
+            'company' => $company,
+            'plans' => Plans::get()->pluck('name', 'id'),
+            'available_languages' => $available_languages,
+            'default_language' => $default_language,
+            'currency' => $currency,
+            'appFields' => $appFields,
+            'adminSeparators' => $adminSeparators,
+            'ownerSeparators' => $ownerSeparators,
+        ]);
     }
 
     public function updateApps(Request $request, Company $company): RedirectResponse
     {
+        if (! $this->verifyAccess($company)) {
+            abort(403);
+        }
+
         //Update custom fields
-        if ($request->has('custom')) {
-            $company->setMultipleConfig($request->custom);
+        if ($request->has('custom') && is_array($request->custom)) {
+            $allowedCustom = $this->filterAllowedCustomConfigs($request->custom, auth()->user()->hasRole('admin'));
+            $company->setMultipleConfig($allowedCustom);
         }
 
         return redirect()->route('admin.companies.edit', $company->id)->withStatus(__('Company successfully updated.'));
@@ -154,7 +187,6 @@ class CompaniesController extends Controller
      */
     public function update(Request $request, $companyid): RedirectResponse
     {
-
         $this->imagePath = config('app.images_upload_path');
 
         $company = Company::findOrFail($companyid);
@@ -176,7 +208,6 @@ class CompaniesController extends Controller
         }
 
         if ($request->hasFile('company_logo')) {
-
             $company->logo = $this->saveImageVersions(
                 $this->imagePath,
                 $request->company_logo,
@@ -208,8 +239,9 @@ class CompaniesController extends Controller
         $company->update();
 
         //Update custom fields
-        if ($request->has('custom')) {
-            $company->setMultipleConfig($request->custom);
+        if ($request->has('custom') && is_array($request->custom)) {
+            $allowedCustom = $this->filterAllowedCustomConfigs($request->custom, auth()->user()->hasRole('admin'));
+            $company->setMultipleConfig($allowedCustom);
         }
 
         return redirect()->route('admin.companies.edit', $company->id)->withStatus(__('Company successfully updated.'));
@@ -266,7 +298,6 @@ class CompaniesController extends Controller
 
     public function stopImpersonate(): RedirectResponse
     {
-
         Auth::user()->stopImpersonating();
 
         Session::forget('company_id');
@@ -299,7 +330,6 @@ class CompaniesController extends Controller
 
     public function notify($type, $companyid, $message): JsonResponse
     {
-
         $company = Company::findOrFail($companyid);
         $CAN_USE_PUSHER = strlen(config('broadcasting.connections.pusher.app_id')) > 2 && strlen(config('broadcasting.connections.pusher.key')) > 2 && strlen(config('broadcasting.connections.pusher.secret')) > 2;
         $messageSend = false;

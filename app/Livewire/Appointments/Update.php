@@ -15,6 +15,14 @@ class Update extends Component
 {
     use AppointmentMessageTrait;
 
+
+public function boot(): void
+    {
+        if (auth()->check() && ! auth()->user()->hasAgentMenuAccess('citas')) {
+            abort(403);
+        }
+    }
+
     public $companyLabels = [];
     public $state = [];
     public $appointment;

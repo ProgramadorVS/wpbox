@@ -1,467 +1,652 @@
-
- @extends('general.index', $setup)
-    <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
-
-<link href='https://cdn.jsdelivr.net/npm/fullcalendar@5.11.3/main.min.css' rel='stylesheet' />
-
+@extends('general.index', $setup)
+<link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/fullcalendar@5.11.3/main.min.css" rel="stylesheet" />
 
 @section('head')
-
-   <style>
-        :root {
-            --primary: #3B82F6;
-            --success: #10B981;
-            --danger: #EF4444;
-            --gray: #6B7280;
-            --light-bg: #f8fafc;
-        }
-        
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
-        
-  
-        
-        .container {
-            max-width: 1400px;
-            margin: 0 auto;
-        }
-        
-        header {
-            text-align: center;
-            margin-bottom: 30px;
-            padding: 20px;
-            background: linear-gradient(135deg, #3B82F6 0%, #1D4ED8 100%);
-            border-radius: 12px;
-            color: white;
-            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-        }
-        
-        header h1 {
-            font-size: 2.5rem;
-            margin-bottom: 10px;
-        }
-        
-        header p {
-            font-size: 1.1rem;
-            opacity: 0.9;
-        }
-
-
-          .whatsapp-green {
-                color: #25D366; /* Color oficial de WhatsApp, un verde vibrante */
-            }
-
-
-    /*PARA EL MODAL*/
-
-    
-    /* Estilos personalizados para el modal */
-    .whatsapp-green {
-        color: #25D366 !important;
+<style>
+    :root {
+        --cal-primary: #00a884;
+        --cal-primary-dark: #008f6f;
+        --cal-slate: #0f172a;
+        --cal-border: #e2e8f0;
+        --cal-bg-soft: #f8fafc;
     }
 
-    /* Hover effects para las cards */
-    .modal-body .card {
-        transition: transform 0.2s ease-in-out;
+    /* Barra superior: Selector de Doctor + Leyenda de Colores */
+    .cal-top-bar {
+        background: #ffffff;
+        border: 1px solid var(--cal-border);
+        border-radius: 14px;
+        padding: 14px 20px;
+        margin-bottom: 16px;
+        box-shadow: 0 4px 15px rgba(15, 23, 42, 0.04);
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
     }
 
-    .modal-body .card:hover {
-        transform: translateY(-2px);
-        box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+    .cal-doctor-box {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-width: 280px;
+        flex: 1;
+        max-width: 440px;
     }
 
-    /* Estilos para los badges de status */
-    #modalStatus.badge {
-        background-color: #17a2b8;
+    .cal-doctor-icon {
+        width: 42px;
+        height: 42px;
+        border-radius: 10px;
+        background: rgba(0, 168, 132, 0.12);
+        color: var(--cal-primary);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.3rem;
+        flex-shrink: 0;
     }
 
-    #modalCita.badge, #modalRecordatorio.badge {
-        background-color: #28a745;
+    .cal-doctor-select {
+        border: 1px solid #cbd5e1 !important;
+        border-radius: 10px !important;
+        padding: 8px 14px !important;
+        font-weight: 600 !important;
+        color: #1e293b !important;
+        background-color: #f8fafc !important;
+        font-size: 0.9rem !important;
+        transition: all 0.2s ease;
+        cursor: pointer;
     }
 
-    /* Responsive adjustments */
-    @media (max-width: 768px) {
-        .modal-dialog {
-            margin: 0.5rem;
-        }
-        
-        .modal-body .col-md-6,
-        .modal-body .col-md-4 {
-            margin-bottom: 1rem;
-        }
+    .cal-doctor-select:focus {
+        background-color: #ffffff !important;
+        border-color: var(--cal-primary) !important;
+        box-shadow: 0 0 0 3px rgba(0, 168, 132, 0.15) !important;
+        outline: none;
     }
-    /*PARA EL MODAL*/
 
-        .calendar-container {
-            background-color: white;
-            padding: 15px;
-            border-radius: 12px;
-            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
-        }
-        
-        #calendar {
-            margin-top: 10px;
-        }
-        
-        .fc-toolbar-title {
-            font-size: 1.8rem;
-            font-weight: 700;
-            color: #1E293B;
-        }
-        
-        .fc-button {
-            background-color: var(--primary) !important;
-            border: none !important;
-            padding: 10px 15px !important;
-            border-radius: 8px !important;
-            font-weight: 600;
-            transition: all 0.2s ease;
-        }
-        
-        .fc-button:hover {
-            background-color: #2563EB !important;
-            transform: translateY(-2px);
-        }
-        
-        .fc-button:active {
-            transform: translateY(0);
-        }
-        
-        .fc-daygrid-event {
-            border-radius: 6px;
-            padding: 4px 8px;
-            font-weight: 500;
-            border: none;
-        }
+    /* Leyenda de Estatus y Vacunas */
+    .cal-legend {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+    }
 
- 
+    .cal-legend-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 11px;
+        border-radius: 20px;
+        font-size: 0.73rem;
+        font-weight: 700;
+        user-select: none;
+        border: 1px solid transparent;
+    }
 
+    .cal-legend-dot {
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        display: inline-block;
+        flex-shrink: 0;
+    }
 
-        .fc-event-title {
-                        font-weight: 600;
-                        font-size: 0.75em !important; /* Añade esta línea */
-                        white-space: nowrap; /* Opcional: evita que el texto se divida en varias líneas */
-                    }
+    /* Contenedor principal del Calendario */
+    .calendar-container {
+        background-color: #ffffff;
+        padding: 20px;
+        border-radius: 16px;
+        border: 1px solid var(--cal-border);
+        box-shadow: 0 8px 28px rgba(15, 23, 42, 0.05);
+    }
 
-                    .fc-event-time {
-                        font-weight: 600;
-                        font-size: 0.75em !important; /* Añade esta línea */
-                        white-space: nowrap; /* Opcional: evita que el texto se divida en varias líneas */
-                    }
-                
-                .divider {
-                    background-color: #f1f5f9;
-                    text-align: center;
-                    padding: 5px;
-                    font-weight: 600;
-                    color: #64748b;
-                }
-                
+    #calendar {
+        margin-top: 4px;
+        font-family: inherit;
+    }
 
-                .modal {
-                    display: none;
-                    position: fixed;
-                    z-index: 10;
-                    left: 0;
-                    top: 0;
-                    width: 100%;
-                    height: 100%;
-                    background-color: rgba(0, 0, 0, 0.5);
-                    animation: fadeIn 0.3s ease;
-                }
-                
-                .modal-content {
-                    background-color: white;
-                    margin: 40px auto 0 auto;
-                    padding: 20px;
-                    border-radius: 12px;
-                    width: 90%;
-                    max-width: 500px;
-                    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
-                    animation: slideIn 0.3s ease;
-                    position: relative;
-                    max-height: calc(80vh + 100px);
-                    overflow-y: auto;
-                }
+    /* Toolbar de FullCalendar estilo SaaS Moderno */
+    .fc .fc-toolbar.fc-header-toolbar {
+        margin-bottom: 1.25rem !important;
+        gap: 12px;
+    }
 
-                   .close2 {
-                   
-                    position: absolute;
-                    top: 15px;
-                    right: 20px;
-                    transition: color 0.2s;
-                }
-                .close {
-                    color: #aaa;
-                    position: absolute;
-                    top: 15px;
-                    right: 20px;
-                    font-size: 28px;
-                    font-weight: bold;
-                    cursor: pointer;
-                    transition: color 0.2s;
-                }
-                
-                .close:hover {
-                    color: #333;
-                }
-                
-                .modal-title {
-                    font-size: 1.8rem;
-                    color: #1E293B;
-                    margin-bottom: 20px;
-                    padding-bottom: 10px;
-                    border-bottom: 2px solid #E2E8F0;
-                }
-                
-                .modal-detail {
-                    margin-bottom: 15px;
-                    display: flex;
-                }
-                
-                .modal-detail label {
-                    font-weight: 600;
-                    min-width: 100px;
-                    color: #475569;
-                }
-                
-                .modal-detail span {
-                    color: #334155;
-                }
-                
-               
-                
-                .footer {
-                    text-align: center;
-                    margin-top: 30px;
-                    padding: 20px;
-                    color: #64748B;
-                    font-size: 0.9rem;
-                }
-                
-                @keyframes fadeIn {
-                    from { opacity: 0; }
-                    to { opacity: 1; }
-                }
-                
-                @keyframes slideIn {
-                    from { 
-                        opacity: 0;
-                        transform: translateY(-50px);
-                    }
-                    to { 
-                        opacity: 1;
-                        transform: translateY(0);
-                    }
-                }
-                
+    .fc .fc-toolbar-title {
+        font-size: 1.45rem !important;
+        font-weight: 800 !important;
+        color: #0f172a !important;
+        text-transform: capitalize;
+        letter-spacing: -0.02em;
+    }
 
+    /* Botones de navegación (< > Hoy) */
+    .fc .fc-button-primary {
+        background-color: #ffffff !important;
+        border: 1px solid #cbd5e1 !important;
+        color: #334155 !important;
+        font-weight: 600 !important;
+        font-size: 0.84rem !important;
+        padding: 7px 14px !important;
+        border-radius: 9px !important;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04) !important;
+        transition: all 0.15s ease !important;
+        text-transform: capitalize;
+    }
 
-        .refresh-btn {
-            position: fixed;
-            bottom: 20px;
-            right: 20px;
-            z-index: 1000;
-            background-color: #3B82F6;
-            color: white;
-            border: none;
-            border-radius: 50px;
-            padding: 12px 20px;
-            font-weight: 600;
-            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
-            cursor: pointer;
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            transition: all 0.3s ease;
-        }
+    .fc .fc-button-primary:hover {
+        background-color: #f1f5f9 !important;
+        border-color: #94a3b8 !important;
+        color: #0f172a !important;
+        transform: translateY(-1px);
+    }
 
-        .refresh-btn:hover {
-            background-color: #2563EB;
-            transform: translateY(-2px);
-            box-shadow: 0 6px 16px rgba(0, 0, 0, 0.25);
-        }
+    .fc .fc-today-button {
+        background-color: #ecfdf5 !important;
+        border-color: #6ee7b7 !important;
+        color: #047857 !important;
+        font-weight: 700 !important;
+    }
 
-        .refresh-btn:active {
-            transform: translateY(0);
-        }
+    .fc .fc-today-button:disabled {
+        background-color: #f1f5f9 !important;
+        border-color: #e2e8f0 !important;
+        color: #94a3b8 !important;
+        opacity: 0.7;
+    }
 
-        .refreshing {
-            animation: rotate 1s linear infinite;
-        }
+    /* Segmented Control para Mes | Semana | Día | Agenda */
+    .fc-toolbar-chunk:last-child .fc-button-group {
+        background: #f1f5f9;
+        padding: 4px;
+        border-radius: 12px;
+        border: 1px solid #e2e8f0;
+        gap: 3px;
+    }
 
-        @keyframes rotate {
-            from { transform: rotate(0deg); }
-            to { transform: rotate(360deg); }
-        }
+    .fc-toolbar-chunk:last-child .fc-button-group .fc-button {
+        border: none !important;
+        background: transparent !important;
+        color: #64748b !important;
+        box-shadow: none !important;
+        border-radius: 8px !important;
+        padding: 6px 14px !important;
+        margin: 0 !important;
+    }
 
+    .fc-toolbar-chunk:last-child .fc-button-group .fc-button:hover {
+        color: #0f172a !important;
+        background: rgba(255, 255, 255, 0.5) !important;
+        transform: none;
+    }
 
-            #contact-search {
-            color: #000 !important;
-        }
+    .fc-toolbar-chunk:last-child .fc-button-group .fc-button.fc-button-active {
+        background: #00a884 !important;
+        color: #ffffff !important;
+        font-weight: 700 !important;
+        box-shadow: 0 2px 6px rgba(0, 168, 132, 0.3) !important;
+    }
 
-             
+    /* Cabecera de los días de la semana (LUN, MAR, MIÉ...) */
+    .fc-theme-standard th {
+        background-color: #f8fafc;
+        border-color: #e2e8f0 !important;
+        padding: 10px 0 !important;
+    }
 
-        /* Responsive */
-        @media (max-width: 768px) {
-            .fc-toolbar {
-                flex-direction: column;
-                gap: 15px;
-            }
-            
-            .fc-toolbar-title {
-                font-size: 1.4rem;
-            }
-            
-            header h1 {
-                font-size: 2rem;
-            }
-            
-            .modal-content {
-                width: 95%;
-                padding: 20px;
-            }
-        }
+    .fc .fc-col-header-cell-cushion {
+        font-size: 0.76rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: #475569 !important;
+        text-decoration: none !important;
+    }
 
-    /* PARA EL COLOR DE LOS BOTONES*/
-    /* Separar los botones del calendario */
-        .fc-button-group .fc-button {
-            margin-right: 3px !important; /* Espacio entre botones del mismo grupo */
-        }
+    /* Cuadrícula de celdas y número de día */
+    .fc-theme-standard td,
+    .fc-theme-standard .fc-scrollgrid {
+        border-color: #e2e8f0 !important;
+    }
 
-        .fc-button-group .fc-button:last-child {
-            margin-right: 0 !important; /* Sin margen en el último botón */
-        }
+    .fc .fc-daygrid-day-top {
+        flex-direction: row !important;
+        justify-content: flex-end;
+        padding: 6px 8px 2px 8px;
+    }
 
-        /* Separar grupos de botones */
-        .fc-button-group {
-            margin-right: 8px !important; /* Espacio entre grupos de botones */
-        }
+    .fc .fc-daygrid-day-number {
+        font-size: 0.82rem;
+        font-weight: 700;
+        color: #475569 !important;
+        text-decoration: none !important;
+        width: 28px;
+        height: 28px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 50%;
+        transition: background-color 0.15s;
+    }
 
-        .fc-button-group:last-child {
-            margin-right: 0 !important;
-        }
- 
-        /* Cambiar botones de FullCalendar a verde */
-        .fc-button-primary {
-            background-color: #28a745 !important; /* Verde Bootstrap */
-            border-color: #28a745 !important;
-            color: white !important;
-        }
+    .fc .fc-daygrid-day-number:hover {
+        background-color: #f1f5f9;
+    }
 
-        .fc-button-primary:hover {
-            background-color: #218838 !important;
-            border-color: #1e7e34 !important;
-            color: white !important;
-        }
+    /* =========================================================
+       DÍA ACTUAL (HOY) DESTACADO
+       ========================================================= */
+    .fc .fc-daygrid-day.fc-day-today {
+        background-color: rgba(0, 168, 132, 0.05) !important;
+        box-shadow: inset 0 0 0 2px #00a884 !important;
+    }
 
-        .fc-button-primary:focus,
-        .fc-button-primary.fc-button-active {
-            background-color: #1e7e34 !important;
-            border-color: #1c7430 !important;
-            color: white !important;
-            box-shadow: 0 0 0 0.2rem rgba(40, 167, 69, 0.25) !important;
-        }
+    .fc .fc-timegrid-col.fc-day-today {
+        background-color: rgba(0, 168, 132, 0.04) !important;
+    }
 
-        /* Botón Today específicamente */
-        .fc-today-button {
-            background-color: #28a745 !important;
-            border-color: #28a745 !important;
-        }
+    .fc .fc-day-today .fc-daygrid-day-number {
+        background-color: #00a884 !important;
+        color: #ffffff !important;
+        font-weight: 800 !important;
+        box-shadow: 0 3px 8px rgba(0, 168, 132, 0.45);
+        transform: scale(1.06);
+    }
 
-        /* Botones de navegación */
-        .fc-prev-button,
-        .fc-next-button {
-            background-color: #28a745 !important;
-            border-color: #28a745 !important;
-        }
+    /* =========================================================
+       CONTENEDOR EXTERNO TRANSPARENTE PARA PÍLDORA TINTADA
+       ========================================================= */
+    .fc-daygrid-event,
+    .fc-daygrid-dot-event,
+    .fc-daygrid-block-event,
+    .fc-timegrid-event {
+        background: transparent !important;
+        border: none !important;
+        box-shadow: none !important;
+        padding: 0 !important;
+        margin-bottom: 3px !important;
+        cursor: pointer;
+    }
 
-        /* Tu botón de actualizar */
-        .refresh-btn {
-            background-color: #28a745 !important;
-            border-color: #28a745 !important;
-        }
-    
-    /* FIN PARA EL COLOR DE LOS BOTONES*/
+    .fc-timegrid-event .fc-event-main {
+        padding: 0 !important;
+        display: flex !important;
+        align-items: stretch !important;
+        height: 100%;
+        overflow: hidden;
+    }
 
-    /* PARA EL MODAL DEL CLIC DEL CALENDARIO Estilos para el modal compacto con scroll interno */
+    /* Píldora Tintada con Color Pastel Suave + Borde Izquierdo de Acento */
+    .fc-custom-pill {
+        display: flex;
+        align-items: center;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        gap: 5px;
+        padding: 3px 7px;
+        border-radius: 6px;
+        transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
+    }
 
-    .modal2 {
+    .fc-daygrid-event:hover .fc-custom-pill,
+    .fc-timegrid-event:hover .fc-custom-pill {
+        transform: translateY(-1px);
+        box-shadow: 0 4px 10px rgba(15, 23, 42, 0.13);
+        filter: brightness(0.97);
+        z-index: 15;
+    }
+
+    .fc-custom-dot {
+        width: 8px;
+        height: 8px;
+        min-width: 8px;
+        border-radius: 50%;
+        display: inline-block;
+        box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.9);
+        flex-shrink: 0;
+    }
+
+    .fc-custom-time {
+        font-weight: 800;
+        font-size: 0.72rem;
+        white-space: nowrap;
+        flex-shrink: 0;
+    }
+
+    .fc-custom-title {
+        font-weight: 600;
+        font-size: 0.73rem;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    /* Ajustes de rejilla para vistas Semana y Día (TimeGrid) */
+    .fc .fc-timegrid-slot {
+        height: 2.35rem !important;
+        border-bottom: 1px dashed #e2e8f0 !important;
+    }
+
+    .fc .fc-timegrid-axis,
+    .fc .fc-timegrid-slot-label {
+        width: 92px !important;
+        min-width: 92px !important;
+        max-width: 92px !important;
+        vertical-align: middle !important;
+        background-color: #f8fafc;
+    }
+
+    .fc .fc-timegrid-slot-label-cushion {
+        font-size: 0.76rem !important;
+        font-weight: 700 !important;
+        color: #64748b !important;
+        padding: 0 6px !important;
+    }
+
+    /* Etiquetas laterales de Vacunas (14:00 Alergoide, 15:00 Acuosa, 16:00 Oral) */
+    .divider {
+        background-color: #ffffff;
+        border: 1px solid #cbd5e1;
+        border-radius: 6px;
+        text-align: center;
+        padding: 2px 5px;
+        font-weight: 800 !important;
+        font-size: 0.68rem !important;
+        letter-spacing: 0.02em;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+        display: inline-block;
+        width: 80px;
+    }
+
+    .vac-short {
         display: none;
-        align-items: center;      /* Centra verticalmente */
-        justify-content: center;  /* Centra horizontalmente */
+    }
+
+    /* =========================================================
+       VISTA AGENDA (ListWeek) - Columnas ajustadas sin espacio muerto
+       ========================================================= */
+    .fc .fc-list-table {
+        table-layout: auto !important;
+        width: 100% !important;
+    }
+    .fc-list-event {
+        cursor: pointer;
+    }
+    .fc-list-event .fc-list-event-time {
+        width: 1% !important;
+        white-space: nowrap !important;
+        color: #1e293b !important;
+        font-weight: 600 !important;
+        font-size: 0.85rem !important;
+        vertical-align: middle !important;
+    }
+    .fc-list-event .fc-list-event-graphic {
+        width: 1% !important;
+        white-space: nowrap !important;
+        padding-left: 6px !important;
+        padding-right: 6px !important;
+        vertical-align: middle !important;
+    }
+    .fc-list-event .fc-list-event-title {
+        width: 98% !important;
+        color: #1e293b !important;
+        font-weight: 600 !important;
+        font-size: 0.85rem !important;
+        vertical-align: middle !important;
+        white-space: normal !important;
+        word-break: break-word !important;
+    }
+
+    /* Ocultar hora en Vacunas:
+       - Mes/Semana/Día: oculta el texto de hora
+       - Agenda: oculta el texto nativo de hora de forma permanente y muestra el badge vía CSS ::after */
+    .hide-time .fc-event-time,
+    .hide-time .fc-custom-time {
+        display: none !important;
+    }
+    tr.fc-list-event.hide-time td.fc-list-event-time {
+        font-size: 0 !important;
+        line-height: 0 !important;
+        color: transparent !important;
+    }
+    tr.fc-list-event.vac-alergoide td.fc-list-event-time::after,
+    tr.fc-list-event.vac-acuosa td.fc-list-event-time::after,
+    tr.fc-list-event.vac-oral td.fc-list-event-time::after {
+        display: inline-block;
+        padding: 2px 8px;
+        border-radius: 6px;
+        font-size: 0.7rem !important;
+        font-weight: 800;
+        letter-spacing: 0.02em;
+        white-space: nowrap;
+        line-height: 1.25 !important;
+    }
+    tr.fc-list-event.vac-alergoide td.fc-list-event-time::after {
+        content: 'ALERGOIDE';
+        background-color: #f5f3ff;
+        border: 1px solid #ddd6fe;
+        color: #4c1d95;
+    }
+    tr.fc-list-event.vac-acuosa td.fc-list-event-time::after {
+        content: 'ACUOSA';
+        background-color: #fdf4ff;
+        border: 1px solid #f5d0fe;
+        color: #701a75;
+    }
+    tr.fc-list-event.vac-oral td.fc-list-event-time::after {
+        content: 'ORAL';
+        background-color: #f0fdfa;
+        border: 1px solid #99f6e4;
+        color: #115e59;
+    }
+
+    /* Botón "+X más" que abre el Popover */
+    .fc .fc-daygrid-more-link {
+        display: block;
+        text-align: center;
+        background: #f1f5f9;
+        color: #0f172a !important;
+        border: 1px solid #cbd5e1;
+        font-size: 0.72rem;
+        font-weight: 700;
+        padding: 3px 8px;
+        border-radius: 6px;
+        margin: 2px 4px 4px 4px;
+        text-decoration: none !important;
+        transition: all 0.15s ease;
+        white-space: nowrap !important;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .fc .fc-daygrid-more-link:hover {
+        background: #00a884;
+        color: #ffffff !important;
+        border-color: #00a884;
+        box-shadow: 0 2px 6px rgba(0, 168, 132, 0.25);
+    }
+
+    /* Diseño Moderno del Popover de FullCalendar */
+    .fc .fc-popover {
+        border: none !important;
+        border-radius: 14px !important;
+        box-shadow: 0 18px 40px rgba(15, 23, 42, 0.22), 0 0 0 1px rgba(15, 23, 42, 0.06) !important;
+        overflow: hidden;
+        z-index: 1040 !important;
+        min-width: 290px;
+        max-width: 350px;
+    }
+
+    .fc .fc-popover-header {
+        background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%) !important;
+        color: #ffffff !important;
+        padding: 10px 14px !important;
+        font-weight: 700 !important;
+        font-size: 0.85rem !important;
+        text-transform: capitalize;
+    }
+
+    .fc .fc-popover-close {
+        color: #ffffff !important;
+        opacity: 0.85;
+        font-size: 1.1rem !important;
+    }
+
+    .fc .fc-popover-body {
+        padding: 10px 12px !important;
+        max-height: 340px;
+        overflow-y: auto;
+        background: #ffffff;
+    }
+
+    .fc .fc-popover-body::-webkit-scrollbar {
+        width: 6px;
+    }
+
+    .fc .fc-popover-body::-webkit-scrollbar-thumb {
+        background: #cbd5e1;
+        border-radius: 3px;
+    }
+
+    /* Botón flotante de Actualizar moderno */
+    .refresh-btn {
+        position: fixed;
+        bottom: 22px;
+        right: 22px;
+        z-index: 1000;
+        background: linear-gradient(135deg, #00a884 0%, #059669 100%) !important;
+        color: white;
+        border: none !important;
+        border-radius: 50px;
+        padding: 10px 18px;
+        font-size: 0.85rem;
+        font-weight: 700;
+        box-shadow: 0 6px 20px rgba(0, 168, 132, 0.35);
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        transition: all 0.2s ease;
+    }
+
+    .refresh-btn:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 8px 25px rgba(0, 168, 132, 0.45);
+    }
+
+    .refreshing i {
+        animation: rotate 0.8s linear infinite;
+    }
+
+    @keyframes rotate {
+        from { transform: rotate(0deg); }
+        to { transform: rotate(360deg); }
+    }
+
+    /* Modales de Crear y Editar Cita */
+    .modal {
+        display: none;
         position: fixed;
         z-index: 1050;
         left: 0;
         top: 0;
         width: 100%;
         height: 100%;
-        background-color: rgba(0, 0, 0, 0.5);
+        background-color: rgba(15, 23, 42, 0.55);
         backdrop-filter: blur(3px);
-        overflow: hidden; /* Evita scroll en el fondo */
+        animation: fadeIn 0.2s ease;
+    }
+
+    .modal-content {
+        background-color: white;
+        margin: 35px auto 0 auto;
+        padding: 22px;
+        border-radius: 16px;
+        width: 92%;
+        max-width: 520px;
+        box-shadow: 0 20px 45px rgba(15, 23, 42, 0.25);
+        animation: slideIn 0.25s ease;
+        position: relative;
+        max-height: calc(85vh + 60px);
+        overflow-y: auto;
+        border: none;
+    }
+
+    /* Modal 2: Detalles de la Cita */
+    .modal2 {
+        display: none;
+        align-items: center;
+        justify-content: center;
+        position: fixed;
+        z-index: 1055;
+        left: 0;
+        top: 0;
+        width: 100%;
+        height: 100%;
+        background-color: rgba(15, 23, 42, 0.55);
+        backdrop-filter: blur(4px);
+        overflow: hidden;
     }
 
     .modal2-content {
         background-color: #ffffff;
-        margin: 2.5% auto;
+        margin: 2% auto;
         padding: 0;
         border: none;
-        border-radius: 8px;
-        width: 90%;
-        max-width: 600px;
-        max-height: 96vh; /* Punto intermedio entre 95vh y 97vh */
-        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.15);
-        animation: modalSlideIn 0.3s ease-out;
+        border-radius: 16px;
+        width: 92%;
+        max-width: 580px;
+        max-height: 94vh;
+        box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25);
+        animation: modalSlideIn 0.25s ease-out;
         overflow: hidden;
         display: flex;
         flex-direction: column;
     }
 
     @keyframes modalSlideIn {
-        from {
-            opacity: 0;
-            transform: translateY(-30px) scale(0.95);
-        }
-        to {
-            opacity: 1;
-            transform: translateY(0) scale(1);
-        }
+        from { opacity: 0; transform: translateY(-20px) scale(0.97); }
+        to { opacity: 1; transform: translateY(0) scale(1); }
     }
 
     .modal2-header {
-        background: linear-gradient(135deg, #d1f7ce 0%, #02af10 100%);
+        background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
         color: white;
-        padding: 11px 20px; /* Ligeramente más espacio */
+        padding: 14px 22px;
         position: relative;
         flex-shrink: 0;
+        border-bottom: 3px solid #00a884;
     }
 
     .modal2-header h2 {
         margin: 0;
-        font-size: 1.17rem; /* Ligeramente más grande */
-        font-weight: 600;
+        font-size: 1.1rem;
+        font-weight: 700;
+        color: #ffffff;
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: 10px;
     }
 
     .close {
         position: absolute;
-        top: 7px; /* Intermedio: entre 6px y 8px */
-        right: 15px;
+        top: 10px;
+        right: 16px;
         color: rgba(255, 255, 255, 0.8);
         font-size: 24px;
-        font-weight: 300;
+        font-weight: 400;
         cursor: pointer;
         transition: all 0.2s ease;
         border: none;
-        background: none;
-        width: 30px;
-        height: 30px;
+        background: rgba(255, 255, 255, 0.08);
+        width: 32px;
+        height: 32px;
         border-radius: 50%;
         display: flex;
         align-items: center;
@@ -469,51 +654,35 @@
     }
 
     .close:hover {
-        background-color: rgba(255, 255, 255, 0.1);
+        background-color: rgba(255, 255, 255, 0.2);
         color: white;
         transform: rotate(90deg);
     }
 
     .modal2-body {
-        padding: 14px 20px; /* Un poco más de padding */
+        padding: 16px 22px;
         overflow-y: auto;
         flex: 1;
-        max-height: calc(96vh - 105px); /* Ajustado para el nuevo header */
-    }
-
-    /* Scrollbar personalizado para mejor apariencia */
-    .modal2-body::-webkit-scrollbar {
-        width: 6px;
-    }
-
-    .modal2-body::-webkit-scrollbar-track {
-        background: #f1f1f1;
-        border-radius: 3px;
-    }
-
-    .modal2-body::-webkit-scrollbar-thumb {
-        background: #c1c1c1;
-        border-radius: 3px;
-    }
-
-    .modal2-body::-webkit-scrollbar-thumb:hover {
-        background: #a8a8a8;
+        max-height: calc(94vh - 115px);
+        background: #f8fafc;
     }
 
     .info-card {
-        background: #f8f9fa;
-        border-radius: 6px;
-        padding: 10px 14px; /* Intermedio: entre 8px-12px y 12px-15px */
-        margin-bottom: 10px; /* Intermedio: entre 8px y 12px */
-        border-left: 3px solid #667eea;
+        background: #ffffff;
+        border-radius: 12px;
+        padding: 12px 16px;
+        margin-bottom: 12px;
+        border: 1px solid #e2e8f0;
+        border-left: 4px solid #00a884;
+        box-shadow: 0 2px 6px rgba(15, 23, 42, 0.03);
     }
 
     .info-row {
         display: flex;
         align-items: center;
-        margin-bottom: 7px; /* Un poco más de espacio entre filas */
-        padding: 5px 0; /* Ligeramente más padding */
-        border-bottom: 1px solid #e9ecef;
+        margin-bottom: 6px;
+        padding: 5px 0;
+        border-bottom: 1px solid #f1f5f9;
     }
 
     .info-row:last-child {
@@ -523,74 +692,66 @@
 
     .info-label {
         font-weight: 600;
-        color: #495057;
-        min-width: 105px; /* Intermedio: entre 100px y 110px */
-        font-size: 0.82rem; /* Intermedio: entre 0.8rem y 0.85rem */
+        color: #64748b;
+        min-width: 120px;
+        font-size: 0.81rem;
         display: flex;
         align-items: center;
-        gap: 6px;
+        gap: 7px;
     }
 
     .info-value {
-        color: #212529;
-        font-size: 0.92rem; /* Intermedio: entre 0.8rem y 0.85rem */
+        color: #0f172a;
+        font-weight: 600;
+        font-size: 0.88rem;
         flex: 1;
-        line-height: 1.25; /* Intermedio: entre 1.2 y 1.3 */
+        line-height: 1.3;
     }
 
     .status-section {
-        background: white;
-        border-radius: 6px;
-        border: 1px solid #e9ecef;
+        background: #ffffff;
+        border-radius: 12px;
+        border: 1px solid #e2e8f0;
         overflow: hidden;
+        box-shadow: 0 2px 6px rgba(15, 23, 42, 0.03);
     }
 
     .status-header {
-        background: #f8f9fa;
-        padding: 8px 14px; /* Intermedio: entre 6px-12px y 10px-15px */
-        border-bottom: 1px solid #e9ecef;
-        font-weight: 600;
-        color: #495057;
-        font-size: 0.87rem; /* Intermedio: entre 0.85rem y 0.9rem */
+        background: #f1f5f9;
+        padding: 9px 16px;
+        border-bottom: 1px solid #e2e8f0;
+        font-weight: 700;
+        color: #334155;
+        font-size: 0.84rem;
     }
 
     .status-item {
         display: flex;
         align-items: center;
-        padding: 7px 14px; /* Un poco más de padding */
-        border-bottom: 1px solid #f1f3f4;
-        transition: background-color 0.2s ease;
+        padding: 8px 16px;
+        border-bottom: 1px solid #f1f5f9;
     }
 
     .status-item:last-child {
         border-bottom: none;
     }
 
-    .status-item:hover {
-        background-color: #f8f9fa;
-    }
-
     .status-label {
-        font-weight: 500;
-        color: #6c757d;
-        min-width: 115px; /* Intermedio: entre 110px y 120px */
+        font-weight: 600;
+        color: #475569;
+        min-width: 120px;
         display: flex;
         align-items: center;
-        gap: 6px;
-        font-size: 0.77rem; /* Intermedio: entre 0.75rem y 0.8rem */
-    }
-
-    .status-value {
-        flex: 1;
-        font-size: 0.77rem;
+        gap: 7px;
+        font-size: 0.79rem;
     }
 
     .modal2-footer {
-        background: #f8f9fa;
-        padding: 8px 20px; /* Intermedio: entre 6px y 10px */
-        border-top: 1px solid #e9ecef;
+        background: #ffffff;
+        padding: 12px 22px;
+        border-top: 1px solid #e2e8f0;
         display: flex;
-        gap: 7px; /* Intermedio: entre 6px y 8px */
+        gap: 8px;
         justify-content: flex-end;
         flex-shrink: 0;
     }
@@ -598,183 +759,204 @@
     .modal2-footer .btn {
         display: flex;
         align-items: center;
-        gap: 3px;
-        font-size: 0.77rem; /* Intermedio: entre 0.75rem y 0.8rem */
-        padding: 5px 11px; /* Intermedio: entre 4px-10px y 6px-12px */
-        border-radius: 4px;
-        transition: all 0.2s ease;
+        gap: 5px;
+        font-size: 0.8rem;
+        font-weight: 600;
+        padding: 7px 14px;
+        border-radius: 8px;
     }
 
-    /* Iconos con colores */
-    .icon-user { color: #667eea; }
-    .icon-phone { color: #28a745; }
-    .icon-calendar { color: #ffc107; }
-    .icon-clock { color: #17a2b8; }
-    .icon-notes { color: #6f42c1; }
-    .whatsapp-green { color: #25d366; }
-    .status-indicator { color: #6d94e4; }
+    /* Colores de iconos */
+    .icon-user { color: #0284c7; }
+    .icon-phone { color: #00a884; }
+    .icon-calendar { color: #f59e0b; }
+    .icon-clock { color: #6366f1; }
+    .icon-notes { color: #8b5cf6; }
+    .whatsapp-green { color: #25d366 !important; }
+    .status-indicator { color: #3b82f6; }
 
-    /* Badges balanceados */
-    .badge {
-        font-size: 0.67rem; /* Intermedio: entre 0.65rem y 0.7rem */
-        font-weight: 500;
-        padding: 3px 7px; /* Intermedio: entre 2px-6px y 4px-8px */
-        border-radius: 12px;
-        line-height: 1.15;
+    #contact-search {
+        color: #000 !important;
     }
 
-    /* Media query para laptops */
-    @media (max-width: 1366px) {
-        .modal2-content {
-            margin: 2.5% auto;
-            max-height: 97vh;
-        }
-        
-        .modal2-body {
-            max-height: calc(97vh - 95px);
-        }
-    }
-
-    /* Responsive para tablets/móviles */
+    /* Responsivo Móvil */
     @media (max-width: 768px) {
-        .modal2-content {
-            margin: 2.5% auto;
-            width: 96%;
-            max-height: 94vh;
+        .cal-top-bar {
+            padding: 12px;
         }
-        
-        .modal2-header {
-            padding: 8px 15px;
+        .cal-doctor-box {
+            max-width: 100%;
         }
-        
-        .modal2-body {
-            padding: 10px 15px;
-            max-height: calc(94vh - 95px);
+        .calendar-container {
+            padding: 8px;
         }
-        
+        .fc .fc-toolbar {
+            flex-direction: column;
+            gap: 10px;
+        }
+        .fc .fc-toolbar-title {
+            font-size: 1.2rem !important;
+        }
+        .fc .fc-daygrid-more-link {
+            font-size: 0.68rem !important;
+            padding: 2px 2px !important;
+            margin: 2px 1px !important;
+            letter-spacing: -0.02em;
+        }
+        .fc-custom-pill {
+            padding: 2px 4px !important;
+            gap: 3px !important;
+        }
+        .fc-custom-dot {
+            width: 6px !important;
+            height: 6px !important;
+            min-width: 6px !important;
+        }
+        .fc-custom-time,
+        .fc-custom-title {
+            font-size: 0.65rem !important;
+        }
+        /* Columna de horas compacta en móvil (2 caracteres para vacunas: AL, AC, OR) */
+        .fc .fc-timegrid-axis,
+        .fc .fc-timegrid-slot-label {
+            width: 46px !important;
+            min-width: 46px !important;
+            max-width: 46px !important;
+        }
+        .fc .fc-timegrid-slot-label-cushion {
+            font-size: 0.7rem !important;
+            padding: 0 3px !important;
+        }
+        .divider {
+            width: 36px !important;
+            padding: 2px 2px !important;
+            font-size: 0.65rem !important;
+        }
+        .vac-full {
+            display: none !important;
+        }
+        .vac-short {
+            display: inline !important;
+        }
+        /* Vista Agenda compacta y alineada en móvil */
+        .fc .fc-list-day-cushion {
+            padding: 6px 8px !important;
+            font-size: 0.78rem !important;
+        }
+        .fc-list-event .fc-list-event-time {
+            padding: 6px 6px !important;
+            font-size: 0.74rem !important;
+        }
+        tr.fc-list-event.hide-time td.fc-list-event-time {
+            font-size: 0 !important;
+            line-height: 0 !important;
+            color: transparent !important;
+        }
+        #calendar tr.fc-list-event.vac-alergoide td.fc-list-event-time::after,
+        #calendar tr.fc-list-event.vac-acuosa td.fc-list-event-time::after,
+        #calendar tr.fc-list-event.vac-oral td.fc-list-event-time::after {
+            padding: 2px 5px !important;
+            font-size: 0.65rem !important;
+            min-width: 34px;
+            text-align: center;
+        }
+        #calendar tr.fc-list-event.vac-alergoide td.fc-list-event-time::after {
+            content: 'AL';
+        }
+        #calendar tr.fc-list-event.vac-acuosa td.fc-list-event-time::after {
+            content: 'AC';
+        }
+        #calendar tr.fc-list-event.vac-oral td.fc-list-event-time::after {
+            content: 'OR';
+        }
+        .fc-list-event .fc-list-event-graphic {
+            padding: 6px 4px !important;
+        }
+        .fc-list-event .fc-list-event-title {
+            padding: 6px 6px !important;
+            font-size: 0.8rem !important;
+        }
         .info-row {
             flex-direction: column;
             align-items: flex-start;
             gap: 2px;
         }
-        
-        .info-label {
-            min-width: auto;
-            font-size: 0.92rem;
-        }
-        
-        .info-value {
-            font-size: 0.92rem;
-        }
-        
-        .modal2-footer {
-            padding: 8px 15px;
-            flex-wrap: wrap;
-            flex-shrink: 0;
-        }
-        
-        .modal2-footer .btn {
-            font-size: 0.88rem;
-            padding: 6px 12px;
-        }
     }
-
-/* Ocultar la hora en las vistas de Rejilla (Mes/Semana/Día) */
-.hide-time .fc-event-time {
-    display: none !important;
-}
-
-/* Ocultar la hora en la vista de Lista (si la usas) */
-.hide-time .fc-list-event-time {
-    display: none !important;
-}
-
-    /* Para pantallas muy pequeñas - móviles */
-    @media (max-width: 480px) {
-        .modal2-content {
-            width: 95%;
-            margin: 2% auto;
-            max-height: 99vh;
-            border-radius: 8px;
-        }
-        
-        .modal2-body {
-            max-height: calc(92vh - 90px);
-            padding: 10px 15px;
-        }
-        
-        .modal2-header {
-            padding: 9px 15px;
-        }
-        
-        .modal2-footer {
-            padding: 8px 15px;
-            flex-shrink: 0;
-        }
-    }
-
-
-    /* fin del modal */
-        
-    </style>
- @endsection
-
-
- {{-- @section('content') --}}
- @section('cardbody')
- 
-
- 
-                    <!-- Campo DOCTOR -->
-                            <div class="row mb-3 mb-md-4">
-                                <div class="col-12">
-                                    <label for="doctor-filter" class="form-label small mb-1">{{ $companyLabels['label_responsable_name_singular'] }}</label>
-                                    <select 
-                                    
-                                        id="doctor-filter" 
-                                        class="form-select border py-2 w-100"
-                                        
-                                    >
-                                        @foreach($doctors as $doctor)
-                                            <option value="{{ $doctor->id }}">{{ $doctor->name }}</option>
-                                        @endforeach
-                                    </select>
-                                    @error('doctor_id')
-                                        <div class="invalid-feedback d-block">{{ $message }}</div>
-                                    @enderror
-                                </div>
-                            </div>
-                <!-- Campo DOCTOR -->   
-
-
-                    <livewire:calendar /> 
-                    
-                
-
-                <!-- Modal para crear cita -->
-                <div id="createAppointmentModal" class="modal">
-                    <div class="modal-content">
-                        <span class="close" id="closeCreateModal">&times;</span>
-                        <br>
-                        <livewire:appointments.create />  
-                    
-                        
-                    </div>
-                </div>
-
-                
-
-                <!-- Modal para Editar cita -->
-                <div id="editarAppointmentModal" class="modal">
-                    <div class="modal-content">
-                        <span class="close" id="closeEditarModal">&times;</span>
-                        <br>
-                        <!-- el 0 es solo para que pase, ya al apretar el boton edit se pone el que este en el calendario -->
-                        <livewire:appointments.update :appointmentId="0" /> 
-                    </div>
-                </div>
-
- 
- 
+</style>
 @endsection
-   
+
+@section('cardbody')
+
+<!-- Barra Superior Moderna: Selector de Doctor + Leyenda Visual Tintada -->
+<div class="cal-top-bar">
+    <div class="cal-doctor-box">
+        <div class="cal-doctor-icon">
+            <i class="bi bi-person-badge"></i>
+        </div>
+        <div class="w-100">
+            <label for="doctor-filter" class="form-label text-xs font-weight-bold text-uppercase text-muted mb-1" style="letter-spacing: 0.04em;">
+                {{ $companyLabels['label_responsable_name_singular'] ?? 'DOCTOR' }}
+            </label>
+            <select id="doctor-filter" class="form-select cal-doctor-select w-100">
+                @php
+                    if (!empty($doctors)) {
+                        foreach ($doctors as $doctor) {
+                            echo '<option value="' . e($doctor->id) . '">' . e($doctor->name) . '</option>';
+                        }
+                    }
+                @endphp
+            </select>
+            @error('doctor_id')
+                <div class="invalid-feedback d-block">{{ $message }}</div>
+            @enderror
+        </div>
+    </div>
+
+    <!-- Leyenda de Colores Pastel + Punto Sólido -->
+    <div class="cal-legend">
+        <span class="cal-legend-chip" style="background-color: #eff6ff; border-color: #bfdbfe; color: #1e3a8a;">
+            <span class="cal-legend-dot" style="background-color: #2563eb;"></span> Agendada
+        </span>
+        <span class="cal-legend-chip" style="background-color: #ecfdf5; border-color: #a7f3d0; color: #065f46;">
+            <span class="cal-legend-dot" style="background-color: #10b981;"></span> Confirmada
+        </span>
+        <span class="cal-legend-chip" style="background-color: #fefce8; border-color: #fde047; color: #854d0e;">
+            <span class="cal-legend-dot" style="background-color: #eab308;"></span> Primera Vez
+        </span>
+        <span class="cal-legend-chip" style="background-color: #fef2f2; border-color: #fecaca; color: #991b1b;">
+            <span class="cal-legend-dot" style="background-color: #ef4444;"></span> Cancelada
+        </span>
+        <span class="cal-legend-chip" style="background-color: #f5f3ff; border-color: #ddd6fe; color: #4c1d95;">
+            <span class="cal-legend-dot" style="background-color: #7c3aed;"></span> Vacuna Alergoide
+        </span>
+        <span class="cal-legend-chip" style="background-color: #fdf4ff; border-color: #f5d0fe; color: #86198f;">
+            <span class="cal-legend-dot" style="background-color: #d946ef;"></span> Vacuna Acuosa
+        </span>
+        <span class="cal-legend-chip" style="background-color: #f0fdfa; border-color: #99f6e4; color: #115e59;">
+            <span class="cal-legend-dot" style="background-color: #14b8a6;"></span> Vacuna Oral
+        </span>
+    </div>
+</div>
+
+<!-- Componente Livewire del Calendario -->
+<livewire:calendar />
+
+<!-- Modal para crear cita -->
+<div id="createAppointmentModal" class="modal">
+    <div class="modal-content">
+        <span class="close" id="closeCreateModal" style="color: #334155; background: #f1f5f9;">&times;</span>
+        <br>
+        <livewire:appointments.create />
+    </div>
+</div>
+
+<!-- Modal para Editar cita -->
+<div id="editarAppointmentModal" class="modal">
+    <div class="modal-content">
+        <span class="close" id="closeEditarModal" style="color: #334155; background: #f1f5f9;">&times;</span>
+        <br>
+        <livewire:appointments.update :appointmentId="0" />
+    </div>
+</div>
+
+@endsection

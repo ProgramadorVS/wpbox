@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use Akaunting\Module\Facade as Module;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
@@ -14,311 +13,247 @@ use Image;
 
 class SettingsController extends Controller
 {
-    protected static $currencies;
-
-    protected static $jsfront;
-
     protected $imagePath = '/uploads/settings/';
 
     private function validateAccess()
     {
-        if (! auth()->user()->hasRole('admin')) {
+        if (!auth()->user()->hasRole('admin')) {
             abort(404);
         }
     }
 
     /**
-     * Loads and sets the current environment
+     * Lee los valores reales directo del archivo .env para evitar valores viejos en memoria.
      */
-    public function getCurrentEnv()
+    private function readEnvFile(): array
     {
-        $envConfigs = config('config.env');
+        $envFile = app()->environmentFilePath();
+        $values = [];
 
-        //Extra fields from included modules
-        $extraFields = [];
-        foreach (Module::all() as $key => $module) {
-            if ($module->get('global_fields')) {
-                $extraFields = array_merge($extraFields, $module->get('global_fields'));
-            }
-
+        if (!file_exists($envFile)) {
+            return $values;
         }
-        $envConfigs['3']['fields'] = array_merge($extraFields, $envConfigs['3']['fields']);
 
-        //Since 2.2.x there is custom modules
-        $envMerged = [];
-        foreach ($envConfigs as $key => $group) {
-            $theMegedGroupFields = [];
-            foreach ($group['fields'] as $key => $field) {
-                if (! (isset($field['onlyin']) && $field['onlyin'] != config('settings.app_project_type'))) {
-
-                    $shouldBeAdded = true;
-
-                    //Hide on specific env config
-                    if (isset($field['hideon'])) {
-                        $hideOn = explode(',', $field['hideon']);
-                        foreach ($hideOn as $hideSpecific) {
-                            if (config('settings.app_code_name', '') == $hideSpecific) {
-                                $shouldBeAdded = false;
-                            }
-                        }
-                    }
-                    if ($shouldBeAdded) {
-                        array_push($theMegedGroupFields, [
-                            'ftype' => isset($field['ftype']) ? $field['ftype'] : 'input',
-                            'type' => isset($field['type']) ? $field['type'] : 'text',
-                            'id' => 'env['.$field['key'].']',
-                            'name' => isset($field['title']) && $field['title'] != '' ? $field['title'] : $field['key'],
-                            'placeholder' => isset($field['placeholder']) ? $field['placeholder'] : '',
-                            'value' => env($field['key'], $field['value']),
-                            'required' => false,
-                            'separator' => isset($field['separator']) ? $field['separator'] : null,
-                            'additionalInfo' => isset($field['help']) ? $field['help'] : null,
-                            'data' => isset($field['data']) ? $field['data'] : [],
-                        ]);
-                    }
-
-                }
+        $lines = file($envFile, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+        foreach ($lines as $line) {
+            $trimmed = trim($line);
+            if ($trimmed === '' || str_starts_with($trimmed, '#') || !str_contains($trimmed, '=')) {
+                continue;
             }
-            array_push($envMerged, [
+
+            [$key, $val] = explode('=', $trimmed, 2);
+            $key = trim($key);
+            $val = trim($val);
+
+            // Quitar comillas envolventes si existen
+            if ((str_starts_with($val, '"') && str_ends_with($val, '"')) ||
+                (str_starts_with($val, "'") && str_ends_with($val, "'"))) {
+                $val = substr($val, 1, -1);
+            }
+
+            $values[$key] = $val;
+        }
+
+        return $values;
+    }
+
+    /**
+     * Carga la estructura limpia de configuración desde config/config.php.
+     */
+    public function getCurrentEnv(): array
+    {
+        $envConfigs = config('config.env', []);
+        $liveEnv = $this->readEnvFile();
+        $envMerged = [];
+
+        foreach ($envConfigs as $group) {
+            if (empty($group) || empty($group['fields'])) {
+                continue;
+            }
+
+            $mergedFields = [];
+            foreach ($group['fields'] as $field) {
+                $key = $field['key'];
+                $currentValue = array_key_exists($key, $liveEnv)
+                    ? $liveEnv[$key]
+                    : env($key, $field['value'] ?? '');
+
+                $mergedFields[] = [
+                    'ftype' => $field['ftype'] ?? 'input',
+                    'type' => $field['type'] ?? 'text',
+                    'key' => $key,
+                    'id' => 'env[' . $key . ']',
+                    'name' => !empty($field['title']) ? $field['title'] : $key,
+                    'placeholder' => $field['placeholder'] ?? '',
+                    'value' => $currentValue,
+                    'required' => false,
+                    'separator' => $field['separator'] ?? null,
+                    'additionalInfo' => $field['help'] ?? null,
+                    'data' => $field['data'] ?? [],
+                ];
+            }
+
+            $envMerged[] = [
                 'name' => $group['name'],
                 'slug' => $group['slug'],
-                'icon' => $group['icon'],
-                'fields' => $theMegedGroupFields,
-            ]);
+                'icon' => $group['icon'] ?? 'bi bi-sliders',
+                'fields' => $mergedFields,
+            ];
         }
 
         return $envMerged;
     }
 
     /**
-     * Show the settings edit screen
+     * Muestra la pantalla de configuración del sistema.
      */
-    public function index()
+    public function index(Request $request)
     {
-        Artisan::call('migrate', ['--force' => true]);
-        Artisan::call('module:migrate', ['--force' => true]);
-
-        if (auth()->user()->hasRole('admin')) {
-
-            $curreciesArr = [];
-            static::$currencies = require __DIR__.'/../../../config/money.php';
-
-            foreach (static::$currencies as $key => $value) {
-                array_push($curreciesArr, $key);
-            }
-
-            $jsfront = '';
-            $jsback = '';
-            $cssfront = '';
-            $cssback = '';
-            try {
-                $jsfront = File::get(base_path('public/byadmin/front.js'));
-
-                $jsback = File::get(base_path('public/byadmin/back.js'));
-                $cssfront = File::get(base_path('public/byadmin/front.css'));
-
-                $cssback = File::get(base_path('public/byadmin/back.css'));
-            } catch (\Throwable $th) {
-                //throw $th;
-            }
-
-            return view('settings.index', [
-                'currencies' => $curreciesArr,
-                'jsfront' => $jsfront,
-                'jsback' => $jsback,
-                'cssfront' => $cssfront,
-                'cssback' => $cssback,
-                'envConfigs' => $this->getCurrentEnv(),
-            ]);
-        } else {
-            return redirect()->route('dashboard')->withStatus(__('No Access'));
+        if (!auth()->user()->hasRole('admin')) {
+            return redirect()->route('dashboard')->withStatus('Sin acceso.');
         }
+
+        $liveEnv = $this->readEnvFile();
+        $siteLogo = $liveEnv['LOGO_URL'] ?? config('settings.logo', '/uploads/settings/logo.jpg');
+        $favicon = '/apple-touch-icon.png';
+
+        $addVersion = function ($url) {
+            if (empty($url)) {
+                return '';
+            }
+            $path = parse_url($url, PHP_URL_PATH) ?: $url;
+            $cleanPath = ltrim(preg_replace('#^/public/#', '/', $path), '/');
+            $fullPath = public_path($cleanPath);
+            $v = file_exists($fullPath) ? filemtime($fullPath) : time();
+            return $url . (str_contains($url, '?') ? '&' : '?') . 'v=' . $v;
+        };
+
+        return view('settings.index', [
+            'envConfigs' => $this->getCurrentEnv(),
+            'siteLogoUrl' => $addVersion($siteLogo),
+            'faviconUrl' => $addVersion($favicon),
+            'activeTab' => session('active_tab', $request->get('tab', 'setup')),
+        ]);
     }
 
     /**
-     * Show the form for creating a new resource.
-     *
-     * @return \Illuminate\Http\Response
+     * Actualiza las variables en el archivo .env de forma segura (por línea exacta).
      */
-    public function create()
+    public function setEnvironmentValue(array $values): bool
     {
-        //
-    }
-
-    /**
-     * Store a newly created resource in storage.
-     *
-     * @return \Illuminate\Http\Response
-     */
-    public function store(Request $request)
-    {
-        //
-    }
-
-    /**
-     * Display the specified resource.
-     *
-     * @return \Illuminate\Http\Response
-     */
-    public function show(int $id)
-    {
-        //
-    }
-
-    /**
-     * Show the form for editing the specified resource.
-     *
-     * @return \Illuminate\Http\Response
-     */
-    public function edit(int $id)
-    {
-        //
-    }
-
-    public function setEnvironmentValue(array $values)
-    {
-
         $envFile = app()->environmentFilePath();
-        $str = "\n";
-        $str .= file_get_contents($envFile);
-        $str .= "\n"; // In case the searched variable is in the last line without \n
-        if (count($values) > 0) {
-            foreach ($values as $envKey => $envValue) {
-                if ($envValue == trim($envValue) && strpos($envValue, ' ') !== false) {
-                    $envValue = '"'.$envValue.'"';
-                }
-
-                $keyPosition = strpos($str, "{$envKey}=");
-                $endOfLinePosition = strpos($str, "\n", $keyPosition);
-                $oldLine = substr($str, $keyPosition, $endOfLinePosition - $keyPosition);
-
-                // If key does not exist, add it
-                if ((! $keyPosition && $keyPosition != 0) || ! $endOfLinePosition || ! $oldLine) {
-                    $str .= "{$envKey}={$envValue}\n";
-                } else {
-                    if ($envKey == 'DB_PASSWORD') {
-                        $str = str_replace($oldLine, "{$envKey}=\"{$envValue}\"", $str);
-                    } else {
-                        $str = str_replace($oldLine, "{$envKey}={$envValue}", $str);
-                    }
-
-                }
-            }
-        }
-
-        $str = substr($str, 1, -1);
-        if (! file_put_contents($envFile, $str)) {
+        if (!file_exists($envFile)) {
             return false;
         }
 
-        return true;
+        $content = file_get_contents($envFile);
+        $content = str_replace("\r\n", "\n", $content);
+
+        foreach ($values as $envKey => $envValue) {
+            $envKey = trim((string) $envKey);
+            if ($envKey === '') {
+                continue;
+            }
+
+            $raw = (string) ($envValue ?? '');
+            $needsQuotes = preg_match('/[\s#"\'\$]/', $raw) === 1;
+            $formattedValue = $needsQuotes
+                ? '"' . str_replace('"', '\"', $raw) . '"'
+                : $raw;
+
+            $pattern = '/^' . preg_quote($envKey, '/') . '=.*$/m';
+            $replacement = $envKey . '=' . $formattedValue;
+
+            if (preg_match($pattern, $content)) {
+                $content = preg_replace($pattern, $replacement, $content, 1);
+            } else {
+                $content = rtrim($content, "\n") . "\n" . $replacement . "\n";
+            }
+        }
+
+        return file_put_contents($envFile, $content) !== false;
     }
 
     /**
-     * Update the specified resource in storage.
+     * Guarda cambios de configuración e imágenes del administrador.
      */
     public function update(Request $request, int $id): RedirectResponse
     {
+        $this->validateAccess();
+
         if (config('settings.is_demo')) {
-            //Demo, don;t allow
-            return redirect()->route('admin.settings.index')->withStatus(__('Settings not allowed to be updated in DEMO mode!'));
+            return redirect()->route('admin.settings.index')
+                ->withStatus('No se permite modificar la configuración en modo DEMO.');
         }
 
+        $activeTab = $request->input('active_tab', 'setup');
+        $envs = $request->input('env', []);
 
-
-// AQUI NUEVO CODIGO
-
-foreach (\App\Models\Company::all() as $company) {
-    $inputName = 'company_logo_' . $company->id;
-
-    if ($request->hasFile($inputName)) {
-        $logoFile = $request->file($inputName);
-
-        // Validar que el archivo sea una imagen
-        if (str_starts_with($logoFile->getMimeType(), 'image/')) {
-            $logoName = 'logo_' . $company->id . '.' . $logoFile->extension();
-            $logoPath = $this->imagePath . $logoName;
-            $logoFile->move(public_path($this->imagePath), $logoName);
-
-            $envs = $request->env;
-            $envs['LOGO_URL' . $company->id] = $logoPath;
-            $request->merge(['env' => $envs]);
+        // Normalizar checkboxes booleanos (si no vienen marcados, guardar false)
+        $boolKeys = ['APP_DEBUG', 'DISABLE_LANDING'];
+        foreach ($boolKeys as $boolKey) {
+            $val = $envs[$boolKey] ?? null;
+            $envs[$boolKey] = ($val === 'true' || $val === '1' || $val === 'on' || $val === true) ? 'true' : 'false';
         }
-    }
-}
-// FIN NUEVO CODIGO
 
-
-
-
-// este es la imagen del administrador
+        // Subir Logo del Administrador con nombre único (elimina caché del navegador al instante)
         if ($request->hasFile('site_logo')) {
-            $LOGO_URL = $this->saveImageVersions(
-                $this->imagePath,
-                $request->site_logo,
-                [
-                    ['name' => 'logo', 'type' => 'png'],
-                ]
-            );
-            $envs = $request->env;
-            $envs['LOGO_URL'] = $this->imagePath.''.$LOGO_URL.'_logo.jpg';
-            $request->merge(['env' => $envs]);
+            $request->validate([
+                'site_logo' => ['image', 'max:4096'],
+            ]);
+
+            $uploadDir = public_path(trim($this->imagePath, '/'));
+            if (!File::exists($uploadDir)) {
+                File::makeDirectory($uploadDir, 0755, true);
+            }
+
+            $logoFile = $request->file('site_logo');
+            $ext = strtolower($logoFile->getClientOriginalExtension() ?: 'png');
+            $newFilename = 'site_logo_' . time() . '.' . $ext;
+            $logoFile->move($uploadDir, $newFilename);
+
+            $envs['LOGO_URL'] = $this->imagePath . $newFilename;
         }
-// fin imagen del administrador
 
+        // Subir Favicon (genera los tamaños estándar)
+        if ($request->hasFile('favicons')) {
+            $request->validate([
+                'favicons' => ['image', 'max:4096'],
+            ]);
 
+            $realPath = $request->file('favicons')->getRealPath();
+            Image::make($realPath)->fit(512, 512)->save(public_path('android-chrome-512x512.png'));
+            Image::make($realPath)->fit(192, 192)->save(public_path('android-chrome-192x192.png'));
+            Image::make($realPath)->fit(150, 150)->save(public_path('mstile-150x150.png'));
+            Image::make($realPath)->fit(120, 120)->save(public_path('apple-touch-icon.png'));
+            Image::make($realPath)->fit(32, 32)->save(public_path('favicon-32x32.png'));
+            Image::make($realPath)->fit(16, 16)->save(public_path('favicon-16x16.png'));
+        }
 
-        $this->setEnvironmentValue($request->env);
+        if (!empty($envs)) {
+            $this->setEnvironmentValue($envs);
+        }
+
         Artisan::call('config:clear');
         Artisan::call('cache:clear');
         Cache::flush();
 
-        //Update the custom js and css files created by admin
-        fwrite(fopen(__DIR__.'/../../../public/byadmin/front.js', 'w'), str_replace('tagscript', 'script', $request->jsfront));
-        fwrite(fopen(__DIR__.'/../../../public/byadmin/back.js', 'w'), str_replace('tagscript', 'script', $request->jsback));
-        fwrite(fopen(__DIR__.'/../../../public/byadmin/front.css', 'w'), str_replace('tagscript', 'script', $request->cssfront));
-        fwrite(fopen(__DIR__.'/../../../public/byadmin/back.css', 'w'), str_replace('tagscript', 'script', $request->cssback));
-        fwrite(fopen(__DIR__.'/../../../public/byadmin/frontmenu.js', 'w'), str_replace('tagscript', 'script', $request->jsfrontmenu));
-        fwrite(fopen(__DIR__.'/../../../public/byadmin/frontcss.css', 'w'), str_replace('tagscript', 'script', $request->cssfrontmenu));
-
-        if ($request->hasFile('favicons')) {
-            $imAC256 = Image::make($request->favicons->getRealPath())->fit(512, 512);
-            $imgAC192 = Image::make($request->favicons->getRealPath())->fit(192, 192);
-            $imgMS150 = Image::make($request->favicons->getRealPath())->fit(150, 150);
-
-            $imgApple = Image::make($request->favicons->getRealPath())->fit(120, 120);
-            $img32 = Image::make($request->favicons->getRealPath())->fit(32, 32);
-            $img16 = Image::make($request->favicons->getRealPath())->fit(16, 16);
-
-            $imAC256->save(public_path().'/android-chrome-512x512.png');
-            $imgAC192->save(public_path().'/android-chrome-192x192.png');
-            $imgMS150->save(public_path().'/mstile-150x150.png');
-
-            $imgApple->save(public_path().'/apple-touch-icon.png');
-            $img32->save(public_path().'/favicon-32x32.png');
-            $img16->save(public_path().'/favicon-16x16.png');
-
-        }
-
-        return redirect()->route('admin.settings.index')->withStatus(__('Settings successfully updated!'));
+        return redirect()
+            ->route('admin.settings.index')
+            ->with('active_tab', $activeTab)
+            ->withStatus('Configuración actualizada correctamente.');
     }
 
-    /**
-     * Remove the specified resource from storage.
-     *
-     * @return \Illuminate\Http\Response
-     */
-    public function destroy(int $id)
-    {
-        //
-    }
+    public function create() {}
+    public function store(Request $request) {}
+    public function show(int $id) {}
+    public function edit(int $id) {}
+    public function destroy(int $id) {}
 
     public function landing(): View
     {
-
         $locale = Cookie::get('lang') ? Cookie::get('lang') : config('settings.app_locale');
         if (isset($_GET['lang'])) {
-            //3. Change locale to the new local
             app()->setLocale($_GET['lang']);
             $locale = $_GET['lang'];
             session(['applocale_change' => $_GET['lang']]);
@@ -330,24 +265,25 @@ foreach (\App\Models\Company::all() as $company) {
         $exploded = explode(',', $availableLanguagesENV);
         $availableLanguages = [];
         for ($i = 0; $i < count($exploded); $i += 2) {
-            $availableLanguages[$exploded[$i]] = $exploded[$i + 1];
+            if (isset($exploded[$i + 1])) {
+                $availableLanguages[$exploded[$i]] = $exploded[$i + 1];
+            }
         }
 
         $sections = [];
-        $landiingPageFunctions = explode(',', config('settings.landing_page_functions'));
+        $landingPageFunctions = explode(',', config('settings.landing_page_functions'));
         $landingPageTitles = explode(',', config('settings.landing_page_titles'));
-        foreach ($landiingPageFunctions as $key => $value) {
-            $sections[$landingPageTitles[$key]] = $value;
+        foreach ($landingPageFunctions as $key => $value) {
+            if (isset($landingPageTitles[$key])) {
+                $sections[$landingPageTitles[$key]] = $value;
+            }
         }
-        // $sections = ["Features"=>"feature", "Testimonials"=>"testimonial", "Processes"=>"process","FAQs"=>"faq","Blog links"=>"blog"];
-
-        $currentEnvLanguage = isset(config('config.env')[2]['fields'][0]['data'][config('app.locale')]) ? config('config.env')[2]['fields'][0]['data'][config('app.locale')] : 'UNKNOWN';
 
         return view('settings.landing.index', [
             'sections' => $sections,
             'locale' => $locale,
             'availableLanguages' => $availableLanguages,
-            'currentLanguage' => $currentEnvLanguage,
+            'currentLanguage' => strtoupper(config('app.locale', 'ES')),
         ]);
     }
 }

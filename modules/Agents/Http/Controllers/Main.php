@@ -2,226 +2,193 @@
 
 namespace Modules\Agents\Http\Controllers;
 
-use Illuminate\Http\Request;
 use App\Http\Controllers\Controller;
-use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Str;
-use Illuminate\Support\Facades\Session;
-
-
 use App\Models\User;
-use Illuminate\Support\Facades\Auth;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Session;
+use Illuminate\Support\Str;
 
 class Main extends Controller
 {
-    /**
-     * Provide class.
-     */
     private $provider = User::class;
-
-    /**
-     * Web RoutePath for the name of the routes.
-     */
     private $webroute_path = 'agent.';
-
-    /**
-     * View path.
-     */
     private $view_path = 'agents::';
-
-    /**
-     * Parameter name.
-     */
     private $parameter_name = 'agent';
+    private $title = 'Agente';
+    private $titlePlural = 'Agentes';
 
-    /**
-     * Title of this crud.
-     */
-    private $title = 'agent';
-
-    /**
-     * Title of this crud in plural.
-     */
-    private $titlePlural = 'agent';
-
-    /**
-     * Auth checker functin for the crud.
-     */
     private function authChecker()
     {
-        if (!auth()->user()->hasRole('owner')) {
+        if (! auth()->user()->hasRole('owner')) {
             abort(403, 'Unauthorized action.');
         }
     }
 
-    private function getFields()
+    private function getFields($isUpdate = false)
     {
         return [
-            ['class'=>'col-md-4', 'ftype'=>'input', 'name'=>'Name', 'id'=>'name', 'placeholder'=>'First and Last name', 'required'=>true],
-            ['class'=>'col-md-4', 'ftype'=>'input', 'name'=>'Email', 'id'=>'email', 'placeholder'=>'Enter email', 'required'=>true],
-            ['class'=>'col-md-4', 'ftype'=>'input','type'=>"password", 'name'=>'Password', 'id'=>'password', 'placeholder'=>'Enter password', 'required'=>true],
+            ['class' => 'col-md-4', 'ftype' => 'input', 'name' => 'Nombre', 'id' => 'name', 'placeholder' => 'Nombre completo', 'required' => true],
+            ['class' => 'col-md-4', 'ftype' => 'input', 'type' => 'email', 'name' => 'Correo Electrónico', 'id' => 'email', 'placeholder' => 'correo@empresa.com', 'required' => true],
+            ['class' => 'col-md-4', 'ftype' => 'input', 'type' => 'password', 'name' => $isUpdate ? 'Nueva Contraseña (opcional)' : 'Contraseña', 'id' => 'password', 'placeholder' => $isUpdate ? 'Dejar vacío para no cambiar' : 'Mínimo 6 caracteres', 'required' => ! $isUpdate],
         ];
     }
 
-    /**
-     * Display a listing of the resource.
-     *
-     * @return \Illuminate\Http\Response
-     */
     public function index()
     {
         $this->authChecker();
-        $fields=$this->getFields();
+        $fields = $this->getFields();
         unset($fields[2]);
+        $fields[] = ['name' => 'Menús Permitidos'];
 
         return view($this->view_path.'index', ['setup' => [
-            'title'=>__('crud.item_managment', ['item'=>__($this->titlePlural)]),
-            'action_link'=>route($this->webroute_path.'create'),
-            'action_name'=>__('crud.add_new_item', ['item'=>__($this->title)]),
-            'items'=>$this->getCompany()->staff()->paginate(config('settings.paginate')),
-            'item_names'=>$this->titlePlural,
-            'webroute_path'=>$this->webroute_path,
-            'fields'=>$fields,
-            'parameter_name'=>$this->parameter_name,
+            'title' => 'Gestión de Agentes',
+            'action_link' => route($this->webroute_path.'create'),
+            'action_name' => '+ Nuevo Agente',
+            'items' => $this->getCompany()->staff()->orderBy('name')->paginate(config('settings.paginate')),
+            'item_names' => $this->titlePlural,
+            'webroute_path' => $this->webroute_path,
+            'fields' => $fields,
+            'parameter_name' => $this->parameter_name,
+            'available_menus' => User::AGENT_MENUS,
         ]]);
     }
 
-    /**
-     * Show the form for creating a new resource.
-     *
-     * @return \Illuminate\Http\Response
-     */
     public function create()
     {
         $this->authChecker();
 
-        return view('general.form', ['setup' => [
-            'inrow'=>true,
-            'title'=>__('crud.new_item', ['item'=>__($this->title)]),
-            'action_link'=>route($this->webroute_path.'index'),
-            'action_name'=>__('crud.back'),
-            'iscontent'=>true,
-            'action'=>route($this->webroute_path.'store'),
-        ],
-        'fields'=>$this->getFields(), ]);
+        return view($this->view_path.'form', [
+            'setup' => [
+                'inrow' => true,
+                'title' => 'Nuevo Agente',
+                'action_link' => route($this->webroute_path.'index'),
+                'action_name' => 'Regresar',
+                'iscontent' => true,
+                'action' => route($this->webroute_path.'store'),
+            ],
+            'fields' => $this->getFields(false),
+            'available_menus' => User::AGENT_MENUS,
+            'selected_menus' => User::DEFAULT_AGENT_MENUS,
+        ]);
     }
 
-    /**
-     * Store a newly created resource in storage.
-     *
-     * @param  \Illuminate\Http\Request  $request
-     * @return \Illuminate\Http\Response
-     */
     public function store(Request $request)
     {
-
         $this->authChecker();
+
+        $request->validate([
+            'name' => 'required|string|max:255',
+            'email' => 'required|email|unique:users,email',
+            'password' => 'required|string|min:6',
+            'allowed_menus' => 'nullable|array',
+            'allowed_menus.*' => 'string|in:'.implode(',', array_keys(User::AGENT_MENUS)),
+        ]);
+
         $item = $this->provider::create([
-            'name'=>$request->name,
-            'email'=>$request->email,
-            'password'=>$request->password,
+            'name' => $request->name,
+            'email' => $request->email,
             'password' => Hash::make($request->password),
             'api_token' => Str::random(80),
-            'company_id'=>$this->getCompany()->id,
+            'company_id' => $this->getCompany()->id,
+            'allowed_menus' => array_values(array_unique($request->input('allowed_menus', []))),
         ]);
-        $item->save();
 
         $item->assignRole('staff');
 
-        return redirect()->route($this->webroute_path.'index')->withStatus(__('crud.item_has_been_added', ['item'=>__($this->title)]));
+        return redirect()->route($this->webroute_path.'index')->withStatus('Agente creado correctamente.');
     }
 
-
-    public function loginas($id){
+    public function loginas($id)
+    {
         $this->authChecker();
         if (config('settings.is_demo', false)) {
             return redirect()->back()->withStatus('Not allowed in demo');
         }
 
-        $agent=User::findOrFail($id);
+        $agent = User::findOrFail($id);
 
-        if ($agent->company->user->id!=auth()->user()->id) {
+        if ((int) $agent->company_id !== (int) $this->getCompany()->id) {
             abort(403, 'Unauthorized action.');
         }
 
-        Auth::login($agent, true);
-
-        //Set the company
-        Session::put('company_id', $agent->company->id);
-
-        //Login as owner
+        Session::put('company_id', $agent->company_id);
         Session::put('impersonate', $agent->id);
 
-        return  redirect(route('home'));
-
-
+        return redirect(route('home'));
     }
 
-    /**
-     * Show the form for editing the specified resource.
-     *
-     * @return \Illuminate\Http\Response
-     */
     public function edit($id)
     {
         $this->authChecker();
-        
+
         $item = $this->provider::findOrFail($id);
-        if (!$this->getCompany()->id==$item->company_id) {
+        if ((int) $this->getCompany()->id !== (int) $item->company_id) {
             abort(403, 'Unauthorized action.');
         }
 
-        $fields = $this->getFields();
+        $fields = $this->getFields(true);
         $fields[0]['value'] = $item->name;
         $fields[1]['value'] = $item->email;
 
         $parameter = [];
         $parameter[$this->parameter_name] = $id;
 
-        return view('general.form', ['setup' => [
-            'inrow'=>true,
-            'title'=>__('crud.edit_item_name', ['item'=>__($this->title), 'name'=>$item->name]),
-            'action_link'=>route($this->webroute_path.'index'),
-            'action_name'=>__('crud.back'),
-            'iscontent'=>true,
-            'isupdate'=>true,
-            'action'=>route($this->webroute_path.'update', $parameter),
-        ],
-        'fields'=>$fields, ]);
+        return view($this->view_path.'form', [
+            'setup' => [
+                'inrow' => true,
+                'title' => 'Editar Agente: '.$item->name,
+                'action_link' => route($this->webroute_path.'index'),
+                'action_name' => 'Regresar',
+                'iscontent' => true,
+                'isupdate' => true,
+                'action' => route($this->webroute_path.'update', $parameter),
+            ],
+            'fields' => $fields,
+            'available_menus' => User::AGENT_MENUS,
+            'selected_menus' => $item->getAllowedAgentMenus(),
+        ]);
     }
 
-    /**
-     * Update the specified resource in storage.
-     *
-     * @param  \Illuminate\Http\Request  $request
-     * @return \Illuminate\Http\Response
-     */
     public function update(Request $request, $id)
     {
         $this->authChecker();
         $item = $this->provider::findOrFail($id);
+
+        if ((int) $this->getCompany()->id !== (int) $item->company_id) {
+            abort(403, 'Unauthorized action.');
+        }
+
+        $request->validate([
+            'name' => 'required|string|max:255',
+            'email' => 'required|email|unique:users,email,'.$item->id,
+            'password' => 'nullable|string|min:6',
+            'allowed_menus' => 'nullable|array',
+            'allowed_menus.*' => 'string|in:'.implode(',', array_keys(User::AGENT_MENUS)),
+        ]);
+
         $item->name = $request->name;
         $item->email = $request->email;
-        if($request->password&&strlen( $request->password)>2){
+        if ($request->filled('password') && strlen($request->password) >= 6) {
             $item->password = Hash::make($request->password);
         }
+        $item->allowed_menus = array_values(array_unique($request->input('allowed_menus', [])));
         $item->update();
 
-        return redirect()->route($this->webroute_path.'index')->withStatus(__('crud.item_has_been_updated', ['item'=>__($this->title)]));
+        return redirect()->route($this->webroute_path.'index')->withStatus('Agente actualizado correctamente.');
     }
 
-    /**
-     * Remove the specified resource from storage.
-     *
-     * @return \Illuminate\Http\Response
-     */
     public function destroy($id)
     {
         $this->authChecker();
         $item = $this->provider::findOrFail($id);
+
+        if ((int) $this->getCompany()->id !== (int) $item->company_id) {
+            abort(403, 'Unauthorized action.');
+        }
+
         $item->delete();
-        return redirect()->route($this->webroute_path.'index')->withStatus(__('crud.item_has_been_removed', ['item'=>__($this->title)]));
+
+        return redirect()->route($this->webroute_path.'index')->withStatus('Agente eliminado correctamente.');
     }
 }
-
-

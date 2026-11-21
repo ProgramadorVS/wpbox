@@ -71,7 +71,6 @@ class Company extends MyModel
         }
 
         return $planInfo;
-
     }
 
     public function getLinkAttribute()
@@ -108,6 +107,27 @@ class Company extends MyModel
     public function getCovermAttribute()
     {
         return $this->getImage($this->cover, config('global.company_details_cover_image'), '_cover.jpg');
+    }
+
+    public function getGeminiFullPrompt(): string
+    {
+        $configs = $this->getAllConfigs();
+        $basePrompt = trim((string) ($configs['gemini_system_prompt'] ?? ''));
+        $clinicInfo = trim((string) ($configs['gemini_clinic_info'] ?? ''));
+
+        $clinicBlock = $clinicInfo !== ''
+            ? "INFORMACIÓN DE LA CLÍNICA:\n".$clinicInfo
+            : '';
+
+        if (str_contains($basePrompt, '{{INFO_CLINICA}}')) {
+            return trim(str_replace('{{INFO_CLINICA}}', $clinicBlock, $basePrompt));
+        }
+
+        if ($clinicBlock !== '') {
+            return trim($basePrompt."\n\n".$clinicBlock);
+        }
+
+        return $basePrompt;
     }
 
     public function staff(): HasMany
