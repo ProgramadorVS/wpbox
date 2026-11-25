@@ -428,10 +428,53 @@
                 }
             }
 
-            /* En pantallas móviles (menores a 768px) */
-            @media (max-width: 768px) {
-                .navbar-brand-img {
-                    max-height: 6rem !important;
+/* === ENCABEZADO COMPACTO Y FIJO GLOBAL EN MÓVIL (< 768px, PC intacto) === */
+            @media (max-width: 767.98px) {
+                #sidenav-main {
+                    position: fixed !important;
+                    top: 0 !important;
+                    left: 0 !important;
+                    right: 0 !important;
+                    width: 100% !important;
+                    z-index: 1030 !important;
+                    padding-top: 4px !important;
+                    padding-bottom: 4px !important;
+                    min-height: 48px !important;
+                    background-color: #ffffff !important;
+                    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08) !important;
+                }
+                .main-content {
+                    padding-top: 48px !important;
+                }
+                #sidenav-main .container-fluid {
+                    padding-left: 10px !important;
+                    padding-right: 10px !important;
+                    min-height: 40px !important;
+                }
+                #sidenav-main .navbar-brand {
+                    padding-top: 0 !important;
+                    padding-bottom: 0 !important;
+                    margin: 0 !important;
+                }
+                #sidenav-main .navbar-brand-img,
+                #sidenav-main .navbar-brand img {
+                    max-height: 36px !important;
+                    height: 36px !important;
+                    width: auto !important;
+                    object-fit: contain !important;
+                }
+                #sidenav-main .avatar,
+                #sidenav-main .avatar-circle {
+                    width: 32px !important;
+                    height: 32px !important;
+                    font-size: 0.8rem !important;
+                }
+                #sidenav-main .navbar-toggler {
+                    padding: 4px 6px !important;
+                }
+                #sidenav-main .navbar-collapse {
+                    max-height: calc(100dvh - 48px);
+                    overflow-y: auto;
                 }
             }
 
@@ -523,7 +566,7 @@
         <script src="{{ asset('vendor/argon') }}/vendor/nouislider/distribute/nouislider.min.js" type="text/javascript"></script>
 
         <!-- Latest compiled and minified JavaScript -->
-        <script src="{{ asset('vendor') }}/jasny/js/jasny-bootstrap.min.js"></script>
+        <script src="{{ asset('vendor') }}/jasny/css/jasny-bootstrap.min.js"></script>
 
         <!-- All in one -->
         <script src="{{ asset('custom') }}/js/js.js?id={{ config('version.version')}}"></script>

@@ -115,6 +115,7 @@ Route::group([
             Route::get('me', 'APIController@me')->name('wpbox.api.me');
             Route::get('campaings/apis', 'APIController@index')->name('wpbox.api.index');
             Route::get('info', 'APIController@info')->name('api.info');
+Route::get('dashboard/chart-data', 'DashboardController@chartData')->name('wpbox.dashboard.chart_data');
 
             Route::middleware('agent.menu:chat')->group(function () {
                 Route::get('chats/{lastmessagetime}', 'ChatController@chatlist');

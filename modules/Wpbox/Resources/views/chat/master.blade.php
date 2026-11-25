@@ -345,35 +345,85 @@
         border-radius: 3px;
     }
 
-    /* Ajustes para versión móvil */
-    @media (max-width: 767px) {
+    /* Ajustes exclusivos del Chat en versión móvil (PC intacto) */
+    @media (max-width: 767.98px) {
         .wa-app-wrapper {
-            height: calc(100dvh - 72px);
-            min-height: 480px;
+            height: calc(100dvh - 54px);
+            min-height: 460px;
             border-radius: 8px;
         }
+
+        .wa-chat-header {
+            padding: 7px 10px !important;
+        }
+        #theChatHeader .avatar,
+        #theChatHeader .avatar-content {
+            width: 32px !important;
+            height: 32px !important;
+            font-size: 0.82rem !important;
+        }
+        #theChatHeader h5 {
+            font-size: 0.8rem !important;
+            line-height: 1.15 !important;
+        }
+        #theChatHeader .text-xs {
+            font-size: 0.68rem !important;
+        }
+        #theChatHeader .badge {
+            font-size: 0.62rem !important;
+            padding: 2px 6px !important;
+        }
+        #theChatHeader .btn-sm,
+        #theChatHeader .dropdown-toggle {
+            font-size: 0.68rem !important;
+            padding: 2px 7px !important;
+            line-height: 1.25 !important;
+        }
+        #theChatHeader .bg-white.border.rounded {
+            height: 26px !important;
+            padding-top: 1px !important;
+            padding-bottom: 1px !important;
+        }
+        #theChatHeader .mt-2.pt-2 {
+            margin-top: 6px !important;
+            padding-top: 6px !important;
+        }
+        #theChatHeader .mb-2 {
+            margin-bottom: 5px !important;
+        }
+        #theChatHeader #observaciones {
+            font-size: 0.72rem !important;
+            width: 100% !important;
+        }
+
+        .wa-contact-item {
+            padding: 8px 10px;
+        }
+        .wa-contact-item h5 {
+            font-size: 0.82rem !important;
+        }
         .wa-messages-container {
-            padding: 12px 12px;
+            padding: 10px 10px;
         }
         .wa-bubble-col,
         .wa-bubble-col.is-campaign {
             max-width: 88% !important;
         }
         .wa-bubble {
-            font-size: 0.86rem;
-            padding: 7px 10px 5px 10px;
+            font-size: 0.82rem;
+            padding: 6px 9px 4px 9px;
         }
         .wa-footer-bar {
-            padding: 8px 8px;
+            padding: 6px 8px;
         }
         .wa-tool-btn {
-            width: 34px;
-            height: 34px;
+            width: 32px;
+            height: 32px;
             margin-right: 1px;
         }
         .wa-input-pill {
-            padding: 8px 12px;
-            font-size: 0.88rem;
+            padding: 7px 12px;
+            font-size: 0.84rem;
         }
         .fg-emoji-picker {
             width: 92vw !important;

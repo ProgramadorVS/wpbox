@@ -24,14 +24,212 @@ class ChatController extends Controller
 {
     use Whatsapp;
 
+    private function normalizePhone(?string $phone): string
+    {
+        return preg_replace('/\D+/', '', (string) $phone);
+    }
+
+    private function getPhoneVariants(?string $phone): array
+    {
+        $raw = trim((string) $phone);
+        $clean = $this->normalizePhone($raw);
+
+        return array_values(array_unique(array_filter([
+            $raw,
+            $clean,
+            $clean !== '' ? '+' . $clean : '',
+        ])));
+    }
+
+    private function getSiblingContactIds(int $contactId): array
+    {
+        $contact = Contact::select('id', 'phone')->find($contactId);
+        if (!$contact) {
+            return [$contactId];
+        }
+
+        $variants = $this->getPhoneVariants($contact->phone);
+        if (empty($variants)) {
+            return [$contactId];
+        }
+
+        $ids = Contact::whereIn('phone', $variants)->pluck('id')->map(fn ($id) => (int) $id)->all();
+
+        return !empty($ids) ? $ids : [$contactId];
+    }
+
+    private function formatUnifiedDisplayName($siblings): string
+    {
+        $names = collect($siblings)
+            ->pluck('name')
+            ->map(fn ($n) => mb_strtoupper(trim((string) $n), 'UTF-8'))
+            ->filter()
+            ->unique()
+            ->values();
+
+        if ($names->count() <= 1) {
+            return (string) ($names->first() ?? '');
+        }
+
+        $tokenized = $names->map(fn ($n) => preg_split('/\s+/', $n));
+        $firstTokens = $tokenized->first();
+
+        if (count($firstTokens) >= 3) {
+            $baseP1 = $firstTokens[0];
+            $baseP2 = $firstTokens[1];
+
+            $allShareTwoSurnames = $tokenized->every(function ($tokens) use ($baseP1, $baseP2) {
+                return count($tokens) >= 3
+                    && $tokens[0] === $baseP1
+                    && $tokens[1] === $baseP2;
+            });
+
+            if ($allShareTwoSurnames) {
+                $prefix = $firstTokens[0] . ' ' . $firstTokens[1];
+                $givenNames = $tokenized
+                    ->map(fn ($tokens) => implode(' ', array_slice($tokens, 2)))
+                    ->unique()
+                    ->implode(' / ');
+
+                return $prefix . ' ' . $givenNames;
+            }
+        }
+
+        return $names->implode(' / ');
+    }
+
+    private function buildUnifiedChatList($rawContacts, array $fieldsTemplate)
+    {
+        if ($rawContacts->isEmpty()) {
+            return collect([]);
+        }
+
+        // 1 sola consulta para cargar todos los pacientes hermanos que compartan teléfono
+        $allVariants = $rawContacts
+            ->flatMap(fn ($c) => $this->getPhoneVariants($c->phone))
+            ->unique()
+            ->values()
+            ->all();
+
+        $allSiblings = !empty($allVariants)
+            ? Contact::whereIn('phone', $allVariants)
+                ->with(['groups:id,name,esauto'])
+                ->orderByDesc('last_reply_at')
+                ->orderByDesc('id')
+                ->get()
+            : collect([]);
+
+        $siblingsByPhone = $allSiblings->groupBy(fn ($c) => $this->normalizePhone($c->phone));
+
+        $seenPhones = [];
+        $unified = collect([]);
+
+        foreach ($rawContacts as $contact) {
+            $normPhone = $this->normalizePhone($contact->phone);
+            $groupKey = $normPhone !== '' ? $normPhone : 'id_' . $contact->id;
+
+            if (isset($seenPhones[$groupKey])) {
+                continue;
+            }
+            $seenPhones[$groupKey] = true;
+
+            $siblings = ($normPhone !== '' && $siblingsByPhone->has($normPhone))
+                ? $siblingsByPhone->get($normPhone)
+                : collect([$contact]);
+
+            if (!$siblings->contains('id', $contact->id)) {
+                $siblings = $siblings->prepend($contact);
+            }
+
+            $contact->display_name = $this->formatUnifiedDisplayName($siblings);
+            $contact->linked_contact_ids = $siblings->pluck('id')->map(fn ($id) => (int) $id)->values()->all();
+           $contact->linked_contacts = $siblings->map(fn ($s) => [
+                'id'            => (int) $s->id,
+                'name'          => mb_strtoupper(trim((string) $s->name), 'UTF-8'),
+                'expediente'    => $s->expediente ?? '',
+                'observaciones' => (string) ($s->observaciones ?? ''),
+                'groups'        => ($s->groups ?? collect([]))->map(fn ($g) => [
+                    'id'     => (int) $g->id,
+                    'name'   => $g->name,
+                    'esauto' => (int) ($g->esauto ?? 0),
+                ])->values()->all(),
+            ])->values()->all();
+            $contact->searchable_names = $siblings->pluck('name')->filter()->implode(' ');
+
+            // Ventana de 24h unificada: el last_client_reply_at más reciente entre todos los hermanos
+            $maxClientReply = $siblings->pluck('last_client_reply_at')->filter()->max();
+            if ($maxClientReply) {
+                $contact->last_client_reply_at = $maxClientReply;
+            }
+
+            // Unión de grupos sin duplicados
+            $mergedGroups = $siblings->flatMap(fn ($s) => $s->groups ?? collect([]))->unique('id')->values();
+            $contact->setRelation('groups', $mergedGroups);
+
+            // Campos personalizados del representante
+            $contact->custom_fields = collect($fieldsTemplate)->map(function ($field) use ($contact) {
+                $field['value'] = $contact->fields->firstWhere('id', $field['id'])->pivot->value ?? null;
+                return $field;
+            })->toArray();
+
+            $unified->push($contact);
+        }
+
+        return $unified->values();
+    }
+
     /**
      * Display a listing of the resource.
      * @return Response
      */
-    public function index()
+    public function index(Request $request)
     {
         if ($this->getCompany()->getConfig('whatsapp_webhook_verified', 'no') != 'yes' || $this->getCompany()->getConfig('whatsapp_settings_done', 'no') != 'yes') {
             return redirect(route('whatsapp.setup'));
+        }
+
+        $onlyAssigned = auth()->user()->hasRole('staff') && $this->getCompany()->getConfig('agent_assigned_only', 'false') != 'false';
+        $initialContactId = $request->integer('contact_id') ?: null;
+        $targetContact = null;
+
+        if ($initialContactId) {
+            $targetContact = Contact::with([
+                'groups:id,name',
+                'country:id,name,iso2',
+                'fields' => function ($q) {
+                    $q->select('custom_contacts_fields.id', 'name')
+                      ->withPivot('value');
+                }
+            ])->find($initialContactId);
+
+            if ($targetContact) {
+                if ($onlyAssigned) {
+                    if ($targetContact->user_id === null) {
+                        $targetContact->user_id = auth()->id();
+                    } elseif ((int) $targetContact->user_id !== (int) auth()->id()) {
+                        abort(403, 'No tienes permiso para acceder a este chat.');
+                    }
+                }
+
+                $needsSave = $targetContact->isDirty('user_id');
+
+                if (!$targetContact->has_chat || $targetContact->last_reply_at === null) {
+                    $targetContact->has_chat = 1;
+                    if ($targetContact->last_reply_at === null) {
+                        $targetContact->last_reply_at = now();
+                    }
+                    if ($targetContact->last_message === null) {
+                        $targetContact->last_message = '';
+                    }
+                    $needsSave = true;
+                }
+
+                if ($needsSave) {
+                    $targetContact->save();
+                }
+            } else {
+                $initialContactId = null;
+            }
         }
 
         $templates = Template::where('status', 'APPROVED')->select('name', 'id', 'language')->get();
@@ -56,31 +254,37 @@ class ChatController extends Controller
             ->select('contacts.*')
             ->orderByDesc('last_reply_at');
 
-        if (auth()->user()->hasRole('staff') && $this->getCompany()->getConfig('agent_assigned_only', 'false') != 'false') {
+        if ($onlyAssigned) {
             $query->where('user_id', auth()->user()->id);
         }
 
         // Límite sano de las 250 conversaciones más recientes para carga instantánea
         $contactos_respondieron = $query->limit(250)->get();
 
-        // Procesamiento de campos personalizados
-        $fieldsTemplate = $this->getFields('col-md-4', true);
+        if ($targetContact && !$contactos_respondieron->contains('id', $targetContact->id)) {
+            $contactos_respondieron->prepend($targetContact);
+        }
 
-        $contactos_respondieron->transform(function ($contact) use ($fieldsTemplate) {
-            $contact->custom_fields = collect($fieldsTemplate)->map(function ($field) use ($contact) {
-                $field['value'] = $contact->fields->firstWhere('id', $field['id'])->pivot->value ?? null;
-                return $field;
-            })->toArray();
-            return $contact;
-        });
+        $fieldsTemplate = $this->getFields('col-md-4', true);
+        $contactos_unificados = $this->buildUnifiedChatList($contactos_respondieron, $fieldsTemplate);
+
+        // Si viene ?contact_id=, mapearlo al ID representante de su hilo unificado
+        if ($initialContactId) {
+            $matchedThread = $contactos_unificados->first(function ($c) use ($initialContactId) {
+                return (int) $c->id === (int) $initialContactId
+                    || in_array((int) $initialContactId, $c->linked_contact_ids ?? [], true);
+            });
+            $initialContactId = $matchedThread ? (int) $matchedThread->id : null;
+        }
 
         return view('wpbox::chat.master', [
-            'templates'      => $templates->toArray(),
-            'replies'        => $replies->toArray(),
-            'users'          => $users->toArray(),
-            'grupos'         => $grupos->toArray(),
-            'gruposEloquent' => $grupos,
-            'contactos'      => $contactos_respondieron->toArray(),
+            'templates'        => $templates->toArray(),
+            'replies'          => $replies->toArray(),
+            'users'            => $users->toArray(),
+            'grupos'           => $grupos->toArray(),
+            'gruposEloquent'   => $grupos,
+            'contactos'        => $contactos_unificados->toArray(),
+            'initialContactId' => $initialContactId,
         ]);
     }
 
@@ -116,16 +320,9 @@ class ChatController extends Controller
                 $query->where('user_id', auth()->user()->id);
             }
 
-            $chatList = $query->limit(250)->get();
-
+            $rawList = $query->limit(250)->get();
             $fieldsTemplate = $this->getFields('col-md-4', true);
-            $chatList->transform(function ($contact) use ($fieldsTemplate) {
-                $contact->custom_fields = collect($fieldsTemplate)->map(function ($field) use ($contact) {
-                    $field['value'] = $contact->fields->firstWhere('id', $field['id'])->pivot->value ?? null;
-                    return $field;
-                })->toArray();
-                return $contact;
-            });
+            $chatList = $this->buildUnifiedChatList($rawList, $fieldsTemplate);
 
             return response()->json([
                 'data'          => $chatList,
@@ -158,12 +355,13 @@ class ChatController extends Controller
         ]);
     }
 
-   public function chatmessages(Request $request, $contact)
+    public function chatmessages(Request $request, $contact)
     {
         $limit = 40;
         $beforeId = $request->query('before_id');
+        $siblingIds = $this->getSiblingContactIds((int) $contact);
 
-        $query = Message::where('contact_id', $contact)
+        $query = Message::whereIn('contact_id', $siblingIds)
             ->where('status', '>', 0);
 
         if ($beforeId) {
@@ -187,6 +385,7 @@ class ChatController extends Controller
             'errMsg'   => '',
         ]);
     }
+
     public function sendMessageToContact(Request $request, \Modules\Wpbox\Models\Contact $contact)
     {
         $validator = Validator::make($request->all(), [
@@ -293,7 +492,7 @@ class ChatController extends Controller
         return $fields;
     }
 
-public function sendDefaultContactTemplate(Request $request, Contact $contact)
+    public function sendDefaultContactTemplate(Request $request, Contact $contact)
     {
         try {
             // 1. Buscar la plantilla activa en wa_templates
@@ -424,7 +623,9 @@ public function sendDefaultContactTemplate(Request $request, Contact $contact)
 
     public function chatMessageStatuses($contact)
     {
-        $statuses = Message::where('contact_id', $contact)
+        $siblingIds = $this->getSiblingContactIds((int) $contact);
+
+        $statuses = Message::whereIn('contact_id', $siblingIds)
             ->where('is_message_by_contact', 0)
             ->orderBy('id', 'desc')
             ->limit(25)

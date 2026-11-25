@@ -354,7 +354,7 @@
         display: none;
         position: fixed;
         inset: 0;
-        z-index: 1060;
+        z-index: 1050;
         background: rgba(15, 23, 42, 0.55);
         backdrop-filter: blur(3px);
         overflow-y: auto;
@@ -550,7 +550,12 @@
         flex-shrink: 0;
     }
 
-    /* Ajustes Móvil (< 768px) */
+/* Asegurar que SweetAlert2 quede siempre por encima de la ficha */
+    .swal2-container {
+        z-index: 2000 !important;
+    }
+
+/* Ajustes Móvil (< 768px) */
     @media (max-width: 767.98px) {
         .ct-filter-card {
             padding: 12px;
@@ -566,18 +571,29 @@
         }
         .ct-detail-overlay {
             padding: 0;
+            overflow: hidden;
         }
         .ct-detail-sheet {
             max-width: 100%;
-            height: 100vh;
-            max-height: 100vh;
+            height: 100%;
+            height: 100dvh;
+            max-height: 100%;
+            max-height: 100dvh;
             border-radius: 0;
+        }
+        .ct-detail-body {
+            min-height: 0;
+            -webkit-overflow-scrolling: touch;
         }
         .ct-detail-footer {
             justify-content: space-between;
+            padding: 12px 14px calc(14px + env(safe-area-inset-bottom)) 14px;
+            box-shadow: 0 -4px 12px rgba(15, 23, 42, 0.08);
         }
         .ct-detail-footer .ct-btn {
             flex: 1;
+            min-height: 42px;
+            white-space: nowrap;
         }
     }
 </style>
@@ -587,6 +603,7 @@
 
 @php
     $isOwner = auth()->user()->hasRole('owner');
+    $canOpenChat = !auth()->user()->hasRole('client') && auth()->user()->hasAgentMenuAccess('chat');
     $syncExternal = !empty($setup['sync_external_contacts']);
     $agentEnable = ($setup['agent_enable'] ?? 'false') == 'true';
     $contactLabelSingular = $setup['companyLabels']['contact_singular'] ?? 'Paciente';
@@ -881,7 +898,7 @@
                 'enabled_ai_bot' => (int) ($item->enabled_ai_bot ?? 0),
                 'custom_fields' => $customData,
                 'appointments' => $citasData,
-                'chat_url' => $isOwner ? route('campaigns.create', ['contact_id' => $item->id]) : null,
+                'chat_url' => $canOpenChat ? route('chat.index', ['contact_id' => $item->id]) : null,
                 'edit_url' => $canEditDelete ? route('contacts.edit', ['contact' => $item->id]) : null,
                 'delete_url' => $canEditDelete ? route('contacts.delete', ['contact' => $item->id]) : null,
             ];
@@ -963,8 +980,8 @@
                             echo '<td class="text-right" style="white-space: nowrap;">';
                             echo '<button type="button" class="ct-icon-btn view mr-1 js-open-contact-detail" data-contact-id="' . e($item->id) . '" title="Ver ficha e historial"><i class="bi bi-eye"></i></button>';
 
-                            if ($isOwner) {
-                                echo '<a href="' . route('campaigns.create', ['contact_id' => $item->id]) . '" class="ct-icon-btn chat mr-1" title="Enviar mensaje"><i class="bi bi-whatsapp"></i></a>';
+                            if ($canOpenChat) {
+                                echo '<a href="' . route('chat.index', ['contact_id' => $item->id]) . '" class="ct-icon-btn chat mr-1" title="Abrir chat con este contacto"><i class="bi bi-whatsapp"></i></a>';
                             }
 
                             if ($canEditDelete) {

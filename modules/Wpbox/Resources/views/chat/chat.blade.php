@@ -1,8 +1,8 @@
 <div class="d-flex flex-column flex-grow-1 overflow-hidden" style="height: calc(100% - 62px);" v-cloak>
     <!-- Cabecera compacta moderna tipo WhatsApp Web + Controles Clínicos -->
     <div class="wa-chat-header" id="theChatHeader">
+        <!-- Nivel 1: Datos globales del hilo (Teléfono, Bot y Agente) -->
         <div class="d-flex flex-wrap justify-content-between align-items-center">
-            <!-- Izquierda: Botón regresar (móvil) + Avatar + Nombre + Teléfono + Estado 24h -->
             <div class="d-flex align-items-center mb-2 mb-lg-0">
                 <button
                     @click="showConversations"
@@ -15,13 +15,13 @@
                     </svg>
                 </button>
 
-                <a :href="'/contacts/contacts/' + activeChat.id + '/edit'" class="position-relative mr-3">
+                <div class="position-relative mr-3">
                     <div
-                        v-if="activeChat && activeChat.name && activeChat.name[0] && (!activeChat.avatar)"
+                        v-if="activeChat && (activeChat.display_name || activeChat.name) && (!activeChat.avatar)"
                         class="avatar avatar-content rounded-circle d-flex align-items-center justify-content-center text-white font-weight-bold"
                         style="width: 42px; height: 42px; background: #00a884; font-size: 1rem;"
                     >
-                        @{{ activeChat.name[0] }}
+                        @{{ (activeChat.display_name || activeChat.name)[0] }}
                     </div>
                     <img
                         v-if="activeChat && activeChat.avatar"
@@ -30,23 +30,14 @@
                         class="avatar rounded-circle"
                         style="width: 42px; height: 42px; object-fit: cover;"
                     />
-                    <span
-                        id="userCountry"
-                        v-if="activeChat && activeChat.country && activeChat.country.iso2"
-                        :class="'fi-' + activeChat.country.iso2.toLowerCase()"
-                        class="fi fis flag-icon position-absolute"
-                        style="bottom: -2px; right: -2px; border-radius: 50%; width: 16px; height: 16px;"
-                    ></span>
-                    <b-tooltip v-if="activeChat && activeChat.country" target="userCountry">@{{ activeChat.country.name }}</b-tooltip>
-                </a>
+                    
+                </div>
 
                 <div>
                     <div class="d-flex align-items-center flex-wrap">
-                        <a :href="'/contacts/contacts/' + activeChat.id + '/edit'" class="mr-2">
-                            <h5 class="mb-0 font-weight-bold" style="color: #111b21; font-size: 0.98rem;">
-                                @{{ activeChat.name }}
-                            </h5>
-                        </a>
+                        <h5 class="mb-0 mr-2 font-weight-bold" style="color: #111b21; font-size: 0.98rem;">
+                            @{{ activeChat.display_name || activeChat.name }}
+                        </h5>
                         <span class="badge badge-pill mr-2" style="font-size: 0.68rem;" :class="(getReplyNotification(activeChat)).class">
                             @{{ (getReplyNotification(activeChat)).text }}
                         </span>
@@ -71,44 +62,99 @@
                 </div>
             </div>
 
-            <!-- Derecha: Switch Bot + Agente + Grupo + Observaciones -->
+            <!-- Controles globales: Switch Bot + Agente -->
             <div class="d-flex align-items-center flex-wrap" style="gap: 6px;">
-                <!-- Switch Bot -->
-                <div class="d-flex align-items-center bg-white border rounded px-2 py-1 mr-1" style="height: 31px;">
+                <div class="d-flex align-items-center bg-white border rounded px-2 py-1" style="height: 31px;">
                     <div class="form-check form-switch mb-0 d-flex align-items-center">
                         <input class="form-check-input mt-0" type="checkbox" id="enabledBotSwitch" v-model="activeChat.enabled_bot" @change="toggleEnabledBot" style="cursor: pointer;">
                         <label class="form-check-label text-xs font-weight-bold ml-1 mb-0" for="enabledBotSwitch" style="cursor: pointer; color: #111b21;">🤖 Bot</label>
                     </div>
                 </div>
 
-                <!-- Dropdown Agente -->
                 <b-dropdown size="sm" id="dropdown-right" right :text="getAssignedUser(activeChat)" variant="outline-secondary" class="bg-white rounded">
                     <b-dropdown-item v-for="(user, key) in users" :key="key" @click="assignUser(key, activeChat.id)">
                         @{{ user }}
                     </b-dropdown-item>
                 </b-dropdown>
+            </div>
+        </div>
 
-                <!-- Dropdown Grupo / Categoría -->
-                <b-dropdown size="sm" id="dropdown-groups" right :text="getGroupNameForActiveChat()" variant="outline-primary" class="bg-white rounded">
-                    <b-dropdown-item v-for="group in grupos" :key="group.id" @click="assignGroup(group.id, activeChat.id)">
-                        @{{ group.name }}
-                    </b-dropdown-item>
-                </b-dropdown>
+        <!-- Nivel 2: Pestañas por Paciente (si hay 2+) + Grupos y Observaciones del Paciente Seleccionado -->
+        <div class="mt-2 pt-2" style="border-top: 1px solid #d8dee4;" v-if="selectedPatient && selectedPatient.id">
+            <!-- Selector de paciente (solo cuando hay varios en el mismo teléfono) -->
+            <div
+                class="d-flex align-items-center flex-wrap mb-2"
+                style="gap: 6px;"
+                v-if="activeChat.linked_contacts && activeChat.linked_contacts.length > 1"
+            >
+                <button
+                    v-for="lc in activeChat.linked_contacts"
+                    :key="'tab_' + lc.id"
+                    type="button"
+                    @click="selectPatient(lc.id)"
+                    class="btn btn-sm py-1 px-2 d-inline-flex align-items-center"
+                    :style="selectedPatient.id === lc.id
+                        ? 'background-color: #0284c7; color: #ffffff; border: 1px solid #0284c7; font-size: 0.72rem; font-weight: 700; border-radius: 16px; box-shadow: 0 2px 5px rgba(2,132,199,0.25);'
+                        : 'background-color: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd; font-size: 0.72rem; font-weight: 700; border-radius: 16px;'"
+                >
+                    <span>👤 @{{ lc.name }}</span>
+                    <span v-if="lc.observaciones && lc.observaciones.trim() !== ''" class="ml-1" title="Tiene observaciones">📝</span>
+                </button>
+            </div>
 
-                <!-- Observaciones -->
-                <div class="d-flex align-items-center bg-white border rounded px-2" style="height: 31px;">
+            <!-- Franja individual: Todos los grupos del paciente activo + botón + Grupo + Observaciones -->
+            <div class="d-flex flex-wrap align-items-center justify-content-between" style="gap: 8px;">
+                <!-- Grupos del paciente seleccionado -->
+                <div class="d-flex align-items-center flex-wrap" style="gap: 5px; flex: 1; min-width: 180px;">
+                    <span
+                        v-for="grp in (selectedPatient.groups || [])"
+                        :key="'pgrp_' + selectedPatient.id + '_' + grp.id"
+                        class="badge d-inline-flex align-items-center"
+                        :style="grp.esauto
+                            ? 'background-color: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd; font-size: 0.69rem; font-weight: 700; padding: 4px 8px; border-radius: 6px;'
+                            : 'background-color: #dcfce7; color: #166534; border: 1px solid #86efac; font-size: 0.69rem; font-weight: 700; padding: 4px 8px; border-radius: 6px;'"
+                    >
+                        <span>@{{ grp.name }}</span>
+                        <span
+                            v-if="!grp.esauto"
+                            @click.stop="togglePatientGroup(grp.id, 'detach')"
+                            title="Quitar grupo"
+                            style="cursor: pointer; margin-left: 5px; font-weight: 900; opacity: 0.75;"
+                        >&times;</span>
+                    </span>
+
+                    <span v-if="!selectedPatient.groups || selectedPatient.groups.length === 0" class="text-xs text-muted">
+                        Sin grupos
+                    </span>
+
+                    <!-- Dropdown para agregar / quitar grupos manuales -->
+                    <b-dropdown size="sm" id="dropdown-patient-groups" text="+ Grupo" variant="outline-primary" class="bg-white rounded">
+                        <b-dropdown-item
+                            v-for="group in manualGroups"
+                            :key="'mgrp_' + group.id"
+                            @click="togglePatientGroup(group.id, 'toggle')"
+                        >
+                            <span class="mr-1">@{{ patientHasGroup(group.id) ? '✓' : '+' }}</span>
+                            @{{ group.name }}
+                        </b-dropdown-item>
+                    </b-dropdown>
+                </div>
+
+                <!-- Observaciones individuales del paciente seleccionado -->
+                <div class="d-flex align-items-center bg-white border rounded px-2" style="height: 31px; min-width: 220px; max-width: 100%;">
                     <span class="text-xs font-weight-bold text-muted mr-1">📝</span>
                     <b-form-input
                         id="observaciones"
-                        v-model="activeContact.observaciones"
-                        maxlength="40"
-                        placeholder="Observaciones..."
+                        v-model="selectedPatient.observaciones"
+                        maxlength="80"
+                        :placeholder="activeChat.linked_contacts && activeChat.linked_contacts.length > 1 ? 'Obs. de ' + selectedPatient.name + '...' : 'Observaciones...'"
                         size="sm"
                         class="border-0 p-0 text-xs"
-                        style="width: 155px; box-shadow: none;"
+                        style="width: 210px; box-shadow: none;"
                         @blur="updateObservacion"
                         @keyup.enter="$event.target.blur()"
                     ></b-form-input>
+                    <span v-if="obsSaved" class="text-success font-weight-bold ml-1" style="font-size: 0.75rem;" title="Guardado">✓</span>
                 </div>
             </div>
         </div>

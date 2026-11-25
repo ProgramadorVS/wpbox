@@ -29,7 +29,7 @@ class Main extends Controller
     {
         return [
             ['class' => 'col-md-4', 'ftype' => 'input', 'name' => 'Nombre', 'id' => 'name', 'placeholder' => 'Nombre completo', 'required' => true],
-            ['class' => 'col-md-4', 'ftype' => 'input', 'type' => 'email', 'name' => 'Correo Electrónico', 'id' => 'email', 'placeholder' => 'correo@empresa.com', 'required' => true],
+            ['class' => 'col-md-4', 'ftype' => 'input', 'type' => 'text', 'name' => 'Usuario / Correo', 'id' => 'email', 'placeholder' => 'usuario o correo@empresa.com', 'required' => true],
             ['class' => 'col-md-4', 'ftype' => 'input', 'type' => 'password', 'name' => $isUpdate ? 'Nueva Contraseña (opcional)' : 'Contraseña', 'id' => 'password', 'placeholder' => $isUpdate ? 'Dejar vacío para no cambiar' : 'Mínimo 6 caracteres', 'required' => ! $isUpdate],
         ];
     }
@@ -79,7 +79,7 @@ class Main extends Controller
 
         $request->validate([
             'name' => 'required|string|max:255',
-            'email' => 'required|email|unique:users,email',
+            'email' => 'required|string|max:255|unique:users,email',
             'password' => 'required|string|min:6',
             'allowed_menus' => 'nullable|array',
             'allowed_menus.*' => 'string|in:'.implode(',', array_keys(User::AGENT_MENUS)),
@@ -87,7 +87,7 @@ class Main extends Controller
 
         $item = $this->provider::create([
             'name' => $request->name,
-            'email' => $request->email,
+            'email' => trim($request->email),
             'password' => Hash::make($request->password),
             'api_token' => Str::random(80),
             'company_id' => $this->getCompany()->id,
@@ -161,14 +161,14 @@ class Main extends Controller
 
         $request->validate([
             'name' => 'required|string|max:255',
-            'email' => 'required|email|unique:users,email,'.$item->id,
+            'email' => 'required|string|max:255|unique:users,email,'.$item->id,
             'password' => 'nullable|string|min:6',
             'allowed_menus' => 'nullable|array',
             'allowed_menus.*' => 'string|in:'.implode(',', array_keys(User::AGENT_MENUS)),
         ]);
 
         $item->name = $request->name;
-        $item->email = $request->email;
+        $item->email = trim($request->email);
         if ($request->filled('password') && strlen($request->password) >= 6) {
             $item->password = Hash::make($request->password);
         }

@@ -229,18 +229,33 @@ class Contact extends ModelsContact
         $messageToBeSend->save();
 
         if (!$is_campaign_messages) {
+            $now = now();
             $this->has_chat = true;
-            $this->last_reply_at = now();
+            $this->last_reply_at = $now;
             if ($is_message_by_contact) {
-                $this->last_client_reply_at = now();
+                $this->last_client_reply_at = $now;
                 $this->is_last_message_by_contact = true;
+
+                // Sincronizar ventana de 24h con otros pacientes que compartan el mismo teléfono
+                $cleanPhone = preg_replace('/\D+/', '', (string) $this->phone);
+                $phoneVariants = array_values(array_unique(array_filter([
+                    (string) $this->phone,
+                    $cleanPhone,
+                    '+' . $cleanPhone,
+                ])));
+                if (!empty($phoneVariants)) {
+                    self::where('company_id', $this->company_id)
+                        ->where('id', '!=', $this->id)
+                        ->whereIn('phone', $phoneVariants)
+                        ->update(['last_client_reply_at' => $now]);
+                }
 
                 $this->botReply($content, $messageToBeSend);
 
                 event(new ContactReplies(auth()->user(), $messageToBeSend, $this));
                 event(new Chatlistchange($this->id, $this->company_id));
             } else {
-                $this->last_support_reply_at = now();
+                $this->last_support_reply_at = $now;
                 $this->is_last_message_by_contact = false;
                 $this->sendMessageToWhatsApp($messageToBeSend, $this);
 

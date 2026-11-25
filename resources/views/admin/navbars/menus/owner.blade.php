@@ -25,18 +25,6 @@
             </a>
         </li>
     @endif
-    
-    
-
-   
-
-    @if(config('settings.enable_pricing'))
-        <li class="nav-item">
-            <a class="nav-link" href="{{ route('plans.current') }}">
-                <i class="ni ni-credit-card text-orange"></i> {{ __('Plan') }}
-            </a>
-        </li>
-    @endif
 
     @if (!config('settings.hide_share_link',false))
         <li class="nav-item">
@@ -44,14 +32,9 @@
                 <i class="ni ni-send text-green"></i> {{ __('Share') }}
             </a>
         </li>
-        
     @endif
-    
-
-       
-    
-
 </ul>
+
 @if (config('vendorlinks.enable',false))
 <hr class="my-3">
 <h6 class="navbar-heading p-0 text-muted">
@@ -81,7 +64,5 @@
             </a>
         </li>
     @endif
-    
 </ul>
 @endif
-

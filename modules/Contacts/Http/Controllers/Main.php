@@ -651,24 +651,70 @@ $agent_enable = "true";
 
     public function toggleEnabledBot(Request $request,$id)
     {
-        $contact = Contact::findOrFail($id);$contact->enabled_bot = $request->input('enabled_bot');$contact->save();
+        $contact = Contact::findOrFail($id);
+        $enabled =$request->boolean('enabled_bot') ? 1 : 0;
+        $contact->enabled_bot =$enabled;
+        $contact->save();
 
-        return response()->json(['message' => 'Status actualizado con éxito.']);
+        // Sincronizar el switch Bot en todos los pacientes que compartan el mismo teléfono
+        $cleanPhone = preg_replace('/\D+/', '', (string) $contact->phone);$phoneVariants = array_values(array_unique(array_filter([
+            (string) $contact->phone,$cleanPhone,
+            $cleanPhone !== '' ? '+' .$cleanPhone : '',
+        ])));
+
+        if (! empty($phoneVariants)) {
+            Contact::where('company_id', $contact->company_id)
+                ->where('id', '!=', $contact->id)
+                ->whereIn('phone', $phoneVariants)
+                ->update(['enabled_bot' => $enabled]);
+        }
+
+        return response()->json(['status' => true, 'message' => 'Status actualizado con éxito.']);
     }
 
     public function toggleCambiarGrupo(Request $request,$id)
     {
         $contact = Contact::findOrFail($id);
-        $group_id =$request->input('group_id');
-        $contact->groups()->sync($group_id);
+        $groupId = (int)$request->input('group_id');
+        $action =$request->input('action', 'toggle');
 
-        return response()->json(['message' => 'Grupo Actualizado con éxito.']);
+        $group = Group::findOrFail($groupId);
+
+        if ($action === 'detach') {
+            $contact->groups()->detach($group->id);
+        } elseif ($action === 'attach') {
+            $contact->groups()->syncWithoutDetaching([$group->id]);
+        } else {
+            $contact->groups()->toggle([$group->id]);
+        }
+
+        $updatedGroups =$contact->groups()
+            ->select('groups.id', 'groups.name', 'groups.esauto')
+            ->orderBy('groups.name')
+            ->get()
+            ->map(fn ($g) => [
+                'id'     => (int) $g->id,
+                'name'   => $g->name,
+                'esauto' => (int) ($g->esauto ?? 0),
+            ])
+            ->values();
+
+        return response()->json([
+            'status'  => true,
+            'message' => 'Grupo actualizado con éxito.',
+            'groups'  => $updatedGroups,
+        ]);
     }
 
     public function toggleCambiarObservacion(Request $request,$id)
     {
-        $contact = Contact::findOrFail($id);$contact->observaciones = $request->input('observaciones');$contact->save();
+        $contact = Contact::findOrFail($id);$contact->observaciones = trim((string) $request->input('observaciones', ''));$contact->save();
 
-        return response()->json(['message' => true, 'msg' => 'Observación actualizada']);
+        return response()->json([
+            'status'        => true,
+            'message'       => true,
+            'msg'           => 'Observación actualizada',
+            'observaciones' => $contact->observaciones,
+        ]);
     }
 }

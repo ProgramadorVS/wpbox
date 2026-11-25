@@ -74,11 +74,11 @@
                 <!-- Avatar -->
                 <div class="position-relative mr-3" style="width: 44px; min-width: 44px;">
                     <div
-                        v-if="contact.name && contact.name[0] && (!contact.avatar)"
+                        v-if="(contact.display_name || contact.name) && (!contact.avatar)"
                         class="avatar avatar-content rounded-circle d-flex align-items-center justify-content-center font-weight-bold text-white"
                         style="width: 44px; height: 44px; background: linear-gradient(135deg, #00a884, #0284c7); font-size: 1rem;"
                     >
-                        @{{ contact.name[0] }}
+                        @{{ (contact.display_name || contact.name)[0] }}
                     </div>
                     <img
                         v-if="contact.avatar"
@@ -92,8 +92,12 @@
                 <!-- Contenido del contacto -->
                 <div style="flex: 1; min-width: 0;">
                     <div class="d-flex justify-content-between align-items-baseline mb-1">
-                        <h5 class="mb-0 text-truncate font-weight-bold" style="font-size: 0.9rem; color: #111b21; max-width: 72%;">
-                            @{{ contact.name }}
+                        <h5
+                            class="mb-0 text-truncate font-weight-bold"
+                            style="font-size: 0.9rem; color: #111b21; max-width: 72%;"
+                            :title="contact.display_name || contact.name"
+                        >
+                            @{{ contact.display_name || contact.name }}
                         </h5>
                         <span class="text-xs" style="color: #667781; white-space: nowrap; font-size: 0.72rem;">
                             @{{ momentIt(contact.last_reply_at) }}

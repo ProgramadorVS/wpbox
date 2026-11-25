@@ -190,21 +190,49 @@ class CompaniesController extends Controller
         $this->imagePath = config('app.images_upload_path');
 
         $company = Company::findOrFail($companyid);
-        $company->name = strip_tags($request->name);
-        $thereIsCompanyAddressChange = $company->address.'' != $request->address.'';
 
-        $company->address = strip_tags($request->address);
-        $company->phone = strip_tags($request->phone);
-
-        $company->description = strip_tags($request->description);
-
-        //Update subdomain only if rest is not older than 1 day
-        if (Carbon::parse($company->created_at)->diffInDays(Carbon::now()) < 2) {
-            $company->subdomain = $this->makeAlias(strip_tags($request->name));
+        if (! $this->verifyAccess($company)) {
+            abort(403);
         }
 
-        if (auth()->user()->hasRole('admin')) {
-            $company->is_featured = $request->is_featured != null ? 1 : 0;
+        $isAdmin = auth()->user()->hasRole('admin');
+
+        $rules = [
+            'name' => 'required|string|max:255',
+            'description' => 'nullable|string|max:255',
+            'phone' => 'nullable|string|max:50',
+            'address' => 'nullable|string|max:255',
+            'contact_name' => 'nullable|string|max:255',
+            'contact_email' => 'nullable|email|max:255',
+            'contact_phone' => 'nullable|string|max:50',
+        ];
+
+        if ($isAdmin) {
+            if ($request->filled('subdomain')) {
+                $request->merge([
+                    'subdomain' => Str::slug($request->input('subdomain'), '-'),
+                ]);
+            }
+            $rules['subdomain'] = 'nullable|string|max:100|unique:companies,subdomain,'.$company->id;
+        }
+
+        $request->validate($rules);
+
+        $company->name = strip_tags($request->name);
+        $company->address = strip_tags((string) $request->address);
+        $company->phone = strip_tags((string) $request->phone);
+        $company->description = strip_tags((string) $request->description);
+
+        if ($isAdmin) {
+            if ($request->has('subdomain')) {
+                $cleanSubdomain = Str::slug((string) $request->subdomain, '-');
+                $company->subdomain = $cleanSubdomain !== '' ? $cleanSubdomain : null;
+            }
+            if ($request->has('is_featured')) {
+                $company->is_featured = $request->is_featured != null ? 1 : 0;
+            }
+        } elseif (Carbon::parse($company->created_at)->diffInDays(Carbon::now()) < 2 && empty($company->subdomain)) {
+            $company->subdomain = $this->makeAlias(strip_tags($request->name));
         }
 
         if ($request->hasFile('company_logo')) {
@@ -230,21 +258,36 @@ class CompaniesController extends Controller
             );
         }
 
-        //Change currency
-        $company->currency = $request->currency;
+        if ($request->filled('currency')) {
+            $company->currency = $request->currency;
+        }
 
-        //Change do converstion
-        $company->do_covertion = $request->do_covertion == 'true' ? 1 : 0;
+        if ($request->has('do_covertion')) {
+            $company->do_covertion = $request->do_covertion == 'true' ? 1 : 0;
+        }
 
         $company->update();
 
+        // Guardar persona de contacto y parámetros técnicos en configs
+        $companyConfigs = [
+            'contact_name' => strip_tags((string) $request->input('contact_name', '')),
+            'contact_email' => strip_tags((string) $request->input('contact_email', '')),
+            'contact_phone' => strip_tags((string) $request->input('contact_phone', '')),
+        ];
+
+        if ($isAdmin) {
+            $companyConfigs['sync_external_contacts'] = $request->has('sync_external_contacts') ? 'true' : 'false';
+        }
+
+        $company->setMultipleConfig($companyConfigs);
+
         //Update custom fields
         if ($request->has('custom') && is_array($request->custom)) {
-            $allowedCustom = $this->filterAllowedCustomConfigs($request->custom, auth()->user()->hasRole('admin'));
+            $allowedCustom = $this->filterAllowedCustomConfigs($request->custom, $isAdmin);
             $company->setMultipleConfig($allowedCustom);
         }
 
-        return redirect()->route('admin.companies.edit', $company->id)->withStatus(__('Company successfully updated.'));
+        return redirect()->route('admin.companies.edit', $company->id)->withStatus('Empresa actualizada correctamente.');
     }
 
     /**

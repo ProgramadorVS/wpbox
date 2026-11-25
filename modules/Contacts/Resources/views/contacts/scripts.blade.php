@@ -159,19 +159,20 @@ document.addEventListener('DOMContentLoaded', function () {
             citasContainer.innerHTML = html;
         }
 
-        // Botones de acción en el footer de la ficha
+      // Botones de acción en el footer de la ficha
         var footerEl = document.getElementById('ctDetailFooterActions');
         var footerHtml = '';
         if (data.chat_url) {
-            footerHtml += '<a href="' + escapeHtml(data.chat_url) + '" class="ct-btn ct-btn-primary"><i class="bi bi-whatsapp"></i> Mensaje</a>';
+            footerHtml += '<a href="' + escapeHtml(data.chat_url) + '" class="ct-btn ct-btn-primary"><i class="bi bi-whatsapp"></i> WhatsApp</a>';
         }
         if (data.edit_url) {
             footerHtml += '<a href="' + escapeHtml(data.edit_url) + '" class="ct-btn ct-btn-soft"><i class="bi bi-pencil"></i> Editar</a>';
         }
         if (data.delete_url) {
-            footerHtml += '<a href="#" class="ct-btn ct-btn-soft text-danger eliminar-registro" data-id="' + escapeHtml(data.id) + '" data-url="' + escapeHtml(data.delete_url) + '"><i class="bi bi-trash"></i> Eliminar</a>';
+            footerHtml += '<a href="#" class="ct-btn ct-btn-soft text-danger eliminar-registro" style="border-color: #fecaca;" data-id="' + escapeHtml(data.id) + '" data-url="' + escapeHtml(data.delete_url) + '"><i class="bi bi-trash"></i> Eliminar</a>';
         }
         footerEl.innerHTML = footerHtml;
+        footerEl.style.display = footerHtml ? 'flex' : 'none';
 
         overlay.classList.add('open');
         overlay.setAttribute('aria-hidden', 'false');

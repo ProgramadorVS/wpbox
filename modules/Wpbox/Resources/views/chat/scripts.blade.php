@@ -6,14 +6,32 @@
     var chatHasMore = {};
     var pusherConn = null;
     var pusherConnForUpdates = null;
-    var channel = null;
+    var pusherChannels = {};
     var channelUpdate = null;
-    var pusherActiveChat = null;
     var companyID = "<?php echo auth()->user()->company_id; ?>";
     var serverTimezone = "<?php echo config('app.timezone'); ?>";
     var pusherAvailable = false;
     var emojiPickerInitialized = false;
     var statusPollingInterval = null;
+
+    var findThreadByContactId = function(list, contactId) {
+        if (!Array.isArray(list)) return null;
+        const targetId = Number(contactId);
+        return list.find(item =>
+            Number(item.id) === targetId ||
+            (Array.isArray(item.linked_contact_ids) && item.linked_contact_ids.map(Number).includes(targetId))
+        ) || null;
+    };
+
+    var isContactInActiveChat = function(contactId) {
+        if (!chatList || !chatList.activeChat || !chatList.activeChat.id) return false;
+        const targetId = Number(contactId);
+        if (Number(chatList.activeChat.id) === targetId) return true;
+        if (Array.isArray(chatList.activeChat.linked_contact_ids)) {
+            return chatList.activeChat.linked_contact_ids.map(Number).includes(targetId);
+        }
+        return false;
+    };
 
     var initEmojiPicker = function() {
         if (emojiPickerInitialized) return;
@@ -66,38 +84,55 @@
         }
     };
 
-    var connectToChannel = function(chatID) {
-        if (pusherActiveChat != chatID && pusherAvailable) {
-            if (channel != null) {
-                channel.unsubscribe();
-                channel.unbind('general', receivedMessageInPusher);
+    var connectToChannels = function(contactIds) {
+        if (!pusherAvailable) return;
+        const desiredIds = Array.from(new Set((contactIds || []).map(Number).filter(Boolean)));
+
+        Object.keys(pusherChannels).forEach(function(idKey) {
+            const numericId = Number(idKey);
+            if (!desiredIds.includes(numericId)) {
+                try {
+                    pusherChannels[idKey].unbind('general', receivedMessageInPusher);
+                    pusherConn.unsubscribe('chat.' + idKey);
+                } catch (e) {}
+                delete pusherChannels[idKey];
             }
-            pusherActiveChat = chatID;
-            channel = pusherConn.subscribe('chat.' + chatID);
-            channel.bind('general', receivedMessageInPusher);
-        }
+        });
+
+        desiredIds.forEach(function(id) {
+            const idKey = String(id);
+            if (!pusherChannels[idKey]) {
+                const ch = pusherConn.subscribe('chat.' + idKey);
+                ch.bind('general', receivedMessageInPusher);
+                pusherChannels[idKey] = ch;
+            }
+        });
     };
 
     var receivedMessageInPusher = function(data) {
-        const index = chatList.all.findIndex(item => item.id === data.contact.id);
-        if (index !== -1) {
-            chatList.all[index].last_message = data.message.value;
-            chatList.all[index].last_reply_at = data.message.created_at;
-            chatList.all[index].is_last_message_by_contact = data.message.is_message_by_contact ? 1 : 0;
+        const incomingContactId = data.contact.id;
+        const thread = findThreadByContactId(chatList.all, incomingContactId);
+        if (thread) {
+            thread.last_message = data.message.value;
+            thread.last_reply_at = data.message.created_at;
+            thread.is_last_message_by_contact = data.message.is_message_by_contact ? 1 : 0;
+            if (data.message.is_message_by_contact == 1) {
+                thread.last_client_reply_at = data.message.created_at;
+            }
         }
 
         chatList.reorderContacts();
         chatList.filterContacts();
 
-        if (chatList.activeChat && chatList.activeChat.id === data.contact.id) {
-            if (!chatMessages[data.contact.id]) {
-                chatMessages[data.contact.id] = [];
+        if (isContactInActiveChat(incomingContactId)) {
+            const activeId = chatList.activeChat.id;
+            if (!chatMessages[activeId]) {
+                chatMessages[activeId] = [];
             }
 
-            const list = chatMessages[data.contact.id];
+            const list = chatMessages[activeId];
             const exactIndex = list.findIndex(m => m.id === data.message.id);
             if (exactIndex !== -1) {
-                // Si ya existe, actualizar su status por si cambió
                 chatList.$set(list[exactIndex], 'status', data.message.status);
                 return;
             }
@@ -120,12 +155,11 @@
     };
 
     var chatListUpdate = function(data) {
-        if (!chatList.activeChat || data.contact !== chatList.activeChat.id) {
+        if (!isContactInActiveChat(data.contact)) {
             getChatsJS();
         }
     };
 
-    // Refresca en tiempo real las palomitas (enviado, entregado, leído) del chat activo
     var pollActiveChatStatuses = function() {
         if (document.hidden || !chatList || !chatList.activeChat || !chatList.activeChat.id) {
             return;
@@ -154,7 +188,7 @@
         }).catch(function() {});
     };
 
-    var getChatJS = function(contact_id) {
+    var getChatJS = function(contact_id, linkedIds) {
         if (chatMessages[contact_id]) {
             chatList.messages = chatMessages[contact_id];
             chatList.hasMoreMessages = !!chatHasMore[contact_id];
@@ -179,7 +213,7 @@
             console.error(error);
         });
 
-        connectToChannel(contact_id);
+        connectToChannels(Array.isArray(linkedIds) && linkedIds.length > 0 ? linkedIds : [contact_id]);
     };
 
     var getChatsJS = function() {
@@ -192,10 +226,15 @@
 
                 if (chatList.all.length > 0) {
                     if (chatList.activeChat && chatList.activeChat.id != null) {
-                        const index = chatList.all.findIndex(item => item.id === chatList.activeChat.id);
-                        if (index !== -1) {
-                            chatList.all[index].isActive = true;
-                            chatList.activeChat = chatList.all[index];
+                        const matched = findThreadByContactId(chatList.all, chatList.activeChat.id);
+                        if (matched) {
+                            matched.isActive = true;
+                            chatList.activeChat = matched;
+                            const hasSelected = Array.isArray(matched.linked_contacts)
+                                && matched.linked_contacts.some(lc => Number(lc.id) === Number(chatList.selectedPatientId));
+                            if (!hasSelected) {
+                                chatList.selectedPatientId = matched.id;
+                            }
                         }
                     }
                     lastmessagetime = chatList.all[0].last_reply_at;
@@ -237,8 +276,11 @@
                 contacts: initialContacts,
                 grupos: @json($grupos),
                 currentUserID: "{{ auth()->user()->id }}",
+                initialContactId: @json($initialContactId ?? null),
 
                 activeChat: {},
+                selectedPatientId: null,
+                obsSaved: false,
                 contactGroups: {},
                 messages: [],
                 hasMoreMessages: false,
@@ -257,10 +299,16 @@
             },
 
             mounted() {
-                // Sincronizar palomitas de lectura/entrega cada 4 segundos en segundo plano
                 statusPollingInterval = setInterval(() => {
                     pollActiveChatStatuses();
                 }, 4000);
+
+                if (this.initialContactId) {
+                    this.setCurrentChat(this.initialContactId);
+                    if (window.history && window.history.replaceState) {
+                        window.history.replaceState({}, document.title, window.location.pathname);
+                    }
+                }
             },
 
             errorCaptured(err, component, info) {
@@ -277,6 +325,11 @@
                     const filterTemplates = this.filterTemplates.toLowerCase();
                     return (this.templates || []).filter(item => item.name && item.name.toLowerCase().includes(filterTemplates));
                 },
+                manualGroups() {
+                    const list = this.grupos || [];
+                    const onlyManual = list.filter(g => Number(g.esauto || 0) === 0);
+                    return onlyManual.length > 0 ? onlyManual : list;
+                },
                 newCount() {
                     return this.all.filter(contact => contact.is_last_message_by_contact).length;
                 },
@@ -288,10 +341,85 @@
                 },
                 activeContact() {
                     return this.all.find(contacto => contacto.id === this.activeChat.id) || this.activeChat || {};
+                },
+                selectedPatient() {
+                    if (!this.activeChat || !this.activeChat.id) return null;
+                    const linked = this.activeChat.linked_contacts;
+                    if (Array.isArray(linked) && linked.length > 0) {
+                        const found = linked.find(lc => Number(lc.id) === Number(this.selectedPatientId));
+                        return found || linked[0];
+                    }
+                    return this.activeChat;
                 }
             },
 
             methods: {
+                selectPatient(patientId) {
+                    this.selectedPatientId = Number(patientId);
+                    this.obsSaved = false;
+                },
+
+                patientHasGroup(groupId) {
+                    if (!this.selectedPatient || !Array.isArray(this.selectedPatient.groups)) return false;
+                    return this.selectedPatient.groups.some(g => Number(g.id) === Number(groupId));
+                },
+
+                syncThreadMergedGroups() {
+                    if (!this.activeChat || !Array.isArray(this.activeChat.linked_contacts)) return;
+                    const map = {};
+                    this.activeChat.linked_contacts.forEach(lc => {
+                        (lc.groups || []).forEach(g => {
+                            map[g.id] = g;
+                        });
+                    });
+                    const merged = Object.values(map);
+                    this.$set(this.activeChat, 'groups', merged);
+                    const inAll = this.all.find(c => c.id === this.activeChat.id);
+                    if (inAll) {
+                        this.$set(inAll, 'groups', merged);
+                    }
+                },
+
+                togglePatientGroup(groupId, action = 'toggle') {
+                    const patient = this.selectedPatient;
+                    if (!patient || !patient.id) return;
+
+                    axios.post('/api/contacts/' + patient.id + '/toggle-cambiar-grupo', {
+                        group_id: groupId,
+                        action: action
+                    })
+                    .then(response => {
+                        if (response.data && Array.isArray(response.data.groups)) {
+                            this.$set(patient, 'groups', response.data.groups);
+                            this.syncThreadMergedGroups();
+                            this.filterContacts();
+                        }
+                    })
+                    .catch(error => {
+                        console.error('Error updating Grupo:', error);
+                        js.notify('No se pudo actualizar el grupo', 'danger');
+                    });
+                },
+
+                updateObservacion() {
+                    const patient = this.selectedPatient;
+                    if (!patient || !patient.id) return;
+
+                    axios.post('/api/contacts/' + patient.id + '/toggle-cambiar-observacion', {
+                        observaciones: patient.observaciones || ''
+                    })
+                    .then(() => {
+                        if (Number(patient.id) === Number(this.activeChat.id)) {
+                            this.$set(this.activeChat, 'observaciones', patient.observaciones || '');
+                        }
+                        this.obsSaved = true;
+                        setTimeout(() => { this.obsSaved = false; }, 1600);
+                    })
+                    .catch(error => {
+                        console.error('Error Observacion:', error);
+                    });
+                },
+
                 loadOlderMessages() {
                     if (this.loadingOlderMessages || !this.activeChat || !this.activeChat.id) return;
                     const contactId = this.activeChat.id;
@@ -334,7 +462,8 @@
                 sendDefaultContactTemplate() {
                     if (!this.activeChat || !this.activeChat.id || this.sendingTemplate) return;
 
-                    if (!confirm('¿Deseas enviar la plantilla de saludo a ' + this.activeChat.name + ' para iniciar conversación?')) {
+                    const displayName = this.activeChat.display_name || this.activeChat.name;
+                    if (!confirm('¿Deseas enviar la plantilla de saludo a ' + displayName + ' para iniciar conversación?')) {
                         return;
                     }
 
@@ -391,7 +520,10 @@
                     const grupo = this.grupos.find(g => g.id === groupId);
                     if (!grupo || !grupo.contacts) return 0;
                     const groupContactIds = new Set(grupo.contacts.map(c => c.id));
-                    return this.all.filter(c => groupContactIds.has(c.id) && c.is_last_message_by_contact).length;
+                    return this.all.filter(c => {
+                        const ids = Array.isArray(c.linked_contact_ids) ? c.linked_contact_ids : [c.id];
+                        return ids.some(id => groupContactIds.has(id)) && c.is_last_message_by_contact;
+                    }).length;
                 },
 
                 mineMessages() {
@@ -429,7 +561,8 @@
                             baseList = this.all.filter(contacto => {
                                 if (contacto.has_chat != 1) return false;
                                 const inContactGroups = Array.isArray(contacto.groups) && contacto.groups.some(g => g.id === groupId);
-                                return inContactGroups || groupContactIds.has(contacto.id);
+                                const ids = Array.isArray(contacto.linked_contact_ids) ? contacto.linked_contact_ids : [contacto.id];
+                                return inContactGroups || ids.some(id => groupContactIds.has(id));
                             });
                         }
                     }
@@ -437,6 +570,8 @@
                     if (this.searchQuery && this.searchQuery.trim() !== '') {
                         const q = this.searchQuery.toLowerCase().trim();
                         baseList = baseList.filter(c =>
+                            (c.display_name && c.display_name.toLowerCase().includes(q)) ||
+                            (c.searchable_names && c.searchable_names.toLowerCase().includes(q)) ||
                             (c.name && c.name.toLowerCase().includes(q)) ||
                             (c.phone && String(c.phone).toLowerCase().includes(q)) ||
                             (c.observaciones && c.observaciones.toLowerCase().includes(q)) ||
@@ -454,48 +589,6 @@
                 getGroupsForContact(contactId) {
                     const contacto = this.all.find(c => c.id === contactId);
                     return contacto && contacto.groups ? contacto.groups : [];
-                },
-
-                getGroupNameForActiveChat() {
-                    if (!this.activeChat || !this.activeChat.id) return 'SIN GRUPO';
-
-                    const groupId = this.contactGroups[this.activeChat.id];
-                    if (groupId) {
-                        const group = this.grupos.find(g => g.id === groupId);
-                        return group ? group.name : 'SIN GRUPO';
-                    }
-
-                    const contacto = this.all.find(c => c.id === this.activeChat.id);
-                    if (!contacto || !contacto.groups || contacto.groups.length === 0) return 'SIN GRUPO';
-
-                    return contacto.groups[0].name || 'SIN GRUPO';
-                },
-
-                assignGroup(groupId, contactId) {
-                    axios.post('/api/contacts/' + contactId + '/toggle-cambiar-grupo', {
-                        group_id: groupId
-                    })
-                    .then(() => {
-                        this.$set(this.contactGroups, contactId, groupId);
-                        const contacto = this.all.find(c => c.id === contactId);
-                        const group = this.grupos.find(g => g.id === groupId);
-                        if (contacto && group) {
-                            this.$set(contacto, 'groups', [group]);
-                        }
-                        this.filterContacts();
-                    })
-                    .catch(error => {
-                        console.error('Error updating Grupo:', error);
-                    });
-                },
-
-                updateObservacion() {
-                    axios.post('/api/contacts/' + this.activeChat.id + '/toggle-cambiar-observacion', {
-                        observaciones: this.activeContact.observaciones
-                    })
-                    .catch(error => {
-                        console.error('Error Observacion:', error);
-                    });
                 },
 
                 toggleEnabledBot() {
@@ -569,14 +662,25 @@
                         this.conversationsShown = false;
                     }
 
-                    this.all.forEach(c => { c.isActive = (c.id === contact_id); });
-                    this.contacts.forEach(c => { c.isActive = (c.id === contact_id); });
-
-                    let selected = this.all.find(c => c.id === contact_id) || this.contacts.find(c => c.id === contact_id);
+                    let selected = findThreadByContactId(this.all, contact_id) || findThreadByContactId(this.contacts, contact_id);
                     if (!selected) return;
 
+                    this.all.forEach(c => { c.isActive = (c.id === selected.id); });
+                    this.contacts.forEach(c => { c.isActive = (c.id === selected.id); });
+
                     this.activeChat = selected;
-                    getChatJS(contact_id);
+                    this.obsSaved = false;
+
+                    // Preseleccionar la píldora exacta si venía contact_id de un hermano específico
+                    const requestedInLinked = Array.isArray(selected.linked_contacts)
+                        && selected.linked_contacts.some(lc => Number(lc.id) === Number(contact_id));
+                    this.selectedPatientId = requestedInLinked
+                        ? Number(contact_id)
+                        : (Array.isArray(selected.linked_contacts) && selected.linked_contacts.length > 0
+                            ? Number(selected.linked_contacts[0].id)
+                            : Number(selected.id));
+
+                    getChatJS(selected.id, selected.linked_contact_ids);
 
                     this.$nextTick(() => {
                         initEmojiPicker();
@@ -614,7 +718,7 @@
                 },
                 setMessage(message) {
                     this.$bvModal.hide('modal-replies');
-                    message = message.replace("\{\{name\}\}", this.activeChat.name);
+                    message = message.replace("\{\{name\}\}", this.activeChat.display_name || this.activeChat.name);
                     message = message.replace("\{\{phone\}\}", this.activeChat.phone);
                     this.activeMessage = message;
                 },
@@ -701,6 +805,7 @@
                         }
                     }
                     this.activeChat = {};
+                    this.selectedPatientId = null;
                     this.conversationsShown = true;
                 },
                 openImageSelector() {
