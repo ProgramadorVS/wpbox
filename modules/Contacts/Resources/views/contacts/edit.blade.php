@@ -127,81 +127,6 @@
         color: #ffffff;
     }
 
-    /* Switches de Bots */
-    .ct-switch-row {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px;
-        padding: 11px 12px;
-        background: #f8fafc;
-        border: 1px solid var(--ct-border);
-        border-radius: 10px;
-        margin-bottom: 10px;
-    }
-
-    .ct-switch-row:last-child {
-        margin-bottom: 0;
-    }
-
-    .ct-switch-title {
-        font-size: 0.84rem;
-        font-weight: 700;
-        color: #1e293b;
-        display: block;
-        line-height: 1.2;
-    }
-
-    .ct-switch-sub {
-        font-size: 0.72rem;
-        color: #64748b;
-    }
-
-    .ct-switch {
-        position: relative;
-        display: inline-block;
-        width: 44px;
-        height: 24px;
-        flex-shrink: 0;
-        margin: 0;
-    }
-
-    .ct-switch input {
-        opacity: 0;
-        width: 0;
-        height: 0;
-    }
-
-    .ct-switch-slider {
-        position: absolute;
-        cursor: pointer;
-        inset: 0;
-        background-color: #cbd5e1;
-        transition: 0.2s;
-        border-radius: 24px;
-    }
-
-    .ct-switch-slider:before {
-        position: absolute;
-        content: "";
-        height: 18px;
-        width: 18px;
-        left: 3px;
-        bottom: 3px;
-        background-color: #ffffff;
-        transition: 0.2s;
-        border-radius: 50%;
-        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
-    }
-
-    .ct-switch input:checked + .ct-switch-slider {
-        background-color: var(--ct-primary);
-    }
-
-    .ct-switch input:checked + .ct-switch-slider:before {
-        transform: translateX(20px);
-    }
-
     /* Select2 integrado */
     .select2-container {
         width: 100% !important;
@@ -310,9 +235,6 @@
     $agentField = $byId['user_id'] ?? null;
     $selectedAgent = old('user_id', $agentField['value'] ?? '');
 
-    $botNormalChecked = (bool) ($byId['enabled_bot']['value'] ?? true);
-    $botAiChecked = (bool) ($byId['enabled_ai_bot']['value'] ?? true);
-
     $parts = preg_split('/\s+/', trim((string) $nameVal));
     $initials = strtoupper(substr($parts[0] ?? 'C', 0, 1) . substr($parts[1] ?? '', 0, 1));
 @endphp
@@ -336,7 +258,7 @@
     @endisset
 
     <div class="row">
-        <!-- Columna Izquierda: Avatar + Bots -->
+        <!-- Columna Izquierda: Avatar -->
         <div class="col-12 col-lg-4">
             <div class="ct-edit-card">
                 <div class="ct-edit-card-title">
@@ -355,34 +277,6 @@
                     </label>
                     <input type="file" name="avatar" id="avatar" accept="image/*" class="d-none">
                     <small class="text-muted">JPG o PNG (opcional)</small>
-                </div>
-            </div>
-
-            <div class="ct-edit-card">
-                <div class="ct-edit-card-title">
-                    <i class="bi bi-robot"></i> Respuestas Automáticas
-                </div>
-
-                <div class="ct-switch-row">
-                    <div>
-                        <span class="ct-switch-title">Bot Normal</span>
-                        <span class="ct-switch-sub">Habilitar respuestas automáticas</span>
-                    </div>
-                    <label class="ct-switch">
-                        <input type="checkbox" name="enabled_bot" id="enabled_bot" value="true" {{ $botNormalChecked ? 'checked' : '' }}>
-                        <span class="ct-switch-slider"></span>
-                    </label>
-                </div>
-
-                <div class="ct-switch-row">
-                    <div>
-                        <span class="ct-switch-title">Bot Inteligencia Artificial</span>
-                        <span class="ct-switch-sub">Habilitar respuestas con IA</span>
-                    </div>
-                    <label class="ct-switch">
-                        <input type="checkbox" name="enabled_ai_bot" id="enabled_ai_bot" value="true" {{ $botAiChecked ? 'checked' : '' }}>
-                        <span class="ct-switch-slider"></span>
-                    </label>
                 </div>
             </div>
         </div>
@@ -420,8 +314,8 @@
                 <div class="row">
                     @if($groupsField)
                     <div class="col-12 {{ $agentField ? 'col-md-7' : '' }} mb-3">
-                        <label for="groups" class="ct-edit-label">Grupos <span class="text-danger">*</span></label>
-                        <select name="groups[]" id="groups" class="ct-edit-select select2init" multiple required>
+                        <label for="groups" class="ct-edit-label">Grupos</label>
+                        <select name="groups[]" id="groups" class="ct-edit-select select2init" multiple>
                             @php
                                 $groupsData = $groupsField['data'] ?? [];
                                 foreach ($groupsData as $gId => $gName) {
@@ -479,7 +373,7 @@
             @endif
 
             <div class="ct-edit-footer">
-                <a href="{{ route('contacts.index') }}" class="btn btn-outline-secondary ct-btn-cancel">
+                <a href="{{ $setup['action_link'] ?? route('contacts.index') }}" class="btn btn-outline-secondary ct-btn-cancel">
                     <i class="bi bi-arrow-left mr-1"></i> {{ __('Cancelar') }}
                 </a>
                 @if (isset($setup['isupdate']))
@@ -566,7 +460,7 @@ document.addEventListener('DOMContentLoaded', function() {
 <script type="text/javascript">
 setTimeout(() => {
     $('.select2init').select2({
-        placeholder: 'Selecciona uno o más grupos'
+        placeholder: 'Selecciona uno o más grupos (opcional)'
     });
 }, 400);
 </script>

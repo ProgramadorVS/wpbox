@@ -15,8 +15,8 @@ class DiasSinCita extends Component
     protected $paginationTheme = 'bootstrap';
 
     public $doctor_id;
-    public $fechas_seleccionadas = ''; // Recibe 1 o varias fechas separadas por coma desde Flatpickr
-    public $tipo_bloqueo = 'todo_el_dia'; // todo_el_dia | manana | tarde | personalizado
+    public $fechas_seleccionadas = '';
+    public $tipo_bloqueo = 'todo_el_dia';
     public $hora_inicio = '11:00';
     public $hora_fin = '14:00';
     public $bloquea_vacunas = true;
@@ -24,6 +24,7 @@ class DiasSinCita extends Component
 
     public $filtro_doctor_id = '';
     public $mostrar_pasados = false;
+    public $companyLabels = [];
 
     public function boot(): void
     {
@@ -34,9 +35,19 @@ class DiasSinCita extends Component
 
     public function mount()
     {
-        $primerDoctor = Doctor::first();
-        if ($primerDoctor) {
-            $this->doctor_id = $primerDoctor->id;
+        $company = auth()->user()->company ?? null;
+        $singRaw = (string) ($company?->getConfig('label_responsable_name_singular', 'Doctor') ?: 'Doctor');
+        $plurRaw = (string) ($company?->getConfig('label_responsable_name_plural', 'Doctores') ?: 'Doctores');
+
+        $this->companyLabels = [
+            'singular' => mb_convert_case(mb_strtolower(trim($singRaw), 'UTF-8'), MB_CASE_TITLE, 'UTF-8'),
+            'plural' => mb_convert_case(mb_strtolower(trim($plurRaw), 'UTF-8'), MB_CASE_TITLE, 'UTF-8'),
+        ];
+
+        $doctoresActivos = Doctor::activos()->orderBy('name')->get();
+        if ($doctoresActivos->count() === 1) {
+            $this->doctor_id = $doctoresActivos->first()->id;
+            $this->filtro_doctor_id = $doctoresActivos->first()->id;
         }
     }
 
@@ -59,7 +70,7 @@ class DiasSinCita extends Component
             'tipo_bloqueo' => 'required|in:todo_el_dia,manana,tarde,personalizado',
             'motivo' => 'nullable|string|max:255',
         ], [
-            'doctor_id.required' => 'Selecciona un doctor.',
+            'doctor_id.required' => 'Selecciona un ' . strtolower($this->companyLabels['singular'] ?? 'doctor') . '.',
             'fechas_seleccionadas.required' => 'Selecciona al menos una fecha en el calendario.',
         ]);
 
@@ -75,8 +86,6 @@ class DiasSinCita extends Component
         }
 
         $companyId = session('company_id') ?? (auth()->user()->company_id ?? 6);
-
-        // Separar las fechas seleccionadas en el calendario (Flatpickr modo multiple separa por ", ")
         $fechasArray = array_filter(array_map('trim', explode(',', $this->fechas_seleccionadas)));
 
         if (empty($fechasArray)) {
@@ -92,7 +101,6 @@ class DiasSinCita extends Component
                 continue;
             }
 
-            // Si ya existe un bloqueo de todo el día para ese doctor en esa fecha, actualizarlo; si es por horas, crearlo
             if ($esTodoElDia) {
                 DiaSinCita::updateOrCreate(
                     [
@@ -145,7 +153,7 @@ class DiasSinCita extends Component
     public function render()
     {
         $companyId = session('company_id') ?? (auth()->user()->company_id ?? 6);
-        $doctores = Doctor::all();
+        $doctores = Doctor::activos()->orderBy('name')->get();
 
         $query = DiaSinCita::with('doctor')
             ->where('company_id', $companyId);

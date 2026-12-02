@@ -76,17 +76,20 @@
     ],
     "vendor_fields": [
         {
-            "separator": "Configuración de Envíos de Campañas",
-            "title": "Seleccione la manera de enviar las Campañas: si usas cron debes de ponerlo asi --> */5 * * * * curl -s https://movil.alever.mx/ejecutar-cola <--",
-            "key": "tipo_envio_campaña",
-            "ftype": "select",
-            "value": "normal",
-            "icon": "💬",
-            "admin_only": true,
-            "data": {
-                "normal": "Normal ( si son muchos mensajes, puede tardar en enviar y bloquear el sistema )",
-                "cron": "Cron ( requiere configurar un cron para que se envíen los mensajes programados )"
-            }
+            "separator": "Módulos por Compañía",
+            "title": "Habilitar módulo de Flows (Flowmaker)",
+            "key": "module_flows_enabled",
+            "ftype": "bool",
+            "value": false,
+            "icon": "🧩",
+            "admin_only": true
+        },
+        {
+            "title": "Habilitar módulo de Campañas",
+            "key": "module_campaigns_enabled",
+            "ftype": "bool",
+            "value": false,
+            "admin_only": true
         },
         {
             "separator": "Configuración de Chat",
@@ -226,6 +229,11 @@
                     "name": "Servicios y Precios",
                     "icon": "ni ni-tag text-info",
                     "route": "doctor_servicios.index"
+                },
+                {
+                    "name": "Doctores",
+                    "icon": "ni ni-single-02 text-primary",
+                    "route": "doctores.index"
                 }
             ]
         },
@@ -364,6 +372,11 @@
                     "name": "Servicios y Precios",
                     "icon": "ni ni-tag text-info",
                     "route": "doctor_servicios.index"
+                },
+                {
+                    "name": "Doctores",
+                    "icon": "ni ni-single-02 text-primary",
+                    "route": "doctores.index"
                 }
             ]
         }
@@ -420,6 +433,11 @@
                     "name": "Servicios y Precios",
                     "icon": "ni ni-tag text-info",
                     "route": "doctor_servicios.index"
+                },
+                {
+                    "name": "Doctores",
+                    "icon": "ni ni-single-02 text-primary",
+                    "route": "doctores.index"
                 }
             ]
         }

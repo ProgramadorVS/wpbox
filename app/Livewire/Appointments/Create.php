@@ -2,29 +2,27 @@
 
 namespace App\Livewire\Appointments;
 
-use App\Models\DiaSinCita;
-use Livewire\Attributes\On;
 use App\Models\Appointment;
-use Illuminate\Support\Facades\Validator;
-use Livewire\Component;
+use App\Models\DiaSinCita;
 use App\Models\Doctor;
+use App\Traits\AppointmentMessageTrait;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Validator;
+use Livewire\Attributes\On;
+use Livewire\Component;
 use Modules\Contacts\Models\Contact;
 use Modules\Wpbox\Models\Campaign;
-use App\Traits\AppointmentMessageTrait;
 
 class Create extends Component
 {
     use AppointmentMessageTrait;
 
-
-public function boot(): void
+    public function boot(): void
     {
         if (auth()->check() && ! auth()->user()->hasAgentMenuAccess('citas')) {
             abort(403);
         }
     }
-
 
     public $companyLabels = [];
     public $state = [
@@ -34,8 +32,8 @@ public function boot(): void
         'hora' => '',
         'horafin' => '',
         'note' => '',
-        'status_id' => 1, // Valor por defecto para 'Agendada'
-        'tipocita' => 1   // Valor por defecto para 'CITA'
+        'status_id' => 1,
+        'tipocita' => 1,
     ];
 
     public $doctor_id = null;
@@ -43,28 +41,113 @@ public function boot(): void
     public $contactResults = [];
     public $showContactResults = false;
     public $selectedContact = null;
+    public $doctorManejaVacunas = true;
 
-    // cuando se le da clic en el calendario
-    #[On('setSlotDateTime')]
-    public function setSlotDateTime($fecha = null, $hora = null)
+    // Estado del Message Box de empalme
+    public $confirmOverlap = false;
+    public $overlapDetails = [];
+
+    private function resetOverlapState(): void
     {
-        $this->state['fecha'] = $fecha;
-        $this->state['hora']  = $hora;
+        $this->confirmOverlap = false;
+        $this->overlapDetails = [];
+    }
 
-        if ($hora) {
-            $carbonHora = \Carbon\Carbon::createFromFormat('H:i', $hora);
-
-            // 1. Calcular hora fin (+20 min)
-            $this->state['horafin'] = $carbonHora->copy()->addMinutes(20)->format('H:i');
-
-            // 2. Asignar tipo de cita basado en la hora (0-23)
-            $this->state['tipocita'] = match ($carbonHora->hour) {
-                14 => 2, // 14:00 - 14:59 -> Alergoide
-                15 => 3, // 15:00 - 15:59 -> Acuosa
-                16 => 4, // 16:00 - 16:59 -> Oral
-                default => 1, // Cualquier otra hora -> Normal
-            };
+    private function syncDoctorCapabilities(?int $doctorId = null): void
+    {
+        $id = $doctorId ?: (int) ($this->state['doctor_id'] ?? 0);
+        if ($id > 0) {
+            $doctor = Doctor::find($id);
+            if ($doctor) {
+                $this->doctorManejaVacunas = (bool) $doctor->maneja_vacunas;
+                if (! $this->doctorManejaVacunas && (int) ($this->state['tipocita'] ?? 1) > 1) {
+                    $this->state['tipocita'] = 1;
+                }
+                return;
+            }
         }
+
+        $company = auth()->user()->company ?? null;
+        $this->doctorManejaVacunas = $company ? ($company->getGiroKey() === 'medico') : true;
+    }
+
+    private function getDoctorDuracionMinutos(?int $doctorId = null): int
+    {
+        $id = $doctorId ?: (int) ($this->state['doctor_id'] ?? 0);
+        if ($id > 0) {
+            $doctor = Doctor::find($id);
+            if ($doctor) {
+                return $doctor->getDuracionMinutos();
+            }
+        }
+
+        return 20;
+    }
+
+    private function recalcularHoraFin(): void
+    {
+        if ((int) ($this->state['tipocita'] ?? 1) !== 1) {
+            return;
+        }
+
+        $hora = trim((string) ($this->state['hora'] ?? ''));
+        if ($hora === '') {
+            return;
+        }
+
+        try {
+            $horaInicio = Carbon::createFromFormat('H:i', substr($hora, 0, 5));
+            $duracion = $this->getDoctorDuracionMinutos();
+            $this->state['horafin'] = $horaInicio->copy()->addMinutes($duracion)->format('H:i');
+        } catch (\Throwable $e) {
+            // Mantener valor actual si el formato está incompleto
+        }
+    }
+
+    #[On('setSlotDateTime')]
+    public function setSlotDateTime($fecha = null, $hora = null, $tipocita = null, $doctor_id = null)
+    {
+        // Limpiar estado previo por completo antes de abrir el modal
+        $this->state['contact_id'] = '';
+        $this->state['note'] = '';
+        $this->state['status_id'] = 1;
+        $this->contactSearch = '';
+        $this->contactResults = [];
+        $this->showContactResults = false;
+        $this->selectedContact = null;
+        $this->resetOverlapState();
+        $this->resetErrorBag();
+        $this->clearValidation();
+
+        if ($doctor_id !== null && $doctor_id !== '') {
+            $this->state['doctor_id'] = $doctor_id;
+        } elseif (empty($this->state['doctor_id'])) {
+            $doctoresActivos = Doctor::activos()->orderBy('name')->get();
+            $this->state['doctor_id'] = $doctoresActivos->count() === 1 ? $doctoresActivos->first()->id : '';
+        }
+
+        $this->state['fecha'] = $fecha ?: '';
+        $this->syncDoctorCapabilities();
+
+        if ($tipocita !== null && (int) $tipocita > 1 && $this->doctorManejaVacunas) {
+            $this->state['tipocita'] = (int) $tipocita;
+            $this->state['hora'] = '23:59';
+            $this->state['horafin'] = '23:59';
+        } else {
+            $this->state['tipocita'] = 1;
+            $this->state['hora'] = $hora ?: '';
+            $this->state['horafin'] = '';
+            $this->recalcularHoraFin();
+        }
+
+        // Abrir el modal en el cliente solo cuando el estado ya está 100% listo
+        $this->dispatch('open-create-modal');
+    }
+
+    public function cerrarModal(): void
+    {
+        $this->resetForm();
+        $this->dispatch('close-create-modal');
     }
 
     #[On('eliminar-cita')]
@@ -91,47 +174,64 @@ public function boot(): void
         }
     }
 
-    // cuando se cierra el calendario se tiene que limpiar los controles
     #[On('reset-form')]
     public function resetForm()
     {
         $this->state['contact_id'] = '';
         $this->state['note'] = '';
-        $this->state['status_id'] = 1; // Valor por defecto
+        $this->state['status_id'] = 1;
 
         $this->contactSearch = '';
         $this->contactResults = [];
         $this->showContactResults = false;
         $this->selectedContact = null;
-        $this->resetErrorBag();
-        $this->clearValidation();
+        $this->resetOverlapState();
+        $this->resetErrorBag();$this->clearValidation();
     }
 
-    // cuando cambia el campo de hora para agregar 20 min
+    public function updatedStateFecha($value)
+    {
+        $this->resetOverlapState();
+    }
+
     public function updatedStateHora($value)
     {
-        if (!empty($value)) {
-            // Convertir a objeto DateTime
-            $horaInicio = \Carbon\Carbon::createFromFormat('H:i', $value);
+        $this->resetOverlapState();$this->recalcularHoraFin();
+    }
 
-            // Sumar 20 minutos
-            $horaFin = $horaInicio->addMinutes(20)->format('H:i');
+    public function updatedStateDoctorId($value)
+    {
+        $this->resetOverlapState();$this->syncDoctorCapabilities((int) $value);$this->recalcularHoraFin();
+    }
 
-            // Actualizar el modelo
-            $this->state['horafin'] = $horaFin;
+    public function updatedStateTipocita($value)
+    {
+        $this->resetOverlapState();
+        if ((int) $value === 1) {
+            if ($this->state['hora'] === '23:59') {
+                $this->state['hora'] = '';$this->state['horafin'] = '';
+            } else {
+                $this->recalcularHoraFin();
+            }
+        } else {
+            $this->state['hora'] = '23:59';$this->state['horafin'] = '23:59';
         }
     }
 
-    // evento load por primera vez
-    public function mount($fecha = null, $hora = null)
+    public function mount($fecha = null,$hora = null)
     {
-        $this->state['doctor_id'] = Doctor::first()->id ?? null;
-        $this->state['tipocita'] = 1;
+        $doctoresActivos = Doctor::activos()->orderBy('name')->get();
+        $this->state['doctor_id'] =$doctoresActivos->count() === 1 ? $doctoresActivos->first()->id : '';$this->state['tipocita'] = 1;
+        $this->syncDoctorCapabilities();
 
-        if ($fecha) $this->state['fecha'] = $fecha;
-        if ($hora) $this->state['hora'] = $hora;
+        if ($fecha) {
+            $this->state['fecha'] =$fecha;
+        }
+        if ($hora) {
+            $this->state['hora'] =$hora;
+            $this->recalcularHoraFin();
+        }
 
-        // Obtener labels personalizados solo una vez
         $company = auth()->user()->company;
         $this->companyLabels = [
             'label_contact_name_full' => $company?->getConfig('label_contact_name_full', 'NOMBRE DEL PACIENTE'),
@@ -146,51 +246,90 @@ public function boot(): void
     #[On('setDoctorId')]
     public function setDoctorId($doctor_id)
     {
-        $this->state['doctor_id'] = $doctor_id;
+        $this->resetOverlapState();
+        $this->state['doctor_id'] =$doctor_id;
+        $this->syncDoctorCapabilities((int) $doctor_id);$this->recalcularHoraFin();
     }
 
-    // cuando se cambia el paciente
     public function updatedContactSearch($value)
     {
-        $value = trim($value);
-        
-        if (strlen($value) > 2) {
-            $this->contactResults = Contact::where('name', 'like', '%' . $value . '%')
-                ->orderBy('name')
-                ->limit(100)
-                ->get()
-                ->toArray();
+        $this->state['contact_id'] = '';$this->selectedContact = null;
 
-            $this->showContactResults = count($this->contactResults) > 0;
-        } else {
-            $this->contactResults = [];
-            $this->showContactResults = false;
+        $term = trim((string)$value);
+        if (mb_strlen($term, 'UTF-8') < 2) {
+            $this->contactResults = [];$this->showContactResults = false;
+            return;
         }
+
+        $tokens = preg_split('/\s+/',$term, -1, PREG_SPLIT_NO_EMPTY);
+
+        $query = Contact::query()
+            ->select(['id', 'name', 'phone', 'expediente', 'esprimeravez']);
+
+        $query->where(function ($q) use ($tokens, $term) {$q->where(function ($nameQ) use ($tokens) {
+                foreach ($tokens as$tok) {
+                    $nameQ->where('name', 'like', '%' .$tok . '%');
+                }
+            })
+            ->orWhere('phone', 'like', '%' . $term . '%')
+            ->orWhere('expediente', 'like', '%' . $term . '%');
+        });
+
+        $this->contactResults =$query
+            ->orderBy('name')
+            ->limit(25)
+            ->get()
+            ->toArray();
+
+        $this->showContactResults = true;
     }
 
     public function selectContact($contactId)
     {
-        $this->selectedContact = Contact::find($contactId);
-        $this->state['contact_id'] = $contactId;
-        $this->contactSearch = $this->selectedContact->name;
-        $this->showContactResults = false;
+        $contact = Contact::select(['id', 'name', 'phone', 'expediente', 'esprimeravez'])->find($contactId);
+        if (! $contact) {
+            return;
+        }
 
-        if ($this->selectedContact->esprimeravez == 1) {
-            $this->state['note'] = "PRIMERA VEZ " . $this->state['note'];
+        $this->selectedContact =$contact->toArray();
+        $this->state['contact_id'] =$contact->id;
+        $this->contactSearch =$contact->name;
+        $this->contactResults = [];$this->showContactResults = false;
+        $this->resetErrorBag(['state.datos', 'contact_id']);
+
+        if ((int) ($contact->esprimeravez ?? 0) === 1 && ! str_contains(strtoupper((string) $this->state['note']), 'PRIMERA VEZ')) {
+            $this->state['note'] = trim('PRIMERA VEZ ' .$this->state['note']);
         }
     }
 
     public function clearContact()
     {
-        $this->state['contact_id'] = '';
-        $this->selectedContact = null;
+        $this->state['contact_id'] = '';$this->selectedContact = null;
         $this->contactSearch = '';
+        $this->contactResults = [];$this->showContactResults = false;
+    }
+
+    public function cancelarEmpalme(): void
+    {
+        $this->resetOverlapState();
+    }
+
+    public function confirmarEmpalme(): void
+    {
+        $this->create(true);
     }
 
     #[On('crear-cita')]
-    public function create()
+    public function create(bool $forceOverlap = false)
     {
-        // Validación manual con mensajes personalizados
+        $this->resetErrorBag();
+
+        $tipoCitaSeleccionada = (int) ($this->state['tipocita'] ?? 1);
+        if ($tipoCitaSeleccionada === 1 && ! empty($this->state['hora']) && ! empty($this->state['doctor_id'])) {$this->recalcularHoraFin();
+        } elseif ($tipoCitaSeleccionada > 1) {
+            $this->state['hora'] = '23:59';$this->state['horafin'] = '23:59';
+        }
+
         $validator = Validator::make($this->state, [
             'doctor_id' => 'required',
             'contact_id' => 'required|exists:contacts,id',
@@ -200,10 +339,9 @@ public function boot(): void
             'horafin' => 'required',
             'note' => 'nullable',
         ], [
-            // Mensajes personalizados
-            'doctor_id.required' => 'El campo Doctor es obligatorio.',
-            'contact_id.required' => 'El campo Paciente es obligatorio.',
-            'contact_id.exists' => 'El paciente seleccionado no es válido.',
+            'doctor_id.required' => 'El campo ' . ($this->companyLabels['label_responsable_name_singular'] ?? 'Doctor') . ' es obligatorio.',
+            'contact_id.required' => 'Selecciona un ' . strtolower($this->companyLabels['label_contact_name_singular'] ?? 'paciente') . ' de la lista.',
+            'contact_id.exists' => 'El contacto seleccionado no es válido.',
             'fecha.required' => 'El campo Fecha es obligatorio.',
             'fecha.date' => 'La fecha debe tener un formato válido.',
             'hora.required' => 'El campo Hora de inicio es obligatorio.',
@@ -211,199 +349,167 @@ public function boot(): void
             'tipocita.required' => 'Debe seleccionar un tipo de cita.',
         ]);
 
-        if ($validator->fails()) {
-            foreach ($validator->errors()->all() as $error) {
-                $this->addError('state.datos', $error);
+        if ($validator->fails()) {$this->resetOverlapState();
+            foreach ($validator->errors()->all() as$error) {
+                $this->addError('state.datos',$error);
             }
             return;
         }
 
-        // --- VALIDACIÓN DE DÍAS Y HORARIOS SIN CITA DEL DOCTOR ---
         $companyId = session('company_id') ?? (auth()->user()->company_id ?? 6);
-        $doctorId = (int) $this->state['doctor_id'];
-        $fechaCita = $this->state['fecha'];
-        $tipoCitaSeleccionada = (int) $this->state['tipocita'];
+        $doctorId = (int) $this->state['doctor_id'];$fechaCita = $this->state['fecha'];$doctor = Doctor::find($doctorId);$duracionMinutos = $doctor ? $doctor->getDuracionMinutos() : 20;
 
+        // 1. Validar horario / día habilitado del doctor
+        if ($doctor) {
+            if ($tipoCitaSeleccionada === 1) {$validacionTurno = $doctor->validarHorarioCita($fechaCita, $this->state['hora'],$this->state['horafin']);
+                if (! $validacionTurno['ok']) {$this->resetOverlapState();
+                    $this->addError('state.hora',$validacionTurno['mensaje']);
+                    $this->addError('state.datos',$validacionTurno['mensaje']);
+                    return;
+                }
+            } else {
+                // Para vacunas: validar contra los días de vacunas configurados (independiente de si da consulta)
+                if (! $doctor->aceptaVacunasEnFecha($fechaCita)) {
+                    $this->resetOverlapState();$this->addError('state.datos', 'Este responsable no tiene habilitada la aplicación de vacunas para ese día.');
+                    return;
+                }
+            }
+        }
+
+        // 2. Validación de Días / Horarios Sin Cita
         if ($tipoCitaSeleccionada > 1) {
-            // Si es cita de Vacuna (2, 3, 4), verificamos si el día está bloqueado con suspensión de vacunas
-            $bloqueoVacuna = DiaSinCita::where('company_id', $companyId)
+            $bloqueoVacuna = DiaSinCita::where('company_id',$companyId)
                 ->where('doctor_id', $doctorId)
                 ->whereDate('fecha', $fechaCita)
                 ->where('bloquea_vacunas', 1)
                 ->where('todo_el_dia', 1)
                 ->first();
 
-            if ($bloqueoVacuna) {
-                $motivoStr = $bloqueoVacuna->motivo ?: 'DÍA INHÁBIL';
+            if ($bloqueoVacuna) {$this->resetOverlapState();
+                $motivoStr =$bloqueoVacuna->motivo ?: 'DÍA INHÁBIL';
                 $this->addError('state.hora', "No se puede agendar vacuna en esta fecha ({$motivoStr}).");
                 $this->addError('state.datos', "No se puede agendar vacuna en esta fecha ({$motivoStr}).");
                 return;
             }
         } else {
-            // Si es Consulta Normal (1), verificamos tanto bloqueo de día completo como rango de horas
-            $bloqueoConsulta = DiaSinCita::estaHoraBloqueada($doctorId, $fechaCita, $this->state['hora'], $companyId);
+            $bloqueoConsulta = DiaSinCita::estaHoraBloqueada($doctorId, $fechaCita,$this->state['hora'], $companyId,$duracionMinutos);
 
-            if ($bloqueoConsulta) {
-                $motivoStr = $bloqueoConsulta->motivo ?: 'HORARIO INHÁBIL';
-                $this->addError('state.hora', "No se puede agendar: Día u horario sin cita para este doctor ({$motivoStr}).");
-                $this->addError('state.datos', "No se puede agendar: Día u horario sin cita para este doctor ({$motivoStr}).");
+            if ($bloqueoConsulta) {$this->resetOverlapState();
+                $motivoStr =$bloqueoConsulta->motivo ?: 'HORARIO INHÁBIL';
+                $this->addError('state.hora', "No se puede agendar: Día u horario sin cita ({$motivoStr}).");
+                $this->addError('state.datos', "No se puede agendar: Día u horario sin cita ({$motivoStr}).");
                 return;
             }
         }
-        // --- FIN VALIDACIÓN DÍAS SIN CITA ---
 
-        // PROCESO PARA PONER LAS VACUNAS EN EL HORARIO INDICADO CON EL CICLO DE 3 CITAS
-        // 1. Definimos las horas base por tipo de cita en un array para evitar múltiples 'case'
-        $baseHours = [
-            2 => '14:00', // Alergoide
-            3 => '15:00', // Acuosa
-            4 => '16:00', // Oral
-        ];
-
-        // Solo procedemos si el tipo seleccionado está en nuestra configuración (ignora tipo 1)
-        if (isset($baseHours[$this->state['tipocita']])) {
-
-            // Validar que tengamos fecha antes de consultar
-            if (empty($this->state['fecha'])) {
-                return; 
-            }
-
-            // 2. Contamos cuántas citas de ESTE tipo existen ya en ESA fecha
-            $count = Appointment::whereDate('fecha', $this->state['fecha'])
-                        ->where('tipocita', $this->state['tipocita'])
-                        ->count();
-
-            // 3. Lógica del Ciclo (Módulo 3)
-            $slotIndex = $count % 3; 
-            $minutesToAdd = $slotIndex * 20;
-
-            // 4. Calculamos la hora exacta
-            $horaBase = Carbon::createFromFormat('H:i', $baseHours[$this->state['tipocita']]);
-            
-            $horaInicio = $horaBase->copy()->addMinutes($minutesToAdd);
-            $horaFin = $horaInicio->copy()->addMinutes(20);
-
-            // 5. Asignamos al estado
-            $this->state['hora'] = $horaInicio->format('H:i');
-            $this->state['horafin'] = $horaFin->format('H:i');
-        }
-
-        // si la cita es de tipo vacuna se asigna hora fija y no se valida duplicidad de hora sino de paciente
-        if ($this->state['tipocita'] > 1) {
-            // Validar conflicto de citas solo de la MISMA vacuna y paciente ese día
-            $exists = Appointment::where('doctor_id', $this->state['doctor_id'])
-                ->where('fecha', $this->state['fecha'])
+        // 3. Validación de duplicidad / empalme (con confirmación manual para consultas normales)
+        if ($tipoCitaSeleccionada > 1) {
+            $exists = Appointment::where('doctor_id',$doctorId)
+                ->whereDate('fecha', $fechaCita)
                 ->where('contact_id', $this->state['contact_id'])
-                ->where('tipocita', $this->state['tipocita'])   
+                ->where('tipocita', $tipoCitaSeleccionada)
+                ->where('status_id', '<>', 3)
                 ->exists();
 
-            if ($exists) {
-                // se sale si encuentra un duplicado (por si se manda 2 veces el codigo)
+            if ($exists) {$this->addError('state.datos', 'Este paciente ya tiene agendada esa misma vacuna para este día.');
                 return;
             }
-        } else {
-            // si la cita es normal sí se valida duplicidad de horario
-            $exists = Appointment::where('doctor_id', $this->state['doctor_id'])
-                ->where('fecha', $this->state['fecha'])
-                ->where('hora', $this->state['hora'])
-                ->where('status_id', '<>', 3) // cancelado
-                ->exists();
+        } elseif (! $forceOverlap) {
+            $horaIniStr = Carbon::createFromFormat('H:i', substr((string)$this->state['hora'], 0, 5))->format('H:i:s');
+            $horaFinStr = Carbon::createFromFormat('H:i', substr((string)$this->state['horafin'], 0, 5))->format('H:i:s');
 
-            if ($exists) {
-                $this->addError('state.hora', 'Ya existe una cita agendada para este doctor a esa hora.');
+            $overlapping = Appointment::with('contact:id,name')
+                ->where('doctor_id', $doctorId)
+                ->whereDate('fecha', $fechaCita)
+                ->where('tipocita', 1)
+                ->where('status_id', '<>', 3)
+                ->whereRaw('TIME(hora) < TIME(?) AND TIME(horafin) > TIME(?)', [$horaFinStr,$horaIniStr])
+                ->orderBy('hora')
+                ->get();
+
+            if ($overlapping->isNotEmpty()) {$this->overlapDetails = $overlapping->map(function ($cita) {
+                    $statusLabel = match ((int)$cita->status_id) {
+                        2 => 'Confirmada',
+                        default => 'Agendada',
+                    };
+
+                    return [
+                        'paciente' => $cita->contact?->name ?? 'Sin nombre',
+                        'horario' => substr((string) $cita->hora, 0, 5) . ' - ' . substr((string) $cita->horafin, 0, 5),
+                        'status' =>$statusLabel,
+                    ];
+                })->toArray();
+
+                $this->confirmOverlap = true;
                 return;
             }
         }
 
+        $this->resetOverlapState();
         Appointment::create($this->state);
 
         $this->dispatch('cita-creada');
 
         $this->dispatch('notify',
             type: 'success',
-            message: 'Cita creada exitosamente'
+            message: $forceOverlap ? 'Cita empalmada creada exitosamente' : 'Cita creada exitosamente'
         );
     }
 
     public function render()
     {
-        $data = [
-            'doctors' => Doctor::orderBy('name')->get()
-        ];
-
-        return view('livewire.appointments.create', $data);
+        return view('livewire.appointments.create', [
+            'doctors' => Doctor::activos()->orderBy('name')->get(),
+        ]);
     }
 
-    // PARA MANDAR MENSAJE
-    // dando clic en el boton de whats, pasando el id de la cita
-    // FUNCION QUE SE MANDA DESDE LA VISTA PARA MANDAR MENSAJE ( SE AGREGA EN LA TABLA )
     #[On('mandar-whats')]
     public function mandarWhats($id)
-    {       
-        // OBTENGO EL tipocita de LA CITA donde 
-        // 1 es normal y lo demas es vacuna
-        // entonces si es normal checo si existe la plantilla con hasCitaAgenda
-        // si es vacuna checo si existe la plantilla con hasCitaVacuna
-
-        $tipocita = Appointment::where('id', $id)->value('tipocita');
+    {
+        $tipocita = Appointment::where('id',$id)->value('tipocita');
 
         try {
             if ($tipocita == 1) {
-                // AQUI PARA AGREGAR EL MENSAJE DE AGENDADO      
-                // validacion de que existan las plantillas y campañas automaticas
                 if (Campaign::hasCitaAgenda()) {
                     $campaña_id = Campaign::getCitaAgendaIdSafe();
                 } else {
-                    $this->dispatch('cita-creada'); // PARA CERRAR EL MODAL
-                    $this->dispatch('notify', type: 'error', message: 'No existe plantilla.- Configure una campaña para mensajes de Aviso de Agenda');
+                    $this->dispatch('cita-creada');$this->dispatch('notify', type: 'error', message: 'No existe plantilla.- Configure una campaña para mensajes de Aviso de Agenda');
                     return;
                 }
 
-                // aqui para agregar el RECORDATORIO
                 if (Campaign::hasCitaRecuerda()) {
                     $campaña_Recorda_id = Campaign::getCitaRecuerdaIdSafe();
                 } else {
-                    $this->dispatch('cita-creada'); // PARA CERRAR EL MODAL
-                    $this->dispatch('notify', type: 'error', message: 'No existe plantilla.- Configure una campaña para mensajes de Recordatorio de Cita');
+                    $this->dispatch('cita-creada');$this->dispatch('notify', type: 'error', message: 'No existe plantilla.- Configure una campaña para mensajes de Recordatorio de Cita');
                     return;
                 }
             } else {
                 if (Campaign::hasCitaVacuna()) {
                     $campaña_id = Campaign::getCitaAgendaVacunaIdSafe();
                 } else {
-                    $this->dispatch('cita-creada'); // PARA CERRAR EL MODAL
-                    $this->dispatch('notify', type: 'error', message: 'No existe plantilla.- Configure una campaña para mensajes de Aviso de Vacuna');
+                    $this->dispatch('cita-creada');$this->dispatch('notify', type: 'error', message: 'No existe plantilla.- Configure una campaña para mensajes de Aviso de Vacuna');
                     return;
                 }
 
-                // aqui para agregar el RECORDATORIO
                 if (Campaign::hasCitaRecuerdaVacuna()) {
                     $campaña_Recorda_id = Campaign::getCitaAgendaVacunaIdSafe();
                 } else {
-                    $this->dispatch('cita-creada'); // PARA CERRAR EL MODAL
-                    $this->dispatch('notify', type: 'error', message: 'No existe plantilla.- Configure una campaña para mensajes de Recordatorio de Cita');
+                    $this->dispatch('cita-creada');$this->dispatch('notify', type: 'error', message: 'No existe plantilla.- Configure una campaña para mensajes de Recordatorio de Cita');
                     return;
                 }
             }
 
-            // manda a llamar a la funcion desde un TRAIT que es como un modulo generico para tener funciones esta en 
-            // app/Traits/AppointmentMessageTrait.php
-            // este mensaje se manda en automatico sin cron ni nada
-            $this->AgregarMensaje($id, $campaña_id, 1); // de agenda
+            $this->AgregarMensaje($id,$campaña_id, 1);
+            $this->AgregarMensaje($id,$campaña_Recorda_id, 2);
 
-            // este se cambia por un cron que debe de estar en el server por cada hora que apunta a sendSchuduledMessagesConfirm
-            $this->AgregarMensaje($id, $campaña_Recorda_id, 2); // de recordatorio
-
-            $this->dispatch('cita-creada'); // PARA CERRAR EL MODAL
+            $this->dispatch('cita-creada');
 
             $this->dispatch('notify',
                 type: 'success',
                 message: 'El mensaje ha sido enviado.'
             );
-
-        } catch (\Exception $e) {
-            $this->dispatch('cita-creada'); // PARA CERRAR EL MODAL
-            $this->dispatch('notify', type: 'error', message: 'Error al enviar el mensaje: ' . $e->getMessage());
+        } catch (\Exception $e) {$this->dispatch('cita-creada');
+            $this->dispatch('notify', type: 'error', message: 'Error al enviar el mensaje: ' .$e->getMessage());
         }
     }
 }

@@ -47,8 +47,14 @@
                 font-size: 0.9rem !important;
             }
 
-            .swal2-small-text .swal2-confirm {
-                font-size: 0.9rem !important;
+            .swal2-small-text .swal2-confirm,
+            .swal2-small-text .swal2-cancel {
+                font-size: 0.88rem !important;
+                border-radius: 8px !important;
+            }
+
+            .swal2-container {
+                z-index: 10090 !important;
             }
 
             /* para los margenes de los lados del card */
@@ -428,7 +434,7 @@
                 }
             }
 
-/* === ENCABEZADO COMPACTO Y FIJO GLOBAL EN MÓVIL (< 768px, PC intacto) === */
+            /* === ENCABEZADO COMPACTO Y FIJO GLOBAL EN MÓVIL (< 768px, PC intacto) === */
             @media (max-width: 767.98px) {
                 #sidenav-main {
                     position: fixed !important;
@@ -597,22 +603,142 @@
 
         @livewireScripts
 
-        <!-- Sweet Alert -->
+        <!-- SweetAlert2 + Helpers Globales + Interceptor de wire:confirm -->
+        <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
         <script>
+            // 1. Alerta simple (reemplaza alert() nativo)
+            window.sysAlert = function (message, type = 'info', title = '') {
+                return Swal.fire({
+                    icon: type,
+                    title: title || message,
+                    text: title ? message : '',
+                    showConfirmButton: true,
+                    customClass: { popup: 'swal2-small-text' },
+                    confirmButtonColor: '#00a884',
+                    confirmButtonText: 'Aceptar',
+                    allowOutsideClick: false,
+                    allowEscapeKey: true
+                });
+            };
+
+            // 2. Confirmación estándar con Promesa (reemplaza confirm() nativo en JS)
+            window.sysConfirm = function (options) {
+                const opts = typeof options === 'string' ? { text: options } : (options || {});
+                const isDanger = (opts.icon === 'warning' || opts.danger === true);
+
+                return Swal.fire({
+                    icon: opts.icon || 'warning',
+                    title: opts.title || '¿Estás seguro?',
+                    text: opts.text || '',
+                    showCancelButton: true,
+                    reverseButtons: true,
+                    customClass: { popup: 'swal2-small-text' },
+                    confirmButtonColor: opts.confirmColor || (isDanger ? '#dc2626' : '#00a884'),
+                    cancelButtonColor: '#64748b',
+                    confirmButtonText: opts.confirmText || 'Sí, continuar',
+                    cancelButtonText: opts.cancelText || 'Cancelar',
+                    allowOutsideClick: false
+                }).then((result) => !!result.isConfirmed);
+            };
+
+            // 3. Helper para enlaces/botones HTML con href o formulario padre
+            window.sysConfirmLink = function (event, el, message, options) {
+                if (event) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                }
+
+                const opts = Object.assign({
+                    title: '¿Estás seguro?',
+                    text: message || 'Esta acción no se puede deshacer.',
+                    icon: 'warning',
+                    confirmText: 'Sí, continuar'
+                }, options || {});
+
+                window.sysConfirm(opts).then((confirmed) => {
+                    if (!confirmed || !el) return;
+                    const href = el.getAttribute('href');
+                    if (href && href !== '#' && !href.startsWith('javascript:')) {
+                        window.location.href = href;
+                        return;
+                    }
+                    const form = el.closest('form');
+                    if (form) {
+                        form.submit();
+                    }
+                });
+
+                return false;
+            };
+
+// 4. Interceptor global para todos los botones con wire:confirm en Livewire 3
+            document.addEventListener('click', function (e) {
+                const target = e.target.closest('[wire\\:confirm]');
+                if (!target) return;
+
+                e.preventDefault();
+                e.stopImmediatePropagation();
+
+                const rawMsg = target.getAttribute('wire:confirm') || '¿Estás seguro de realizar esta acción?';
+                const parts = rawMsg.split(/\?\s+/);
+                const title = parts.length > 1 ? (parts[0] + '?') : '¿Estás seguro?';
+                const text = parts.length > 1 ? parts.slice(1).join(' ') : rawMsg;
+
+                window.sysConfirm({
+                    title: title,
+                    text: text,
+                    icon: 'warning',
+                    confirmText: 'Sí, eliminar'
+                }).then((confirmed) => {
+                    if (!confirmed) return;
+
+                    // Ejecutar la acción de Livewire directamente sin re-disparar target.click()
+                    const wireClick = target.getAttribute('wire:click') || target.getAttribute('wire:click.prevent');
+                    const wireRoot = target.closest('[wire\\:id]');
+
+                    if (wireClick && wireRoot && window.Livewire) {
+                        const component = window.Livewire.find(wireRoot.getAttribute('wire:id'));
+                        if (component) {
+                            const match = wireClick.match(/^([a-zA-Z0-9_]+)\((.*)\)$/);
+                            if (match) {
+                                const method = match[1];
+                                const rawArgs = match[2].trim();
+                                const args = rawArgs === ''
+                                    ? []
+                                    : JSON.parse('[' + rawArgs.replace(/'/g, '"') + ']');
+                                component.call(method, ...args);
+                            } else {
+                                component.call(wireClick);
+                            }
+                            return;
+                        }
+                    }
+
+                    // Fallback si no es wire:click directo
+                    const prevConfirm = window.confirm;
+                    window.confirm = function () { return true; };
+                    try {
+                        target.click();
+                    } finally {
+                        window.confirm = prevConfirm;
+                    }
+                });
+            }, true);
+
+            // 5. Listeners de notificaciones Livewire
             Livewire.on('notify', ({ type, message }) => {
                 Swal.fire({
                     icon: type,
                     title: message,
                     showConfirmButton: true,
-                    customClass: 'swal2-small-text',
+                    customClass: { popup: 'swal2-small-text' },
+                    confirmButtonColor: '#00a884',
                     confirmButtonText: 'Aceptar',
                     allowOutsideClick: false,
                     allowEscapeKey: false
                 });
             });
-        </script>
-        <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-        <script>
+
             Livewire.on('notify2', ({ type, message }) => {
                 Swal.fire({
                     toast: true,

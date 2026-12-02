@@ -550,12 +550,12 @@
         flex-shrink: 0;
     }
 
-/* Asegurar que SweetAlert2 quede siempre por encima de la ficha */
+    /* Asegurar que SweetAlert2 quede siempre por encima de la ficha */
     .swal2-container {
         z-index: 2000 !important;
     }
 
-/* Ajustes Móvil (< 768px) */
+    /* Ajustes Móvil (< 768px) */
     @media (max-width: 767.98px) {
         .ct-filter-card {
             padding: 12px;
@@ -895,7 +895,6 @@
                 'groups' => $grpNames,
                 'agent' => $item->user ? $item->user->name : 'Sin asignar',
                 'enabled_bot' => (int) ($item->enabled_bot ?? 0),
-                'enabled_ai_bot' => (int) ($item->enabled_ai_bot ?? 0),
                 'custom_fields' => $customData,
                 'appointments' => $citasData,
                 'chat_url' => $canOpenChat ? route('chat.index', ['contact_id' => $item->id]) : null,

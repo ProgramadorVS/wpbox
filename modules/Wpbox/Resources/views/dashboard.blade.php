@@ -310,6 +310,55 @@
         white-space: nowrap;
     }
 
+    /* Fila compacta de chips por siglas de responsable */
+    .wp-doc-chips-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+        margin-bottom: 12px;
+    }
+    .wp-doc-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 3px 10px;
+        border-radius: 999px;
+        font-size: 0.72rem;
+        font-weight: 700;
+        background: #f8fafc;
+        border: 1px solid #cbd5e1;
+        color: #334155;
+        cursor: pointer;
+        transition: all 0.15s ease;
+        white-space: nowrap;
+    }
+    .wp-doc-chip:hover {
+        border-color: #00a884;
+        color: #00a884;
+        background: #ffffff;
+    }
+    .wp-doc-chip.active {
+        background: #ecfdf5;
+        border-color: #00a884;
+        color: #047857;
+        box-shadow: 0 1px 4px rgba(0, 168, 132, 0.16);
+    }
+    .wp-doc-chip-count {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 999px;
+        padding: 0 6px;
+        font-size: 0.68rem;
+        font-weight: 800;
+        color: #0f172a;
+    }
+    .wp-doc-chip.active .wp-doc-chip-count {
+        background: #00a884;
+        border-color: #00a884;
+        color: #ffffff;
+    }
+
     /* Mini-tarjetas interactivas de totales debajo de la gráfica de barras */
     .wp-bar-summary-grid {
         display: grid;
@@ -500,7 +549,9 @@
     $consultasTrend = (int) ($wpbox['consultas_trend'] ?? 0);
     $vacunasTrend = (int) ($wpbox['vacunas_trend'] ?? 0);
     $doctors = $wpbox['doctors'] ?? [];
+    $defaultDoctorId = $wpbox['default_doctor_id'] ?? null;
     $responsableLabel = $wpbox['responsable_label'] ?? 'Doctor';
+    $responsableLabelPlural = $wpbox['responsable_label_plural'] ?? 'Doctores';
     $initialChart = $wpbox['initial_chart'] ?? [];
     $todayAppointments = $wpbox['today_appointments'] ?? [];
     $currentMonth = $wpbox['current_month'] ?? date('Y-m');
@@ -707,7 +758,7 @@
             </div>
 
             <!-- Barra de filtros secundarios (Navegador de rango + Doctor + Tipo + Total + Apilado) -->
-            <div class="d-flex flex-wrap align-items-center justify-content-between mb-3" style="gap: 8px;">
+            <div class="d-flex flex-wrap align-items-center justify-content-between mb-2" style="gap: 8px;">
                 <div class="d-flex flex-wrap align-items-center" style="gap: 8px;">
                     <div class="wp-month-nav" id="dashRangeNav">
                         <button type="button" id="dashPrevRange" title="Periodo anterior"><i class="bi bi-chevron-left"></i></button>
@@ -716,9 +767,11 @@
                     </div>
 
                     <select id="dashFilterDoctor" class="wp-mini-select">
-                        <option value="">Todos ({{ $responsableLabel }})</option>
+                        @if(count($doctors) > 1)
+                            <option value="">Todos ({{ $responsableLabelPlural }})</option>
+                        @endif
                         @foreach($doctors as $doc)
-                            <option value="{{ $doc['id'] ?? $doc->id }}">{{ $doc['name'] ?? $doc->name }}</option>
+                            <option value="{{ $doc['id'] ?? $doc->id }}" @if(count($doctors) === 1) selected @endif>{{ $doc['name'] ?? $doc->name }}</option>
                         @endforeach
                     </select>
 
@@ -739,6 +792,9 @@
                     </button>
                 </div>
             </div>
+
+            <!-- Fila compacta de chips con siglas por responsable (visible solo si hay más de 1 activo) -->
+            <div class="wp-doc-chips-row" id="dashDoctorChips" style="display: none;"></div>
 
             <div style="position: relative; height: 255px;">
                 <div class="wp-chart-loader" id="dashBarLoader">
@@ -897,7 +953,7 @@ document.addEventListener('DOMContentLoaded', function () {
         year: Number(initialData.year || currentYear),
         offset7d: 0,
         offset6m: 0,
-        doctorId: '',
+        doctorId: @json($defaultDoctorId ? (string) $defaultDoctorId : ''),
         tipoCita: '1',
         stacked: false,
         keys: initialData.keys || [],
@@ -908,6 +964,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const barSubtitleEl = document.getElementById('dashBarSubtitle');
     const barSummaryPillEl = document.getElementById('dashBarSummaryPill');
     const barSummaryCardsEl = document.getElementById('dashBarSummaryCards');
+    const doctorChipsEl = document.getElementById('dashDoctorChips');
     const rangeLabelEl = document.getElementById('dashRangeLabel');
     const barLoaderEl = document.getElementById('dashBarLoader');
     const origenLoaderEl = document.getElementById('dashOrigenLoader');
@@ -919,6 +976,14 @@ document.addEventListener('DOMContentLoaded', function () {
     const doctorSelectEl = document.getElementById('dashFilterDoctor');
     const tipoSelectEl = document.getElementById('dashFilterTipo');
     const tabButtons = document.querySelectorAll('#dashPeriodTabs .wp-seg-btn');
+
+    function escapeHtml(text) {
+        return String(text ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    }
 
     function shiftMonth(ym, delta) {
         const parts = String(ym || '').split('-');
@@ -1057,6 +1122,35 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
+    function renderDoctorChips(payload) {
+        if (!doctorChipsEl) return;
+        const list = Array.isArray(payload.doctors_breakdown) ? payload.doctors_breakdown : [];
+        if (list.length <= 1) {
+            doctorChipsEl.style.display = 'none';
+            doctorChipsEl.innerHTML = '';
+            return;
+        }
+
+        const totalAll = Number(payload.doctors_breakdown_total || 0);
+        const isAllActive = !state.doctorId;
+
+        let html = '<button type="button" class="wp-doc-chip' + (isAllActive ? ' active' : '') + '" data-doctor-id="" title="Ver todos">' +
+            '<span>Todos</span>' +
+            '<span class="wp-doc-chip-count">' + totalAll.toLocaleString('es-MX') + '</span>' +
+        '</button>';
+
+        list.forEach(d => {
+            const isActive = String(state.doctorId) === String(d.id);
+            html += '<button type="button" class="wp-doc-chip' + (isActive ? ' active' : '') + '" data-doctor-id="' + d.id + '" title="' + escapeHtml(d.name) + '">' +
+                '<span>' + escapeHtml(d.siglas) + '</span>' +
+                '<span class="wp-doc-chip-count">' + Number(d.total || 0).toLocaleString('es-MX') + '</span>' +
+            '</button>';
+        });
+
+        doctorChipsEl.innerHTML = html;
+        doctorChipsEl.style.display = 'flex';
+    }
+
     function renderBarSummary(payload) {
         const summary = payload.summary || {
             asistio: (payload.asistio || []).reduce((a, b) => a + Number(b || 0), 0),
@@ -1146,6 +1240,7 @@ document.addEventListener('DOMContentLoaded', function () {
             barChart.update();
         }
 
+        renderDoctorChips(payload);
         renderBarSummary(payload);
 
         const origen = payload.origen || { consultorio: 0, gemini: 0 };
@@ -1230,6 +1325,19 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     // Eventos UI
+    if (doctorChipsEl) {
+        doctorChipsEl.addEventListener('click', function (e) {
+            const chip = e.target.closest('.wp-doc-chip');
+            if (!chip) return;
+            const clickedId = String(chip.dataset.doctorId || '');
+            state.doctorId = (clickedId !== '' && state.doctorId === clickedId) ? '' : clickedId;
+            if (doctorSelectEl) {
+                doctorSelectEl.value = state.doctorId;
+            }
+            fetchChartData();
+        });
+    }
+
     if (barSummaryCardsEl) {
         barSummaryCardsEl.addEventListener('click', function (e) {
             const card = e.target.closest('.wp-bar-stat-card');

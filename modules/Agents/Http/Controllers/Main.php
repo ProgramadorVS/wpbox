@@ -25,6 +25,18 @@ class Main extends Controller
         }
     }
 
+    private function getAvailableMenusForCompany(): array
+    {
+        $menus = User::AGENT_MENUS;
+        $company = $this->getCompany();
+
+        if (! $company || ! $company->hasCampaignsEnabled()) {
+            unset($menus['campaigns']);
+        }
+
+        return $menus;
+    }
+
     private function getFields($isUpdate = false)
     {
         return [
@@ -50,13 +62,14 @@ class Main extends Controller
             'webroute_path' => $this->webroute_path,
             'fields' => $fields,
             'parameter_name' => $this->parameter_name,
-            'available_menus' => User::AGENT_MENUS,
+            'available_menus' => $this->getAvailableMenusForCompany(),
         ]]);
     }
 
     public function create()
     {
         $this->authChecker();
+        $availableMenus = $this->getAvailableMenusForCompany();
 
         return view($this->view_path.'form', [
             'setup' => [
@@ -68,21 +81,22 @@ class Main extends Controller
                 'action' => route($this->webroute_path.'store'),
             ],
             'fields' => $this->getFields(false),
-            'available_menus' => User::AGENT_MENUS,
-            'selected_menus' => User::DEFAULT_AGENT_MENUS,
+            'available_menus' => $availableMenus,
+            'selected_menus' => array_values(array_intersect(User::DEFAULT_AGENT_MENUS, array_keys($availableMenus))),
         ]);
     }
 
     public function store(Request $request)
     {
         $this->authChecker();
+        $availableMenus = $this->getAvailableMenusForCompany();
 
         $request->validate([
             'name' => 'required|string|max:255',
             'email' => 'required|string|max:255|unique:users,email',
             'password' => 'required|string|min:6',
             'allowed_menus' => 'nullable|array',
-            'allowed_menus.*' => 'string|in:'.implode(',', array_keys(User::AGENT_MENUS)),
+            'allowed_menus.*' => 'string|in:'.implode(',', array_keys($availableMenus)),
         ]);
 
         $item = $this->provider::create([
@@ -127,6 +141,8 @@ class Main extends Controller
             abort(403, 'Unauthorized action.');
         }
 
+        $availableMenus = $this->getAvailableMenusForCompany();
+
         $fields = $this->getFields(true);
         $fields[0]['value'] = $item->name;
         $fields[1]['value'] = $item->email;
@@ -145,8 +161,8 @@ class Main extends Controller
                 'action' => route($this->webroute_path.'update', $parameter),
             ],
             'fields' => $fields,
-            'available_menus' => User::AGENT_MENUS,
-            'selected_menus' => $item->getAllowedAgentMenus(),
+            'available_menus' => $availableMenus,
+            'selected_menus' => array_values(array_intersect($item->getAllowedAgentMenus(), array_keys($availableMenus))),
         ]);
     }
 
@@ -159,12 +175,14 @@ class Main extends Controller
             abort(403, 'Unauthorized action.');
         }
 
+        $availableMenus = $this->getAvailableMenusForCompany();
+
         $request->validate([
             'name' => 'required|string|max:255',
             'email' => 'required|string|max:255|unique:users,email,'.$item->id,
             'password' => 'nullable|string|min:6',
             'allowed_menus' => 'nullable|array',
-            'allowed_menus.*' => 'string|in:'.implode(',', array_keys(User::AGENT_MENUS)),
+            'allowed_menus.*' => 'string|in:'.implode(',', array_keys($availableMenus)),
         ]);
 
         $item->name = $request->name;

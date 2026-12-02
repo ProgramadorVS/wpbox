@@ -80,5 +80,6 @@ return
 
     'forceUserToPay' => env('FORCE_USERS_TO_PAY', false),
     'document_repository' => env('DOCUMENT_REPOSITORY', 'Modules\Privacygen\Models\Document'),
+    'campaign_send_mode' => env('CAMPAIGN_SEND_MODE', 'normal'),
 
 ];

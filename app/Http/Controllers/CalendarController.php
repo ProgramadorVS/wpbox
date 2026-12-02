@@ -2,57 +2,28 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Appointment;
+use App\Models\Doctor;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
-use App\Models\Appointment;
-use App\Models\Doctor; 
-
 
 class CalendarController extends Controller
 {
-    /**
-     * Provide class.
-     */
     private $provider = Appointment::class;
-
-    /**
-     * Web RoutePath for the name of the routes.
-     */
     private $webroute_path = 'calendario.';
-
-    /**
-     * View path.
-     */
     private $view_path = 'calendario.';
-
-    /**
-     * Parameter name.
-     */
     private $parameter_name = 'calendar';
-
-    /**
-     * Title of this crud.
-     */
     private $title = 'Calendario';
-
-    /**
-     * Title of this crud in plural.
-     */
     private $titlePlural = 'Calendarios';
 
-    /**
-     * Auth checker function for the crud.
-     */
     private function authChecker()
     {
         $this->ownerAndStaffOnly();
     }
 
-
-public function index(Request $request)
+    public function index(Request $request)
     {
-        $this->authChecker();
-        $company = auth()->user()->company ?? null;
+        $this->authChecker();$company = auth()->user()->company ?? null;
 
         $companyLabels = [
             'label_contact_name_full' => $company?->getConfig('label_contact_name_full', 'NOMBRE DEL PACIENTE'),
@@ -74,41 +45,38 @@ public function index(Request $request)
                 'fields'         => [],
                 'custom_table'   => false,
             ],
-            'doctors' => Doctor::orderBy('name')->get(),
+            'doctors' => Doctor::activos()->orderBy('name')->get(),
             'companyLabels' => $companyLabels,
         ]);
     }
 
-
     public function getAppointments(Request $request)
     {
-        $start =$request->input('start');
-        $end =$request->input('end');
+        $start = substr((string)$request->input('start'), 0, 10);
+        $end = substr((string)$request->input('end'), 0, 10);
         $doctorId =$request->input('doctor_id');
 
-        $query = Appointment::with('contact')
+        $query = Appointment::with('contact', 'doctor')
             ->whereBetween('fecha', [$start,$end]);
 
         if ($doctorId) {
             $query->where('doctor_id',$doctorId);
         }
-        
-        $doctor_name = Doctor::where('id',$doctorId)->value('name');
 
         $appointments =$query->get();
 
         $events = [];
 
-        foreach ($appointments as $appointment) {$color = $this->getStatusColor($appointment->status_id, $appointment->contact->expediente,$appointment->tipocita);
+        foreach ($appointments as$appointment) {
+            $tipocita = (int) ($appointment->tipocita ?? 1);
+            $isVacuna =$tipocita > 1;
+            $color = $this->getStatusColor($appointment->status_id, $appointment->contact?->expediente,$tipocita);
 
             $scheduledAt = \Modules\Wpbox\Models\Message::where('cita_id',$appointment->id)
                 ->where('es_cita_confirma', 1)
                 ->value('scchuduled_at');
             if ($scheduledAt === null) {$scheduledAt = '';
             }
-            $tipocita =$appointment->tipocita;
-
-            $tipocitaText = '';
 
             switch ($tipocita) {
                 case 1:
@@ -128,20 +96,29 @@ public function index(Request $request)
                     break;
             }
 
-            // Formatear fecha y hora exacta en que se capturó la cita
             $createdAtFormatted =$appointment->created_at
                 ? Carbon::parse($appointment->created_at)->format('d/m/Y h:i A')
                 : 'No disponible';
 
-            $events[] = [
+            $doctorName =$appointment->doctor?->name ?? 'Sin asignar';
+            $doctorSiglas = trim((string) ($appointment->doctor?->siglas ?? ''));
+            if ($doctorSiglas === '' && $appointment->doctor) {$parts = preg_split('/\s+/', trim((string) $appointment->doctor->name));$doctorSiglas = strtoupper(substr($parts[0] ?? 'D', 0, 1) . substr($parts[1] ?? '', 0, 1));
+            }
+
+            $contactName =$appointment->contact?->name ?? 'Sin paciente';
+            $contactPhone =$appointment->contact?->phone ?? '0000000000';
+
+            $eventData = [
                 'id' => $appointment->id,
-                'title' => $appointment->contact->name . ' - ' .$appointment->note,
-                'start' => $appointment->fecha . 'T' .$appointment->hora,
-                'end' => $appointment->fecha . 'T' .$appointment->horafin,
+                'title' => $contactName . ($appointment->note ? ' - ' . $appointment->note : ''),
+                'allDay' => $isVacuna,
+                'start' => $isVacuna
+                    ? $appointment->fecha
+                    : ($appointment->fecha . 'T' .$appointment->hora),
                 'color' => $color,
                 'extendedProps' => [
-                    'contact_name' => $appointment->contact->name,
-                    'contact_phone' => $appointment->contact->phone,
+                    'contact_name' => $contactName,
+                    'contact_phone' => $contactPhone,
                     'note' => $appointment->note,
                     'asiste' => $appointment->asiste,
                     'status_id' => $appointment->status_id,
@@ -150,32 +127,34 @@ public function index(Request $request)
                     'whatscita_cancela' => $appointment->whatscita_cancela,
                     'whatscita_ok' => $appointment->whatscita_ok,
                     'scheduledAt' => $scheduledAt,
-                    'doctor_name' => $doctor_name,
+                    'doctor_name' => $doctorName,
+                    'doctor_siglas' => $doctorSiglas,
                     'tipocitaText' => $tipocitaText,
                     'tipocita' => $tipocita,
                     'origen_registro' => (int) ($appointment->origen_registro ?? 0),
                     'created_at_formatted' => $createdAtFormatted,
-                ]
+                ],
             ];
+
+            if (! $isVacuna) {$eventData['end'] = $appointment->fecha . 'T' .$appointment->horafin;
+            }
+
+            $events[] =$eventData;
         }
 
         return response()->json($events);
     }
 
-    /**
-     * Toggle the 'asiste' flag for an appointment (AJAX endpoint).
-     * FUNCION PARA CAMBIAR EL STATUS SI FUE O NO EL PACIENTE A LA CITA
-     */
     public function toggleAsiste(Request $request)
     {
         $id =$request->input('id');
 
-        if (!$id) {
+        if (! $id) {
             return response()->json(['error' => 'ID de cita no proporcionado'], 422);
         }
 
         $appointment = Appointment::find($id);
-        if (!$appointment) {
+        if (! $appointment) {
             return response()->json(['error' => 'Cita no encontrada'], 404);
         }
 
@@ -184,42 +163,29 @@ public function index(Request $request)
 
         return response()->json(['id' => $appointment->id, 'asiste' => (int)$appointment->asiste]);
     }
-    
-    /**
-     * Obtiene el color para un estado, con una condición especial para "PRIMERA VEZ".
-     *
-     * @param int $statusId El ID del estado.
-     * @param string|null $expediente El número de expediente (opcional).
-     * @return string El código de color hexadecimal.
-     */
-    private function getStatusColor($statusId, $expediente = null,$tipocita)
+
+    private function getStatusColor($statusId, $expediente = null,$tipocita = 1)
     {
-        // 1. Lógica nueva: Si NO es cita normal (tipos 2, 3, 4)
-        // El color depende exclusivamente del tipo de cita, ignorando el status.
         if ($tipocita != 1) {
             switch ($tipocita) {
-                case 2: return '#8166b3ff'; 
-                case 3: return '#fb00cd70'; 
+                case 2: return '#8166b3ff';
+                case 3: return '#fb00cd70';
                 case 4: return '#4cbbb6b8';
-                default: return '#fcfc04ff'; // Gris default por seguridad
+                default: return '#fcfc04ff';
             }
         }
 
-        // 2. Lógica original (Solo se ejecuta si tipocita == 1)
-        
-        // Condición especial: Si es "PRIMERA VEZ" y el status es 1 (Pendiente/Agendada)
         if ($statusId == 1 &&$expediente === 'PRIMERA VEZ') {
-            return '#f4c93cff'; // Amarillo
+            return '#f4c93cff';
         }
-        // Switch original basado en el estatus de la cita
+
         switch ($statusId) {
-            case 1: return '#196cf3d9'; // Azul
-            case 2: return '#10B981';   // Verde (Atendido)
-            case 3: return '#EF4444';   // Rojo (Cancelado)
-            default: return '#fcfc04ff';  // Gris
+            case 1: return '#196cf3d9';
+            case 2: return '#10B981';
+            case 3: return '#EF4444';
+            default: return '#fcfc04ff';
         }
     }
-
 
     public function events(Request $request)
     {
@@ -240,7 +206,6 @@ public function index(Request $request)
 
             $startDateTime = Carbon::parse($appointment->fecha . ' ' . $appointment->hora);$endDateTime = Carbon::parse($appointment->fecha . ' ' .$appointment->horafin);
 
-            // Ignorar eventos con hora final menor a hora inicial
             if ($endDateTime->lessThan($startDateTime)) {
                 return null;
             }

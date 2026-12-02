@@ -27,6 +27,10 @@ Route::middleware(['web', 'auth', 'impersonate'])
     ->name('logs.')
     ->group(function () {
         Route::get('/', function () {
+            if (! auth()->user()->hasRole(['admin', 'owner'])) {
+                abort(403, 'No tienes permisos para ver los logs.');
+            }
+
             return view('wpbox::logs.index', [
                 'title' => 'Logs de actividad',
                 'subtitle' => 'Registros de actividad por usuario',
@@ -46,18 +50,18 @@ Route::group([
     Route::group([
         'middleware' => ['web', 'auth', 'impersonate', 'XssSanitizer', 'isOwnerOnPro', 'Modules\Wpbox\Http\Middleware\CheckPlan'],
     ], function () {
-        //Chat
+        // Chat
         Route::middleware('agent.menu:chat')->group(function () {
             Route::get('chat', 'ChatController@index')->name('chat.index');
         });
 
-        //Setup
+        // Setup
         Route::get('whatsapp/setup', 'DashboardController@setup')->name('whatsapp.setup');
         Route::post('whatsapp/setup', 'DashboardController@savesetup')->name('whatsapp.store');
 
-        //Campaigns & Campaign Types
+        // Campaigns & Campaign Types
         Route::middleware('agent.menu:campaigns')->group(function () {
-            //Campaigns
+            // Campaigns
             Route::get('campaigns', 'CampaignsController@index')->name('campaigns.index');
             Route::get('campaigns/{campaign}/show', 'CampaignsController@show')->name('campaigns.show');
             Route::get('campaigns/create', 'CampaignsController@create')->name('campaigns.create');
@@ -65,7 +69,7 @@ Route::group([
             Route::put('campaigns/{campaign}', 'CampaignsController@update')->name('campaigns.update');
             Route::get('campaigns/del/{campaign}', 'CampaignsController@destroy')->name('campaigns.delete');
 
-            //Campaign Types
+            // Campaign Types
             Route::get('tiposcampa', 'CampaignsTypesController@index')->name('campaigns.tiposcampa.index');
             Route::get('tiposcampa/{tiposcampa}/edit', 'CampaignsTypesController@edit')->name('campaigns.tiposcampa.edit');
             Route::get('tiposcampa/create', 'CampaignsTypesController@create')->name('campaigns.tiposcampa.create');
@@ -73,11 +77,11 @@ Route::group([
             Route::put('tiposcampa/{tiposcampa}', 'CampaignsTypesController@update')->name('campaigns.tiposcampa.update');
             Route::get('tiposcampa/del/{tiposcampa}', 'CampaignsTypesController@destroy')->name('campaigns.tiposcampa.delete');
 
-            //Deactivate and activate bot
+            // Deactivate and activate bot
             Route::get('campaigns/deactivatebot/{campaign}', 'CampaignsController@deactivateBot')->name('campaigns.deactivatebot');
             Route::get('campaigns/activatebot/{campaign}', 'CampaignsController@activateBot')->name('campaigns.activatebot');
 
-            //Pause and resume campaign
+            // Pause and resume campaign
             Route::get('campaigns/pause/{campaign}', 'CampaignsController@pause')->name('campaigns.pause');
             Route::get('campaigns/resume/{campaign}', 'CampaignsController@resume')->name('campaigns.resume');
             Route::delete('campaigns/{campaign}', 'CampaignsController@destroycampa')->name('campaigns.destroycampa');
@@ -86,12 +90,12 @@ Route::group([
 
             Route::post('campaigns/{campaign}/continuar', 'CampaignsController@continuar')->name('campaigns.continuar');
 
-            //Report
+            // Report
             Route::get('campaigns/report/{campaign}', 'CampaignsController@report')->name('campaigns.report');
             Route::get('campaigns/report-multi', 'CampaignsController@reportMulti')->name('campaigns.reportMulti');
         });
 
-        //Templates
+        // Templates
         Route::get('templates', 'TemplatesController@index')->name('templates.index');
         Route::get('templates/create', 'TemplatesController@create')->name('templates.create');
         Route::post('templates/store', 'TemplatesController@store')->name('templates.store');
@@ -102,7 +106,7 @@ Route::group([
         Route::post('templates/upload-video', 'TemplatesController@uploadVideo')->name('templates.upload-video');
         Route::post('templates/upload-pdf', 'TemplatesController@uploadPdf')->name('templates.upload-pdf');
 
-        //Replies
+        // Replies
         Route::get('replies', 'RepliesController@index')->name('replies.index');
         Route::get('replies/{reply}/edit', 'RepliesController@edit')->name('replies.edit');
         Route::get('replies/create', 'RepliesController@create')->name('replies.create');
@@ -110,12 +114,12 @@ Route::group([
         Route::put('replies/{reply}', 'RepliesController@update')->name('replies.update');
         Route::get('replies/del/{reply}', 'RepliesController@destroy')->name('replies.delete');
 
-        //API
+        // API
         Route::prefix('api/wpbox')->group(function () {
             Route::get('me', 'APIController@me')->name('wpbox.api.me');
             Route::get('campaings/apis', 'APIController@index')->name('wpbox.api.index');
             Route::get('info', 'APIController@info')->name('api.info');
-Route::get('dashboard/chart-data', 'DashboardController@chartData')->name('wpbox.dashboard.chart_data');
+            Route::get('dashboard/chart-data', 'DashboardController@chartData')->name('wpbox.dashboard.chart_data');
 
             Route::middleware('agent.menu:chat')->group(function () {
                 Route::get('chats/{lastmessagetime}', 'ChatController@chatlist');
@@ -136,7 +140,7 @@ Route::get('dashboard/chart-data', 'DashboardController@chartData')->name('wpbox
         });
     });
 
-    //Webhook
+    // Webhook
     Route::prefix('webhook/wpbox')->group(function () {
         Route::post('receive/{token}', 'ChatController@receiveMessage');
         Route::get('receive/{tokenViaURL}', 'ChatController@verifyWebhook');
@@ -148,14 +152,14 @@ Route::get('dashboard/chart-data', 'DashboardController@chartData')->name('wpbox
     // EJECUTAR COLA PARA MANDAR MENSAJES PENDIENTES
     Route::get('ejecutar-cola', 'CampaignsController@ejecutarCola');
 
-    //PUBLIC API
+    // PUBLIC API
     Route::prefix('api/wpbox')->group(function () {
         Route::post('sendtemplatemessage', 'APIController@sendTemplateMessageToPhoneNumber');
         Route::post('sendmessage', 'APIController@sendMessageToPhoneNumber');
         Route::get('getTemplates', 'APIController@getTemplates');
         Route::get('getGroups', 'APIController@getGroups');
 
-        //getCampaigns
+        // getCampaigns
         Route::get('getCampaigns', 'APIController@getCampaigns');
         Route::get('getContacts', 'APIController@getContacts');
         Route::post('makeContact', 'APIController@contactApiMake');
@@ -163,10 +167,10 @@ Route::get('dashboard/chart-data', 'DashboardController@chartData')->name('wpbox
 
         Route::get('chat-status/{contact}', 'ChatController@chatMessageStatuses');
 
-        //getSingleContact
+        // getSingleContact
         Route::get('getSingleContact', 'APIController@getSingleContact');
 
-        //Mobile App
+        // Mobile App
         Route::post('getConversations/{lastmessagetime}', 'APIController@getConversations');
         Route::post('getMessages', 'APIController@getMessages');
     });

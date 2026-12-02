@@ -463,47 +463,67 @@
                     if (!this.activeChat || !this.activeChat.id || this.sendingTemplate) return;
 
                     const displayName = this.activeChat.display_name || this.activeChat.name;
-                    if (!confirm('¿Deseas enviar la plantilla de saludo a ' + displayName + ' para iniciar conversación?')) {
-                        return;
+                    const executeSend = () => {
+                        this.sendingTemplate = true;
+                        const contactId = this.activeChat.id;
+
+                        axios.post('/api/wpbox/send-contact-template/' + contactId)
+                            .then(response => {
+                                if (response.data && response.data.status && response.data.message) {
+                                    if (!chatMessages[contactId]) {
+                                        chatMessages[contactId] = [];
+                                    }
+                                    const exists = chatMessages[contactId].some(m => m.id === response.data.message.id);
+                                    if (!exists) {
+                                        chatMessages[contactId].push(response.data.message);
+                                    }
+                                    this.messages = chatMessages[contactId];
+
+                                    const msgText = response.data.message.value || 'Plantilla enviada';
+                                    this.activeChat.last_message = msgText.length > 40 ? msgText.substring(0, 40) + '...' : msgText;
+                                    this.activeChat.last_reply_at = response.data.message.created_at;
+                                    this.activeChat.is_last_message_by_contact = 0;
+                                    this.reorderContacts();
+
+                                    this.$nextTick(() => {
+                                        this.scrollToBottomOfChat();
+                                    });
+                                    js.notify("Plantilla de contacto enviada correctamente", "success");
+                                } else {
+                                    js.notify(response.data.errMsg || "No se pudo enviar la plantilla", "danger");
+                                }
+                            })
+                            .catch(err => {
+                                console.error(err);
+                                const msg = err.response?.data?.errMsg || err.response?.data?.message || "Error al enviar la plantilla de contacto";
+                                js.notify(msg, "danger");
+                            })
+                            .finally(() => {
+                                this.sendingTemplate = false;
+                            });
+                    };
+
+                    if (typeof window.sysConfirm === 'function') {
+                        window.sysConfirm({
+                            title: 'Iniciar conversación',
+                            text: '¿Deseas enviar la plantilla de saludo a ' + displayName + '?',
+                            icon: 'question',
+                            confirmText: 'Sí, enviar saludo'
+                        }).then((ok) => { if (ok) executeSend(); });
+                    } else if (typeof Swal !== 'undefined') {
+                        Swal.fire({
+                            title: 'Iniciar conversación',
+                            text: '¿Deseas enviar la plantilla de saludo a ' + displayName + '?',
+                            icon: 'question',
+                            showCancelButton: true,
+                            confirmButtonColor: '#00a884',
+                            cancelButtonColor: '#64748b',
+                            confirmButtonText: 'Sí, enviar saludo',
+                            cancelButtonText: 'Cancelar'
+                        }).then((res) => { if (res.isConfirmed) executeSend(); });
+                    } else if (confirm('¿Deseas enviar la plantilla de saludo a ' + displayName + ' para iniciar conversación?')) {
+                        executeSend();
                     }
-
-                    this.sendingTemplate = true;
-                    const contactId = this.activeChat.id;
-
-                    axios.post('/api/wpbox/send-contact-template/' + contactId)
-                        .then(response => {
-                            if (response.data && response.data.status && response.data.message) {
-                                if (!chatMessages[contactId]) {
-                                    chatMessages[contactId] = [];
-                                }
-                                const exists = chatMessages[contactId].some(m => m.id === response.data.message.id);
-                                if (!exists) {
-                                    chatMessages[contactId].push(response.data.message);
-                                }
-                                this.messages = chatMessages[contactId];
-
-                                const msgText = response.data.message.value || 'Plantilla enviada';
-                                this.activeChat.last_message = msgText.length > 40 ? msgText.substring(0, 40) + '...' : msgText;
-                                this.activeChat.last_reply_at = response.data.message.created_at;
-                                this.activeChat.is_last_message_by_contact = 0;
-                                this.reorderContacts();
-
-                                this.$nextTick(() => {
-                                    this.scrollToBottomOfChat();
-                                });
-                                js.notify("Plantilla de contacto enviada correctamente", "success");
-                            } else {
-                                js.notify(response.data.errMsg || "No se pudo enviar la plantilla", "danger");
-                            }
-                        })
-                        .catch(err => {
-                            console.error(err);
-                            const msg = err.response?.data?.errMsg || err.response?.data?.message || "Error al enviar la plantilla de contacto";
-                            js.notify(msg, "danger");
-                        })
-                        .finally(() => {
-                            this.sendingTemplate = false;
-                        });
                 },
 
                 reorderContacts() {

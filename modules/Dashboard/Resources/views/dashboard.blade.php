@@ -112,6 +112,8 @@
     .dash-co-badge.st-on { background: #ecfdf5; border-color: #a7f3d0; color: #065f46; }
     .dash-co-badge.st-off { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
     .dash-co-badge.sub { background: #eff6ff; border-color: #bfdbfe; color: #1e3a8a; }
+    .dash-co-badge.giro-med { background: #f0fdfa; border-color: #99f6e4; color: #0f766e; }
+    .dash-co-badge.giro-neg { background: #eef2ff; border-color: #c7d2fe; color: #4338ca; }
     .dash-co-badge.users { background: #fffbeb; border-color: #fde68a; color: #92400e; }
     .dash-co-badge.contacts { background: #f0fdf4; border-color: #bbf7d0; color: #166534; }
     .dash-co-badge.messages { background: #f5f3ff; border-color: #ddd6fe; color: #5b21b6; }
@@ -209,6 +211,7 @@
                                                 $logoUrl = !empty($client->logo)
                                                     ? $client->logom
                                                     : env('LOGO_URL' . $client->id, config('settings.logo') ?: env('LOGO_URL', '/uploads/settings/logo.jpg'));
+                                                $giro = $client->getGiroInfo();
                                             @endphp
                                             <tr>
                                                 <td>
@@ -218,9 +221,12 @@
                                                             <a href="{{ route('admin.companies.edit', $client->id) }}" style="font-weight: 700; color: #0f172a; text-decoration: none;">
                                                                 {{ $client->name }}
                                                             </a>
-                                                            <div class="mt-1">
+                                                            <div class="mt-1 d-flex flex-wrap align-items-center" style="gap: 5px;">
                                                                 <span class="dash-co-badge sub">
                                                                     <i class="bi bi-globe2"></i> {{ $client->subdomain ?: 'sin-subdominio' }}
+                                                                </span>
+                                                                <span class="dash-co-badge {{ $giro['class'] }}" title="{{ $giro['full_label'] }}">
+                                                                    <i class="bi {{ $giro['icon'] }}"></i> {{ $giro['label'] }}
                                                                 </span>
                                                             </div>
                                                         </div>
@@ -273,12 +279,18 @@
                                                             <form action="{{ route('admin.companies.destroy', $client) }}" method="POST" class="d-inline">
                                                                 @csrf
                                                                 @method('DELETE')
-                                                                <button type="submit" class="dash-co-action-btn toggle" title="Desactivar empresa" onclick="return confirm('¿Desactivar esta compañía?')">
+                                                                <button type="submit"
+                                                                        class="dash-co-action-btn toggle"
+                                                                        title="Desactivar empresa"
+                                                                        onclick="return window.sysConfirmLink(event, this, '¿Desactivar esta compañía?', { confirmText: 'Sí, desactivar', confirmColor: '#d97706' })">
                                                                     <i class="bi bi-pause-fill"></i>
                                                                 </button>
                                                             </form>
                                                         @endif
-                                                        <a href="{{ route('admin.company.remove', $client) }}" class="dash-co-action-btn delete" title="Eliminar permanentemente" onclick="return confirm('¿Seguro que deseas eliminar esta compañía y sus datos? Esta acción no se puede deshacer.')">
+                                                        <a href="{{ route('admin.company.remove', $client) }}"
+                                                           class="dash-co-action-btn delete"
+                                                           title="Eliminar permanentemente"
+                                                           onclick="return window.sysConfirmLink(event, this, '¿Seguro que deseas eliminar esta compañía y sus datos? Esta acción no se puede deshacer.', { confirmText: 'Sí, eliminar' })">
                                                             <i class="bi bi-trash"></i>
                                                         </a>
                                                     </div>
@@ -299,6 +311,7 @@
                                     $logoUrl = !empty($client->logo)
                                         ? $client->logom
                                         : env('LOGO_URL' . $client->id, config('settings.logo') ?: env('LOGO_URL', '/uploads/settings/logo.jpg'));
+                                    $giro = $client->getGiroInfo();
                                 @endphp
                                 <div class="dash-co-mobile-item">
                                     <div class="d-flex align-items-center justify-content-between mb-2" style="gap: 10px;">
@@ -317,6 +330,7 @@
                                     </div>
                                     <div class="d-flex flex-wrap mb-2" style="gap: 6px;">
                                         <span class="dash-co-badge sub"><i class="bi bi-globe2"></i> {{ $client->subdomain ?: 'sin-subdominio' }}</span>
+                                        <span class="dash-co-badge {{ $giro['class'] }}"><i class="bi {{ $giro['icon'] }}"></i> {{ $giro['label'] }}</span>
                                         <span class="dash-co-badge users"><i class="bi bi-people-fill"></i> {{ number_format($client->users_count ?? 0) }} usuarios</span>
                                         <span class="dash-co-badge contacts"><i class="bi bi-person-lines-fill"></i> {{ number_format($client->contacts_count ?? 0) }} contactos</span>
                                         <span class="dash-co-badge messages"><i class="bi bi-chat-dots-fill"></i> {{ number_format($client->messages_count ?? 0) }} mensajes</span>

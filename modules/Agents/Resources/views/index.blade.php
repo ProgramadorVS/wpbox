@@ -77,7 +77,10 @@
                 <a href="{{ route($setup['webroute_path'].'edit', $param) }}" class="ag-action-btn edit" title="Editar agente">
                     <i class="bi bi-pencil"></i>
                 </a>
-                <a href="{{ route($setup['webroute_path'].'delete', $param) }}" class="ag-action-btn del" title="Eliminar agente" onclick="return confirm('¿Seguro que deseas eliminar este agente?')">
+                <a href="{{ route($setup['webroute_path'].'delete', $param) }}"
+                   class="ag-action-btn del"
+                   title="Eliminar agente"
+                   onclick="return window.sysConfirmLink(event, this, '¿Seguro que deseas eliminar este agente?', { confirmText: 'Sí, eliminar' })">
                     <i class="bi bi-trash"></i>
                 </a>
             </div>

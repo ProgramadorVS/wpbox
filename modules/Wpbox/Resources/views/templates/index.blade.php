@@ -123,7 +123,10 @@
                 <form action="{{ route('templates.destroy', $item->id) }}" method="POST" class="d-inline">
                     @csrf
                     @method('DELETE')
-                    <button type="submit" class="btn btn-outline-danger btn-sm" style="border-radius: 8px; font-weight: 600;" onclick="return confirm('{{ __('¿Estás seguro de que deseas eliminar esta plantilla en Meta?') }}')">
+                    <button type="submit"
+                            class="btn btn-outline-danger btn-sm"
+                            style="border-radius: 8px; font-weight: 600;"
+                            onclick="return window.sysConfirmLink(event, this, '{{ __('¿Estás seguro de que deseas eliminar esta plantilla en Meta?') }}', { confirmText: 'Sí, eliminar' })">
                         🗑️ {{ __('Eliminar') }}
                     </button>
                 </form>

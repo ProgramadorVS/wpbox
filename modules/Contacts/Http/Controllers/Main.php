@@ -23,6 +23,22 @@ class Main extends Controller
     private $title = 'Contacto';
     private $titlePlural = 'Contactos';
 
+    private function getSavedFilters(): array
+    {
+        $filters = session('contacts_last_filters', []);
+
+        return is_array($filters) ? $filters : [];
+    }
+
+    private function getIndexUrl(): string
+    {
+        $filters = $this->getSavedFilters();
+
+        return empty($filters)
+            ? route($this->webroute_path.'index')
+            : route($this->webroute_path.'index', $filters);
+    }
+
     private function isExternalSyncEnabled(): bool
     {
         $company = $this->getCompany();
@@ -44,14 +60,46 @@ class Main extends Controller
             || (int) ($contact->esprimeravez ?? 0) === 1;
     }
 
-    private function hasAccessToAIBots()
+    private function getPhoneVariants(?string $phone): array
     {
-        $allowedPluginsPerPlan = auth()->user()->company ? auth()->user()->company->getPlanAttribute()['allowedPluginsPerPlan'] : [];
-        if ($allowedPluginsPerPlan == null || in_array('flowiseai', $allowedPluginsPerPlan)) {
-            return true;
+        $raw = trim((string) $phone);
+        $clean = preg_replace('/\D+/', '', $raw);
+
+        return array_values(array_unique(array_filter([
+            $raw,
+            $clean,
+            $clean !== '' ? '+'.$clean : '',
+        ])));
+    }
+
+    private function formatQueryExceptionErrors(QueryException $e): array
+    {
+        $driverCode = (int) ($e->errorInfo[1] ?? 0);
+        $sqlMessage = (string) ($e->errorInfo[2] ?? $e->getMessage());
+
+        if ($driverCode === 1062) {
+            if (preg_match("/for key ['`]?([^'`\s]+)['`]?/i", $sqlMessage, $m)) {
+                $keyName = strtolower($m[1]);
+                if (str_contains($keyName, 'name')) {
+                    return ['name' => 'El Nombre del Contacto ya existe en el sistema.'];
+                }
+                if (str_contains($keyName, 'phone')) {
+                    return ['phone' => 'El Teléfono ya existe en el sistema (índice: '.$m[1].').'];
+                }
+                if (str_contains($keyName, 'email')) {
+                    return ['email' => 'El Correo Electrónico ya existe en el sistema (índice: '.$m[1].').'];
+                }
+                if (str_contains($keyName, 'expediente')) {
+                    return ['expediente' => 'El Expediente ya existe en el sistema (índice: '.$m[1].').'];
+                }
+
+                return ['error' => 'Registro duplicado en índice único ('.$m[1].'): '.$sqlMessage];
+            }
+
+            return ['error' => 'Registro duplicado en base de datos: '.$sqlMessage];
         }
 
-        return false;
+        return ['error' => 'Error de base de datos (SQL '.$driverCode.'): '.$sqlMessage];
     }
 
     private function getFields($class = 'col-md-4', $getCustom = true)
@@ -88,15 +136,14 @@ class Main extends Controller
         $fields[4] = ['class' => $class, 'ftype' => 'input', 'type' => 'email', 'name' => 'Email', 'id' => 'email', 'placeholder' => 'Escribe Email', 'required' => false];
 
         if (! $getCustom) {
-            $fields[5] = ['class' => $class, 'multiple' => true, 'classselect' => 'select2init', 'ftype' => 'select', 'name' => 'Groups', 'id' => 'groups[]', 'placeholder' => 'Select group', 'data' => Group::get()->pluck('name', 'id'), 'required' => true];
+            $fields[5] = ['class' => $class, 'multiple' => true, 'classselect' => 'select2init', 'ftype' => 'select', 'name' => 'Groups', 'id' => 'groups[]', 'placeholder' => 'Select group', 'data' => Group::get()->pluck('name', 'id'), 'required' => false];
         } else {
-            $fields[5] = ['class' => $class, 'multiple' => true, 'classselect' => 'select2init', 'ftype' => 'select', 'name' => 'Groups', 'id' => 'groups[]', 'placeholder' => 'Select group', 'data' => Group::where('esauto', 0)->get()->pluck('name', 'id'), 'required' => true];
+            $fields[5] = ['class' => $class, 'multiple' => true, 'classselect' => 'select2init', 'ftype' => 'select', 'name' => 'Groups', 'id' => 'groups[]', 'placeholder' => 'Select group', 'data' => Group::where('esauto', 0)->get()->pluck('name', 'id'), 'required' => false];
         }
 
         $company = $this->getCompany();
-      //  $agent_enable = $company->getConfig('agent_enable', 'false');
-      $agent_enable = "true"; 
-      if ($agent_enable == 'true') {
+        $agent_enable = 'true';
+        if ($agent_enable == 'true') {
             $fields[6] = [
                 'class' => $class,
                 'ftype' => 'select',
@@ -104,15 +151,13 @@ class Main extends Controller
                 'id' => 'user_id',
                 'placeholder' => 'Selecciona un agente',
                 'data' => User::where('company_id', $company->id)->pluck('name', 'id'),
-                'required' => true,
+                'required' => false,
             ];
         }
 
         $fields[7] = ['class' => $class, 'ftype' => 'input', 'type' => 'observaciones', 'name' => 'Observaciones', 'id' => 'observaciones', 'placeholder' => 'Teclee Observaciones', 'required' => false];
-        $fields[8] = ['class' => $class, 'ftype' => 'bool', 'name' => 'Habilitar BOT normal reply', 'id' => 'enabled_bot', 'placeholder' => 'Habilitar BOT normal reply', 'required' => false, 'value' => true];
-        $fields[9] = ['class' => $class, 'ftype' => 'bool', 'name' => 'Habilitar IA BOT reply', 'id' => 'enabled_ai_bot', 'placeholder' => 'AI Bot replies enabled', 'required' => false, 'value' => true];
 
-        $customFieldStart = 9;
+        $customFieldStart = 7;
         if ($getCustom) {
             $customFields = Field::get()->toArray();
             $i = $customFieldStart;
@@ -140,16 +185,14 @@ class Main extends Controller
         unset($fields[5]['multiple']);
         $fields[5]['data'] = ['none' => '[SIN GRUPO]'] + $fields[5]['data']->toArray();
 
-        $company = $this->getCompany();
-      //  $agent_enable = $company->getConfig('agent_enable', 'false');
-      $agent_enable = "true"; 
-      if ($agent_enable == 'true') {
+        $agent_enable = 'true';
+        if ($agent_enable == 'true') {
             $fields[6]['required'] = false;
             unset($fields[6]['multiple']);
             $fields[6]['data'] = ['none' => '[SIN AGENTE]'] + $fields[6]['data']->toArray();
         }
 
-        unset($fields[7], $fields[8], $fields[9]);
+        unset($fields[7]);
 
         return $fields;
     }
@@ -169,9 +212,23 @@ class Main extends Controller
     {
         $this->authChecker();
 
+        // Guardar o limpiar filtros activos en sesión para preservarlos al editar/crear/eliminar
+        $filterKeys = ['q', 'group', 'user_id', 'expediente', 'name', 'phone', 'email', 'page'];
+        $activeFilters = array_filter(
+            $request->only($filterKeys),
+            fn ($v) => $v !== null && trim((string) $v) !== ''
+        );
+
+        if (! $request->has('report')) {
+            if (! empty($activeFilters)) {
+                session(['contacts_last_filters' => $activeFilters]);
+            } else {
+                session()->forget('contacts_last_filters');
+            }
+        }
+
         $company = $this->getCompany();
-     //   $agent_enable = $company->getConfig('agent_enable', 'false');
-       $agent_enable = "true";
+        $agent_enable = 'true';
         $syncExternal = $this->isExternalSyncEnabled();
 
         $items = $this->provider::query();
@@ -302,16 +359,16 @@ class Main extends Controller
                 }
             }
 
-            $items[] =$item;
+            $items[] = $item;
         }
 
         $columns = ['Expediente', 'Name', 'Phone', 'Email', 'Observaciones', 'Groups'];
-        foreach ($customFields as$field) {
-            $columns[] =$field->name;
+        foreach ($customFields as $field) {
+            $columns[] = $field->name;
         }
 
         return Excel::download(
-            new ContactsExport($items,$columns),
+            new ContactsExport($items, $columns),
             'contacts_'.time().'.xlsx',
             \Maatwebsite\Excel\Excel::XLSX
         );
@@ -324,7 +381,7 @@ class Main extends Controller
         return view($this->view_path.'edit', [
             'setup' => [
                 'title' => __('crud.new_item', ['item' => __($this->title)]),
-                'action_link' => route($this->webroute_path.'index'),
+                'action_link' => $this->getIndexUrl(),
                 'action_name' => __('crud.back'),
                 'iscontent' => true,
                 'inrow' => true,
@@ -340,18 +397,40 @@ class Main extends Controller
         $this->authChecker();
 
         try {
-            $expediente =$request->expediente;
-            if ($this->isExternalSyncEnabled() && empty(trim((string) $expediente))) {$expediente = 'PRIMERA VEZ';
+            $expediente = trim((string) $request->expediente);
+            if ($this->isExternalSyncEnabled() && $expediente === '') {
+                $expediente = 'PRIMERA VEZ';
             }
 
-            $contact =$this->provider::create([
-                'expediente' => $expediente,
-                'name' => $request->name,
-                'phone' => $request->phone,
-                'email' => $request->email,
-                'observaciones' => $request->observaciones,
-                'esprimeravez' => strtoupper(trim((string) $expediente)) === 'PRIMERA VEZ' ? 1 : 0,
-            ]);$contact->save();
+            // Heredar el estado del Bot si ya existe otro contacto con el mismo teléfono
+            $enabledBot = 1;
+            $company = $this->getCompany();
+            $phoneVariants = $this->getPhoneVariants($request->phone);
+            if ($company && ! empty($phoneVariants)) {
+                $sibling = Contact::where('company_id', $company->id)
+                    ->whereIn('phone', $phoneVariants)
+                    ->orderByDesc('updated_at')
+                    ->first();
+                if ($sibling) {
+                    $enabledBot = (int) ($sibling->enabled_bot ?? 1);
+                }
+            }
+
+            $email = trim((string) $request->email);
+            $userId = $request->filled('user_id') ? (int) $request->user_id : null;
+
+            $contact = $this->provider::create([
+                'expediente' => $expediente !== '' ? $expediente : null,
+                'name' => trim((string) $request->name),
+                'phone' => trim((string) $request->phone),
+                'email' => $email !== '' ? $email : null,
+                'user_id' => $userId,
+                'observaciones' => trim((string) $request->observaciones),
+                'enabled_bot' => $enabledBot,
+                'enabled_ai_bot' => $enabledBot,
+                'esprimeravez' => strtoupper($expediente) === 'PRIMERA VEZ' ? 1 : 0,
+            ]);
+            $contact->save();
 
             if ($request->has('avatar')) {
                 if (config('settings.use_s3_as_storage', false)) {
@@ -362,24 +441,20 @@ class Main extends Controller
                 $contact->update();
             }
 
-            if ($request->has('groups')) {
-                $contact->groups()->attach($request->groups);
+            $groups = array_filter((array) $request->input('groups', []));
+            if (! empty($groups)) {
+                $contact->groups()->attach($groups);
             }
 
-            if (isset($request->custom)) {$this->syncCustomFieldsToContact($request->custom,$contact);
+            if (isset($request->custom)) {
+                $this->syncCustomFieldsToContact($request->custom, $contact);
             }
 
-            return redirect()->route($this->webroute_path.'index')->withStatus(__('crud.item_has_been_added', ['item' => __($this->title)]));
+            return redirect($this->getIndexUrl())->withStatus(__('crud.item_has_been_added', ['item' => __($this->title)]));
         } catch (QueryException $e) {
-            if ($e->getCode() == 23000) {
-                return redirect()->back()
-                    ->withInput()
-                    ->withErrors(['name' => 'El Nombre del Contacto ya existe en el sistema.']);
-            }
-
             return redirect()->back()
                 ->withInput()
-                ->withErrors(['error' => 'Error al guardar: '.$e->getMessage()]);
+                ->withErrors($this->formatQueryExceptionErrors($e));
         } catch (\Exception $e) {
             return redirect()->back()
                 ->withInput()
@@ -395,13 +470,11 @@ class Main extends Controller
             abort(403, 'Este contacto se sincroniza desde SQL Server y no puede editarse.');
         }
 
-        $company =$this->getCompany();
-      //  $agent_enable =$company->getConfig('agent_enable', 'false');
-$agent_enable = "true";
-        $fields =$this->getFields();
-        $fields[0]['value'] =$contact->avatar;
-        $fields[1]['value'] =$contact->expediente;
-        $fields[2]['value'] =$contact->name;
+        $agent_enable = 'true';
+        $fields = $this->getFields();
+        $fields[0]['value'] = $contact->avatar;
+        $fields[1]['value'] = $contact->expediente;
+        $fields[2]['value'] = $contact->name;
         $fields[3]['value'] =$contact->phone;
         $fields[4]['value'] =$contact->email;
         $fields[5]['multipleselected'] =$contact->groups->pluck('id')->toArray();
@@ -411,8 +484,6 @@ $agent_enable = "true";
         }
 
         $fields[7]['value'] =$contact->observaciones;
-        $fields[8]['value'] =$contact->enabled_bot.'' == '1';
-        $fields[9]['value'] =$contact->enabled_ai_bot.'' == '1';
 
         $customFieldsValues =$contact->fields->toArray();
         foreach ($customFieldsValues as$fieldWithPivot) {
@@ -429,7 +500,7 @@ $agent_enable = "true";
         return view($this->view_path.'edit', [
             'setup' => [
                 'title' => __('crud.edit_item_name', ['item' => __($this->title), 'name' =>$contact->name]),
-                'action_link' => route($this->webroute_path.'index'),
+                'action_link' => $this->getIndexUrl(),
                 'action_name' => __('crud.back'),
                 'iscontent' => true,
                 'inrow' => true,
@@ -453,17 +524,13 @@ $agent_enable = "true";
                 abort(403, 'Este contacto se sincroniza desde SQL Server y no puede modificarse.');
             }
 
-            $item->expediente =$request->expediente;
-            $item->name =$request->name;
-            $item->phone =$request->phone;
-            $item->email =$request->email;
-            $item->user_id =$request->user_id;
-            $item->observaciones =$request->observaciones;
-            $item->enabled_bot =$request->enabled_bot == 'true';
+            $expediente = trim((string)$request->expediente);
+            $email = trim((string)$request->email);
 
-            if ($this->hasAccessToAIBots()) {
-                $item->enabled_ai_bot =$request->enabled_ai_bot == 'true';
-            }
+            $item->expediente = $expediente !== '' ?$expediente : null;
+            $item->name = trim((string) $request->name);$item->phone = trim((string) $request->phone);$item->email = $email !== '' ?$email : null;
+            $item->user_id = $request->filled('user_id') ? (int)$request->user_id : null;
+            $item->observaciones = trim((string)$request->observaciones);
 
             if ($request->has('avatar')) {
                 if (config('settings.use_s3_as_storage', false)) {
@@ -478,22 +545,15 @@ $agent_enable = "true";
             if (isset($request->custom)) {$this->syncCustomFieldsToContact($request->custom,$item);
             }
 
-            $item->groups()->sync($request->groups ?? []);
-            $item->update();
+            $groups = array_filter((array) $request->input('groups', []));$item->groups()->sync($groups);$item->update();
 
-            return redirect()->route($this->webroute_path.'index')->withStatus(__('crud.item_has_been_updated', ['item' => __($this->title)]));
+            return redirect($this->getIndexUrl())->withStatus(__('crud.item_has_been_updated', ['item' => __($this->title)]));
         } catch (QueryException $e) {
-            if ($e->getCode() == 23000) {
-                return redirect()->back()
-                    ->withInput()
-                    ->withErrors(['name' => 'El Nombre ya existe en el sistema.']);
-            }
-
             return redirect()->back()
                 ->withInput()
-                ->withErrors(['error' => 'Error al actualizar: '.$e->getMessage()]);
+                ->withErrors($this->formatQueryExceptionErrors($e));
         } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
-            return redirect()->route($this->webroute_path.'index')
+            return redirect($this->getIndexUrl())
                 ->withErrors(['error' => 'El registro no fue encontrado.']);
         } catch (\Exception $e) {
             return redirect()->back()
@@ -522,7 +582,7 @@ $agent_enable = "true";
 
         $item->forceDelete();
 
-        return redirect()->route($this->webroute_path.'index')->withStatus(__('crud.item_has_been_removed', ['item' => __($this->title)]));
+        return redirect($this->getIndexUrl())->withStatus(__('crud.item_has_been_removed', ['item' => __($this->title)]));
     }
 
     public function bulkremove($ids)
@@ -646,7 +706,7 @@ $agent_enable = "true";
         $this->authChecker('owner');
         Excel::import(new ContactsImport, $request->csv);
 
-        return redirect()->route($this->webroute_path.'index')->withStatus(__('Contactos importados'));
+        return redirect($this->getIndexUrl())->withStatus(__('Contactos importados'));
     }
 
     public function toggleEnabledBot(Request $request,$id)
@@ -654,22 +714,27 @@ $agent_enable = "true";
         $contact = Contact::findOrFail($id);
         $enabled =$request->boolean('enabled_bot') ? 1 : 0;
         $contact->enabled_bot =$enabled;
+        $contact->enabled_ai_bot =$enabled;
         $contact->save();
 
-        // Sincronizar el switch Bot en todos los pacientes que compartan el mismo teléfono
-        $cleanPhone = preg_replace('/\D+/', '', (string) $contact->phone);$phoneVariants = array_values(array_unique(array_filter([
-            (string) $contact->phone,$cleanPhone,
-            $cleanPhone !== '' ? '+' .$cleanPhone : '',
-        ])));
+        // Sincronizar el switch Bot en todos los contactos que compartan el mismo teléfono
+        $phoneVariants = $this->getPhoneVariants($contact->phone);
 
         if (! empty($phoneVariants)) {
             Contact::where('company_id', $contact->company_id)
                 ->where('id', '!=', $contact->id)
                 ->whereIn('phone', $phoneVariants)
-                ->update(['enabled_bot' => $enabled]);
+                ->update([
+                    'enabled_bot' => $enabled,
+                    'enabled_ai_bot' => $enabled,
+                ]);
         }
 
-        return response()->json(['status' => true, 'message' => 'Status actualizado con éxito.']);
+        return response()->json([
+            'status' => true,
+            'enabled_bot' => $enabled,
+            'message' => 'Status actualizado con éxito.',
+        ]);
     }
 
     public function toggleCambiarGrupo(Request $request,$id)

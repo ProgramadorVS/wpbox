@@ -53,14 +53,16 @@ trait Whatsapp
 
         $aviso_mensaje_sino = $company->getConfig('aviso_mensaje_sino', 'false');
         $aviso_mensaje_template = $company->getConfig('aviso_mensaje_template', 'aviso_mensajes1');
-        $aviso_mensaje_celular =$company->getConfig('aviso_mensaje_celular', '');
-        $aviso_mensaje_lenguaje =$company->getConfig('aviso_mensaje_lenguaje', '');
+        $aviso_mensaje_celular = $company->getConfig('aviso_mensaje_celular', '');
+        $aviso_mensaje_lenguaje = $company->getConfig('aviso_mensaje_lenguaje', '');
 
         if ($aviso_mensaje_sino === "false") {
             return false;
         }
 
-        if ($company) {$url = self::$facebookAPI .$this->getPhoneID($company) . '/messages';$accessToken = $this->getToken($company);
+        if ($company) {
+            $url = self::$facebookAPI . $this->getPhoneID($company) . '/messages';
+            $accessToken = $this->getToken($company);
 
             Log::info("[AVISO] URL y Token", [
                 'url' => $url,
@@ -68,7 +70,7 @@ trait Whatsapp
             ]);
 
             // Obtener el último mensaje del contacto
-            $lastUserMessage = \Modules\Wpbox\Models\Message::where('contact_id',$contact->id)
+            $lastUserMessage = \Modules\Wpbox\Models\Message::where('contact_id', $contact->id)
                 ->where('is_message_by_contact', 1)
                 ->orderBy('id', 'desc')
                 ->first();
@@ -115,7 +117,7 @@ trait Whatsapp
                     ]
                 ]);
 
-                $statusCode =$response->status();
+                $statusCode = $response->status();
                 $content = json_decode($response->body(), true);
             } catch (\Exception $e) {
                 Log::error("[AVISO] Error al mandar mensaje de aviso", [
@@ -129,25 +131,29 @@ trait Whatsapp
     // se ejecuta al apretar el boton de ENVIAR MENSAJES PENDIENTES ( LOS QUE TIENEN STATUS 0 )
     private function sendCampaignMessageToWhatsApp(Message $message)
     {
-        //We need data per company
+        // We need data per company
         $company = null;
         try {
-            $company =$message->campaign->company;
+            $company = $message->campaign->company;
             $message->contact->phone;
-        } catch (\Throwable $th) {$message->error = "The company or contact is not found";
+        } catch (\Throwable $th) {
+            $message->error = "The company or contact is not found";
             $message->status = 5;
             $message->update();
             return; // Salir de la función, no continuar con el proceso
         }
 
         // Validación del número de teléfono
-        if ($message->contact->phone === '0000000000') {$message->error = "El número no esta especificado";
+        if ($message->contact->phone === '0000000000') {
+            $message->error = "El número no esta especificado";
             $message->status = 5;
             $message->update();
             return; // Salir de la función, no continuar con el proceso
         }
 
-        if ($company) {$url = self::$facebookAPI .$this->getPhoneID($company) . '/messages';$accessToken = $this->getToken($company);
+        if ($company) {
+            $url = self::$facebookAPI . $this->getPhoneID($company) . '/messages';
+            $accessToken = $this->getToken($company);
 
             $dataToSend = [
                 'messaging_product' => 'whatsapp',
@@ -166,16 +172,16 @@ trait Whatsapp
                 $response = Http::withHeaders([
                     'Authorization' => 'Bearer ' . $accessToken,
                     'Content-Type' => 'application/json',
-                ])->post($url,$dataToSend);
+                ])->post($url, $dataToSend);
 
-                $statusCode =$response->status();
+                $statusCode = $response->status();
                 $content = json_decode($response->body(), true);
 
                 $message->mandado_at = now();
                 if (isset($content['messages'])) {
-                    $message->fb_message_id =$content['messages'][0]['id'];
+                    $message->fb_message_id = $content['messages'][0]['id'];
                 } else {
-                    $message->error = isset($content['error']) ?$content['error']['message'] : "Unknown error";
+                    $message->error = isset($content['error']) ? $content['error']['message'] : "Unknown error";
                 }
 
                 $message->update();
@@ -186,20 +192,20 @@ trait Whatsapp
     }
 
     // Este es el webhook que recibe los mensajes de whatsapp
-    public function receiveMessage(Request $request,$token)
+    public function receiveMessage(Request $request, $token)
     {
         $token = PersonalAccessToken::findToken($token);
 
         if ($token) {
-            //Find the user
+            // Autenticar solo para esta petición (sin disparar evento Login ni crear sesión)
             $user = User::findOrFail($token->tokenable_id);
-            Auth::login($user);
+            Auth::onceUsingId($user->id);
 
-            //if the user is admin
+            // if the user is admin
             if ($user->hasRole('admin')) {
-                //Find company based on the WABAID
-                $wabaid =$request->entry[0]['id'];
-                $company_id = Config::where('value',$wabaid)->first()->model_id;
+                // Find company based on the WABAID
+                $wabaid = $request->entry[0]['id'];
+                $company_id = Config::where('value', $wabaid)->first()->model_id;
                 if ($company_id) {
                     $company = Company::find($company_id);
                     if (!$company) {
@@ -209,66 +215,67 @@ trait Whatsapp
                     return response()->json(['send' => false, 'error' => "Company not found"]);
                 }
             } else {
-                //Company
-                $company =$this->getCompany();
+                // Company
+                $company = $this->getCompany();
             }
 
-            //Resend the Request to webhook
+            // Resend the Request to webhook
             try {
-                $whatsapp_data_send_webhook =$company->getConfig('whatsapp_data_send_webhook', "");
+                $whatsapp_data_send_webhook = $company->getConfig('whatsapp_data_send_webhook', "");
                 if (strlen($whatsapp_data_send_webhook) > 5) {
-                    Http::post($whatsapp_data_send_webhook,$request->all());
+                    Http::post($whatsapp_data_send_webhook, $request->all());
                 }
             } catch (\Throwable $th) {
-                //throw $th;
+                // throw $th;
             }
 
-            //Get the message object
+            // Get the message object
             try {
-                $value =$request->entry[0]['changes'][0]['value'];
+                $value = $request->entry[0]['changes'][0]['value'];
                 if (isset($value['statuses'])) {
-                    //Status change -- Message update
-                    $newStatus =$value['statuses'][0]['status'];
-                    $messageFBID =$value['statuses'][0]['id'];
-                    $message = Message::where('fb_message_id',$messageFBID)->first();
+                    // Status change -- Message update
+                    $newStatus = $value['statuses'][0]['status'];
+                    $messageFBID = $value['statuses'][0]['id'];
+                    $message = Message::where('fb_message_id', $messageFBID)->first();
                     if ($message) {
-                        $message_previous_status =$message->status;
-                        if ($newStatus == "sent" && $message->status != 3) {$message->status = 2;
+                        $message_previous_status = $message->status;
+                        if ($newStatus == "sent" && $message->status != 3) {
+                            $message->status = 2;
                         } elseif ($newStatus == "delivered" && $message->status != 4) {
                             $message->status = 3;
                         } elseif ($newStatus == "read") {
                             $message->status = 4;
                         } elseif ($newStatus == "failed") {
                             $message->status = 5;
-                            $message->error =$value['statuses'][0]['errors'][0]['message'];
+                            $message->error = $value['statuses'][0]['errors'][0]['message'];
                         }
                         $message->update();
 
-                        if ($message->campaign_id != null && $message_previous_status !=$message->status) {
-                            $campaign = Campaign::where('id',$message->campaign_id)->first();
+                        if ($message->campaign_id != null && $message_previous_status != $message->status) {
+                            $campaign = Campaign::where('id', $message->campaign_id)->first();
 
                             if ($campaign) {
-                                $campaign->sended_to = \Modules\Wpbox\Models\Message::where('campaign_id',$campaign->id)
+                                $campaign->sended_to = \Modules\Wpbox\Models\Message::where('campaign_id', $campaign->id)
                                     ->where('status', '<>', 0)
                                     ->count();
 
-                                $campaign->sending_to = \Modules\Wpbox\Models\Message::where('campaign_id',$campaign->id)
+                                $campaign->sending_to = \Modules\Wpbox\Models\Message::where('campaign_id', $campaign->id)
                                     ->where('status', 1)
                                     ->count();
 
-                                $campaign->delivered_to = \Modules\Wpbox\Models\Message::where('campaign_id',$campaign->id)
+                                $campaign->delivered_to = \Modules\Wpbox\Models\Message::where('campaign_id', $campaign->id)
                                     ->whereIn('status', [2, 3, 4, 6])
                                     ->count();
 
-                                $campaign->read_by = \Modules\Wpbox\Models\Message::where('campaign_id',$campaign->id)
+                                $campaign->read_by = \Modules\Wpbox\Models\Message::where('campaign_id', $campaign->id)
                                     ->where('status', 4)
                                     ->count();
 
-                                $campaign->con_error = \Modules\Wpbox\Models\Message::where('campaign_id',$campaign->id)
+                                $campaign->con_error = \Modules\Wpbox\Models\Message::where('campaign_id', $campaign->id)
                                     ->where('status', 5)
                                     ->count();
 
-                                $campaign->contestado_por = \Modules\Wpbox\Models\Message::where('campaign_id',$campaign->id)
+                                $campaign->contestado_por = \Modules\Wpbox\Models\Message::where('campaign_id', $campaign->id)
                                     ->where('status', 6)
                                     ->count();
 
@@ -277,44 +284,47 @@ trait Whatsapp
                         }
                     }
                 } else {
-                    //Message receive
-                    $phone =$value['messages'][0]['from'];
+                    // Message receive
+                    $phone = $value['messages'][0]['from'];
 
-                    //Check if this phone is in the blacklist
-                    $blacklist =$company->getConfig('black_listed_phone_numbers', "");
+                    // Check if this phone is in the blacklist
+                    $blacklist = $company->getConfig('black_listed_phone_numbers', "");
                     if (strlen($blacklist) > 5) {
                         $blacklist = explode(",", $blacklist);
 
-                        if (in_array($phone,$blacklist)) {
+                        if (in_array($phone, $blacklist)) {
                             return response()->json(['send' => false, 'error' => "Blacklisted"]);
                         }
                     }
 
-                    $type =$value['messages'][0]['type'];
-                    $name =$value['contacts'][0]['profile']['name'];
-                    $messageID =$value['messages'][0]['id'];
+                    $type = $value['messages'][0]['type'];
+                    $name = $value['contacts'][0]['profile']['name'];
+                    $messageID = $value['messages'][0]['id'];
 
                     // Resolución en cascada del contacto (acotada a la compañía):
                     // Prioridad 1: Si el paciente citó/respondió a un mensaje específico (context.id)
                     $contact = null;
-                    $replyToFbId =$value['messages'][0]['context']['id'] ?? null;
+                    $replyToFbId = $value['messages'][0]['context']['id'] ?? null;
                     if ($replyToFbId) {
-                        $replyContactId = Message::where('company_id',$company->id)
+                        $replyContactId = Message::where('company_id', $company->id)
                             ->where('fb_message_id', $replyToFbId)
                             ->value('contact_id');
                         if ($replyContactId) {
-                            $contact = Contact::where('company_id',$company->id)
+                            $contact = Contact::where('company_id', $company->id)
                                 ->find($replyContactId);
                         }
                     }
 
                     // Prioridad 2: Entre todos los pacientes con ese teléfono, elegir el de actividad más reciente
-                    if (!$contact) {$cleanPhone = preg_replace('/\D+/', '', (string) $phone);$phoneVariants = array_values(array_unique(array_filter([
-                            (string) $phone,$cleanPhone,
+                    if (!$contact) {
+                        $cleanPhone = preg_replace('/\D+/', '', (string) $phone);
+                        $phoneVariants = array_values(array_unique(array_filter([
+                            (string) $phone,
+                            $cleanPhone,
                             '+' . $cleanPhone,
                         ])));
 
-                        $contact = Contact::where('company_id',$company->id)
+                        $contact = Contact::where('company_id', $company->id)
                             ->whereIn('phone', $phoneVariants)
                             ->orderByDesc('last_reply_at')
                             ->orderByDesc('id')
@@ -322,7 +332,7 @@ trait Whatsapp
                     }
 
                     if (!$contact) {
-                        //Create new contact
+                        // Create new contact
                         $contact = Contact::create([
                             'name' => $name . '_' . now()->format('YmdHis'),
                             'phone' => $phone,
@@ -331,6 +341,7 @@ trait Whatsapp
                             'has_chat' => true,
                             'created_at' => now(),
                             'updated_at' => now(),
+                            'enabled_bot' => 1,
                             'enabled_ai_bot' => 1,
                             'subscribed' => 1,
                             'last_support_reply_at' => null,
@@ -342,25 +353,27 @@ trait Whatsapp
 
                     if ($type == "image") {
                         $urlLink = $this->downloadAndStoreMedia($value['messages'][0]['image']['id'], ".jpg");
-                        $message =$contact->sendMessage($urlLink, true, false, "IMAGE", $messageID);
+                        $message = $contact->sendMessage($urlLink, true, false, "IMAGE", $messageID);
                     } elseif ($type == "audio") {
                         $urlLink = $this->downloadAndStoreMedia($value['messages'][0]['audio']['id'], '.mp3');
-                        $message =$contact->sendMessage($urlLink, true, false, "AUDIO", $messageID);
+                        $message = $contact->sendMessage($urlLink, true, false, "AUDIO", $messageID);
                     } elseif ($type == "video") {
                         $urlLink = $this->downloadAndStoreMedia($value['messages'][0]['video']['id'], '.mp4');
-                        $message =$contact->sendMessage($urlLink, true, false, "VIDEO", $messageID);
+                        $message = $contact->sendMessage($urlLink, true, false, "VIDEO", $messageID);
                     } elseif ($type == "document") {
                         $urlLink = $this->downloadAndStoreMedia($value['messages'][0]['document']['id'], '.pdf');
-                        $message =$contact->sendMessage($urlLink, true, false, "DOCUMENT", $messageID);
+                        $message = $contact->sendMessage($urlLink, true, false, "DOCUMENT", $messageID);
                     } elseif ($type == "text") {
-                        $message =$value['messages'][0]['text']['body'];
-                        $message =$contact->sendMessage($message, true, false, "TEXT", $messageID);
+                        $message = $value['messages'][0]['text']['body'];
+                        $message = $contact->sendMessage($message, true, false, "TEXT", $messageID);
                     } elseif ($type == "interactive") {
                         if ($value['messages'][0]['interactive']['type'] == "button_reply") {
-                            $messageContent = $value['messages'][0]['interactive']['button_reply']['title'];$buttonId = $value['messages'][0]['interactive']['button_reply']['id'];$message = $contact->sendMessage($messageContent, true, false, "TEXT", $messageID,$buttonId);
+                            $messageContent = $value['messages'][0]['interactive']['button_reply']['title'];
+                            $buttonId = $value['messages'][0]['interactive']['button_reply']['id'];
+                            $message = $contact->sendMessage($messageContent, true, false, "TEXT", $messageID, $buttonId);
 
                             try {
-                                $contact->botReply($buttonId,$message);
+                                $contact->botReply($buttonId, $message);
                             } catch (\Throwable $th) {
                                 // Manejo de error
                             }
@@ -368,74 +381,76 @@ trait Whatsapp
                     } elseif ($type == "contacts" || $type == "contact") {
                         $message = $contact->sendMessage(__("Contact message is sent. But the message format is unsupported"), true, false, "TEXT", $messageID);
                     } elseif ($type == "location") {
-                        $message = "https://www.google.com/maps?q=" . $value['messages'][0]['location']['latitude'] . ',' .$value['messages'][0]['location']['longitude'];
-                        $message =$contact->sendMessage($message, true, false, "LOCATION", $messageID);
+                        $message = "https://www.google.com/maps?q=" . $value['messages'][0]['location']['latitude'] . ',' . $value['messages'][0]['location']['longitude'];
+                        $message = $contact->sendMessage($message, true, false, "LOCATION", $messageID);
                     } elseif ($type == "button") {
-                        $message =$value['messages'][0]['button']['text'];
-                        $message =$contact->sendMessage($message, true, false, "TEXT", $messageID);
+                        $message = $value['messages'][0]['button']['text'];
+                        $message = $contact->sendMessage($message, true, false, "TEXT", $messageID);
                     }
                 }
 
                 return response()->json(['send' => true]);
             } catch (\Throwable $th) {
-                return response()->json(['send' => false, 'error' => $th, 'data' =>$request->all()]);
+                return response()->json(['send' => false, 'error' => $th, 'data' => $request->all()]);
             }
         } else {
             return response()->json(['send' => false]);
         }
     }
 
-    public function downloadAndStoreMedia($mediaID,$ext = ".jpg")
+    public function downloadAndStoreMedia($mediaID, $ext = ".jpg")
     {
-        $url = self::$facebookAPI .$mediaID;
-        $accessToken =$this->getToken();
-        $company =$this->getCompany();
+        $url = self::$facebookAPI . $mediaID;
+        $accessToken = $this->getToken();
+        $company = $this->getCompany();
         try {
             $response = Http::withHeaders([
                 'Authorization' => 'Bearer ' . $accessToken,
                 'Content-Type' => 'application/json',
             ])->get($url);
 
-            $statusCode =$response->status();
+            $statusCode = $response->status();
             $content = json_decode($response->body(), true);
 
-            $responseImage =$response = Http::withHeaders([
+            $responseImage = $response = Http::withHeaders([
                 'Authorization' => 'Bearer ' . $accessToken,
             ])->get($content['url']);
 
-            $fileContents =$responseImage->getBody()->getContents();
+            $fileContents = $responseImage->getBody()->getContents();
 
             // Define the local path where you want to save the downloaded file
             if (config('settings.use_s3_as_storage', false)) {
-                //S3 - store per company
-                $fileName = 'uploads/media/received/' .$company->id . "/" . $content['id'] .$ext;
-                $path = Storage::disk('s3')->put($fileName,$fileContents, 'public');
+                // S3 - store per company
+                $fileName = 'uploads/media/received/' . $company->id . "/" . $content['id'] . $ext;
+                $path = Storage::disk('s3')->put($fileName, $fileContents, 'public');
                 return Storage::disk('s3')->url($fileName);
             } else {
-                //Regular
-                $localPath = public_path('uploads/media/' . $content['id'] .$ext);
-                file_put_contents($localPath, $fileContents);$url = config('app.url') . "/uploads/media/" . $content['id'] .$ext;
-                return preg_replace('#(https?:\/\/[^\/]+)\/\/#', '$1/',$url);
+                // Regular
+                $localPath = public_path('uploads/media/' . $content['id'] . $ext);
+                file_put_contents($localPath, $fileContents);
+                $url = config('app.url') . "/uploads/media/" . $content['id'] . $ext;
+                return preg_replace('#(https?:\/\/[^\/]+)\/\/#', '$1/', $url);
             }
         } catch (\Exception $e) {
             dd($e);
         }
     }
 
-    public function verifyWebhook(Request $request,$tokenViaURL)
+    public function verifyWebhook(Request $request, $tokenViaURL)
     {
-        $mode =$request->query('hub_mode');
-        $token =$request->query('hub_verify_token');
-        $challenge =$request->query('hub_challenge');
+        $mode = $request->query('hub_mode');
+        $token = $request->query('hub_verify_token');
+        $challenge = $request->query('hub_challenge');
 
         $token = PersonalAccessToken::findToken($token);
         if ($token) {
-            if ($mode &&$token) {
+            if ($mode && $token) {
                 if ($mode === 'subscribe') {
                     $user = User::findOrFail($token->tokenable_id);
-                    Auth::login($user);
+                    Auth::onceUsingId($user->id);
 
-                    $company = $this->getCompany();$company->setConfig('whatsapp_webhook_verified', "yes");
+                    $company = $this->getCompany();
+                    $company->setConfig('whatsapp_webhook_verified', "yes");
 
                     return response($challenge . 'simon', 200);
                 } else {

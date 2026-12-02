@@ -31,10 +31,12 @@ class DashboardController extends Controller
 
     public function setupEmbedded()
     {
-        $token = PersonalAccessToken::where('tokenable_id', auth()->user()->id)->where('tokenable_type', 'App\Models\User')->first();$planText = '';
-        if (! $token) {$token = auth()->user()->createToken('Whatstapp');
-            $parts = explode('|',$token->plainTextToken);
-            $planText =$parts[1];
+        $token = PersonalAccessToken::where('tokenable_id', auth()->user()->id)->where('tokenable_type', 'App\Models\User')->first();
+        $planText = '';
+        if (! $token) {
+            $token = auth()->user()->createToken('Whatstapp');
+            $parts = explode('|', $token->plainTextToken);
+            $planText = $parts[1];
             auth()->user()->setConfig('plain_token', $planText);
         } else {
             $planText = auth()->user()->getConfig('plain_token', '');
@@ -48,46 +50,51 @@ class DashboardController extends Controller
         if (auth()->user()->hasRole('admin')) {
             return $this->setupEmbedded();
         }
-        $token = PersonalAccessToken::where('tokenable_id', auth()->user()->id)->where('tokenable_type', 'App\Models\User')->first();$planText = '';
-        $company =$this->getCompany();
+        $token = PersonalAccessToken::where('tokenable_id', auth()->user()->id)->where('tokenable_type', 'App\Models\User')->first();
+        $planText = '';
+        $company = $this->getCompany();
 
         if ($company->id == 1 && config('settings.is_demo', false)) {
             return redirect(route('campaigns.index'))->withStatus(__('This view is not allowed for the Demo company. Please create your account, so you can see the WhatsApp Cloud Setup view.'));
         }
 
-        if (! $token) {$token = auth()->user()->createToken('Whatstapp');
-            $parts = explode('|',$token->plainTextToken);
-            $planText =$parts[1];
-            $company->setConfig('plain_token',$planText);
+        if (! $token) {
+            $token = auth()->user()->createToken('Whatstapp');
+            $parts = explode('|', $token->plainTextToken);
+            $planText = $parts[1];
+            $company->setConfig('plain_token', $planText);
         } else {
-            $planText =$company->getConfig('plain_token', '');
+            $planText = $company->getConfig('plain_token', '');
         }
 
-        return view('wpbox::setup.index', ['token' => $planText, 'company' =>$company]);
+        return view('wpbox::setup.index', ['token' => $planText, 'company' => $company]);
     }
 
     public function savesetup(Request $request)
     {
-        $company =$this->getCompany();
+        $company = $this->getCompany();
 
         $setupDone = true;
         if ($request->has('token') && strlen($request->token) > 10) {
-            $company->setConfig('whatsapp_permanent_access_token',$request->token);
+            $company->setConfig('whatsapp_permanent_access_token', $request->token);
         } else {
-            $company->setConfig('whatsapp_permanent_access_token', '');$setupDone = false;
+            $company->setConfig('whatsapp_permanent_access_token', '');
+            $setupDone = false;
         }
         if ($request->has('phone') && strlen($request->phone) > 4) {
-            $company->setConfig('whatsapp_phone_number_id',$request->phone);
+            $company->setConfig('whatsapp_phone_number_id', $request->phone);
         } else {
-            $company->setConfig('whatsapp_phone_number_id', '');$setupDone = false;
+            $company->setConfig('whatsapp_phone_number_id', '');
+            $setupDone = false;
         }
         if ($request->has('account') && strlen($request->account) > 4) {
-            $company->setConfig('whatsapp_business_account_id',$request->account);
+            $company->setConfig('whatsapp_business_account_id', $request->account);
         } else {
-            $company->setConfig('whatsapp_business_account_id', '');$setupDone = false;
+            $company->setConfig('whatsapp_business_account_id', '');
+            $setupDone = false;
         }
 
-        $company->setConfig('whatsapp_settings_done',$setupDone ? 'yes' : 'no');
+        $company->setConfig('whatsapp_settings_done', $setupDone ? 'yes' : 'no');
 
         return redirect(route('whatsapp.setup'))->withStatus(__('Settings updated'));
     }
@@ -157,16 +164,20 @@ class DashboardController extends Controller
             4 => 'Jue', 5 => 'Vie', 6 => 'Sáb',
         ];
 
-        $applyFilters = function ($query) use ($doctorId, $tipoCita) {
-            if ($doctorId) {
-                $query->where('doctor_id', $doctorId);
-            }
+        $applyTipoFilter = function ($query) use ($tipoCita) {
             if ($tipoCita === 'vacunas') {
                 $query->where('tipocita', '>', 1);
             } elseif (in_array($tipoCita, ['1', '2', '3', '4'], true)) {
                 $query->where('tipocita', (int) $tipoCita);
             }
             return $query;
+        };
+
+        $applyFilters = function ($query) use ($doctorId, $applyTipoFilter) {
+            if ($doctorId) {
+                $query->where('doctor_id', $doctorId);
+            }
+            return $applyTipoFilter($query);
         };
 
         $labels = [];
@@ -386,6 +397,45 @@ class DashboardController extends Controller
             'gemini' => (int) ($origenRows[2] ?? 0),
         ];
 
+        // Desglose compacto por siglas de responsable (solo si la compañía tiene más de 1 activo)
+        $activeDoctors = Doctor::where('company_id', $companyId)
+            ->where('activo', 1)
+            ->orderBy('name', 'asc')
+            ->get(['id', 'name', 'siglas']);
+
+        $doctorsBreakdown = [];
+        $doctorsBreakdownTotal = 0;
+
+        if ($activeDoctors->count() > 1) {
+            $doctorCounts = $applyTipoFilter(
+                DB::table('citas')
+                    ->select('doctor_id', DB::raw('COUNT(*) as total'))
+                    ->where('company_id', $companyId)
+                    ->where('borrado', 0)
+                    ->whereBetween('fecha', [$startDate->toDateString(), $endDate->toDateString()])
+            )
+                ->groupBy('doctor_id')
+                ->pluck('total', 'doctor_id')
+                ->toArray();
+
+            $doctorsBreakdownTotal = (int) array_sum($doctorCounts);
+
+            foreach ($activeDoctors as $doc) {
+                $siglas = trim((string) ($doc->siglas ?? ''));
+                if ($siglas === '') {
+                    $parts = preg_split('/\s+/', trim((string) $doc->name));
+                    $siglas = strtoupper(substr($parts[0] ?? 'D', 0, 1) . substr($parts[1] ?? '', 0, 1));
+                }
+
+                $doctorsBreakdown[] = [
+                    'id' => (int) $doc->id,
+                    'name' => (string) $doc->name,
+                    'siglas' => $siglas,
+                    'total' => (int) ($doctorCounts[$doc->id] ?? 0),
+                ];
+            }
+        }
+
         $totalAsistio = array_sum($asistio);
         $totalPendiente = array_sum($pendiente);
         $totalNoAsistio = array_sum($noAsistio);
@@ -410,6 +460,8 @@ class DashboardController extends Controller
             'no_asistio' => $noAsistio,
             'canceladas' => $canceladas,
             'origen' => $origen,
+            'doctors_breakdown' => $doctorsBreakdown,
+            'doctors_breakdown_total' => $doctorsBreakdownTotal,
             'summary' => [
                 'asistio' => $totalAsistio,
                 'pendiente' => $totalPendiente,
@@ -486,6 +538,7 @@ class DashboardController extends Controller
         // 2. Contactos / Pacientes + tendencia vs mes anterior
         $contactLabelPlural = $company->getConfig('label_contact_name_plural', 'Pacientes');
         $responsableLabel = $company->getConfig('label_responsable_name_singular', 'Doctor');
+        $responsableLabelPlural = $company->getConfig('label_responsable_name_plural', 'Doctores');
         $totalContacts = Contact::count();
         $contactsThisMonth = Contact::whereBetween('created_at', [$startOfMonth, $endOfMonth])->count();
         $contactsPrevMonth = Contact::whereBetween('created_at', [$startOfPrevMonth, $endOfPrevMonth])->count();
@@ -555,14 +608,20 @@ class DashboardController extends Controller
             ? round((($vacunasMesTotal - $vacunasPrevTotal) / $vacunasPrevTotal) * 100)
             : ($vacunasMesTotal > 0 ? 100 : 0);
 
-        // 5. Doctores para filtro interactivo y mapeo de agenda de hoy
+        // 5. Doctores activos para filtro interactivo y mapa completo para agenda de hoy
         $doctors = Doctor::where('company_id', $company->id)
+            ->where('activo', 1)
             ->orderBy('name', 'asc')
-            ->get(['id', 'name']);
-        $doctorsMap = $doctors->pluck('name', 'id')->toArray();
+            ->get(['id', 'name', 'siglas']);
+
+        $doctorsMap = Doctor::where('company_id', $company->id)
+            ->pluck('name', 'id')
+            ->toArray();
+
+        $defaultDoctorId = $doctors->count() === 1 ? (int) $doctors->first()->id : null;
 
         // 6. Gráfica Inicial (Últimos 6 meses + Consulta Normal por defecto)
-        $initialChart = $this->buildChartPayload($company->id, '6m', $now->format('Y-m'), null, '1', 0, (int) $now->year);
+        $initialChart = $this->buildChartPayload($company->id, '6m', $now->format('Y-m'), $defaultDoctorId, '1', 0, (int) $now->year);
 
         // 7. Agenda operativa de hoy (máx 15 citas ordenadas por hora)
         $tipoCitaLabels = [
@@ -628,6 +687,7 @@ class DashboardController extends Controller
             'unread_chats' => $unreadChatsCount,
             'contact_label' => $contactLabelPlural,
             'responsable_label' => $responsableLabel,
+            'responsable_label_plural' => $responsableLabelPlural,
             'contacts_total' => $totalContacts,
             'contacts_month' => $contactsThisMonth,
             'contacts_trend' => $contactsTrend,
@@ -647,6 +707,7 @@ class DashboardController extends Controller
             'vacunas_mes_canceladas' => $vacunasMesCanceladas,
             'vacunas_trend' => $vacunasTrend,
             'doctors' => $doctors->toArray(),
+            'default_doctor_id' => $defaultDoctorId,
             'initial_chart' => $initialChart,
             'today_appointments' => $todayAppointments,
             'current_month' => $now->format('Y-m'),
@@ -658,7 +719,7 @@ class DashboardController extends Controller
     {
         $locale = Cookie::get('lang') ? Cookie::get('lang') : config('settings.app_locale');
         if (isset($_GET['lang'])) {
-            $locale =$_GET['lang'];
+            $locale = $_GET['lang'];
         }
 
         if ($locale != 'android-chrome-256x256.png') {
@@ -666,16 +727,19 @@ class DashboardController extends Controller
             session(['applocale_change' => strtolower($locale)]);
         }
 
-        $features = Posts::where('post_type', 'feature')->get();$testimonials = Posts::where('post_type', 'testimonial')->get();
-        $faqs = Posts::where('post_type', 'faq')->get();$mainfeatures = Posts::where('post_type', 'mainfeature')->get();
+        $features = Posts::where('post_type', 'feature')->get();
+        $testimonials = Posts::where('post_type', 'testimonial')->get();
+        $faqs = Posts::where('post_type', 'faq')->get();
+        $mainfeatures = Posts::where('post_type', 'mainfeature')->get();
 
-        $colCounter = [1, 2, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4];$plans = config('settings.forceUserToPay', false)
+        $colCounter = [1, 2, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4];
+        $plans = config('settings.forceUserToPay', false)
             ? Plans::where('id', '!=', intval(config('settings.free_pricing_id')))->get()
             : Plans::get();
 
         $data = [
-            'col' => count($plans) > 0 ?$colCounter[count($plans) - 1] : 4,
-            'plans' =>$plans,
+            'col' => count($plans) > 0 ? $colCounter[count($plans) - 1] : 4,
+            'plans' => $plans,
             'features' => $features,
             'processes' => $features,
             'mainfeatures' => $mainfeatures,
@@ -685,9 +749,9 @@ class DashboardController extends Controller
             'hasAIBots' => Module::has('flowiseai'),
         ];
 
-        $response = new \Illuminate\Http\Response(view('wpbox::landing.index',$data));
+        $response = new \Illuminate\Http\Response(view('wpbox::landing.index', $data));
         App::setLocale(strtolower($locale));
-        $response->withCookie(cookie('lang',$locale, 120));
+        $response->withCookie(cookie('lang', $locale, 120));
 
         return $response;
     }

@@ -32,6 +32,53 @@ class Company extends MyModel
         return $this->subdomain;
     }
 
+    public function hasFlowsEnabled(): bool
+    {
+        $val = $this->getConfig('module_flows_enabled', '0');
+
+        return in_array(strtolower(trim((string) $val)), ['1', 'true', 'yes', 'on'], true);
+    }
+
+    public function hasCampaignsEnabled(): bool
+    {
+        $val = $this->getConfig('module_campaigns_enabled', '0');
+
+        return in_array(strtolower(trim((string) $val)), ['1', 'true', 'yes', 'on'], true);
+    }
+
+    public function getGiroKey(): string
+    {
+        $giro = (string) $this->getConfig('company_giro', '');
+        if (in_array($giro, ['medico', 'negocios'], true)) {
+            return $giro;
+        }
+
+        $respSing = mb_strtoupper((string) $this->getConfig('label_responsable_name_singular', 'DOCTOR'), 'UTF-8');
+
+        return str_contains($respSing, 'RESPONSABLE') ? 'negocios' : 'medico';
+    }
+
+    public function getGiroInfo(): array
+    {
+        if ($this->getGiroKey() === 'negocios') {
+            return [
+                'key' => 'negocios',
+                'label' => 'Negocios',
+                'full_label' => 'Negocios / Servicios (Responsables y Clientes)',
+                'icon' => 'bi-briefcase-fill',
+                'class' => 'giro-neg',
+            ];
+        }
+
+        return [
+            'key' => 'medico',
+            'label' => 'Médico',
+            'full_label' => 'Clínica / Médico (Doctores y Pacientes)',
+            'icon' => 'bi-heart-pulse-fill',
+            'class' => 'giro-med',
+        ];
+    }
+
     public function getPlanAttribute()
     {
         $planInfo = [
@@ -44,10 +91,8 @@ class Company extends MyModel
             'ordersAlertType' => 'success',
         ];
 
-        //Find the plan
         $currentPlan = Plans::withTrashed()->find($this->user->mplanid());
         if ($currentPlan == null) {
-            //Make artificial plan - usefull when migrating the system  - or wrong free plan id
             $currentPlan = new Plans();
             $currentPlan->name = __('No plan found');
             $currentPlan->price = 0;
@@ -58,7 +103,6 @@ class Company extends MyModel
         }
         $planInfo['plan'] = $currentPlan->toArray();
 
-        //Pure SaaS
         $planInfo['ordersMessage'] = $currentPlan->name.' - '.rtrim(money($currentPlan['price'], config('settings.cashier_currency'), config('settings.do_convertion', true))->format(), '.00').'/'.($currentPlan['period'] == 1 ? __('m') : __('y'));
         $planInfo['itemsMessage'] = $currentPlan->features;
 
@@ -76,10 +120,8 @@ class Company extends MyModel
     public function getLinkAttribute()
     {
         if (config('settings.wildcard_domain_ready')) {
-            //As subdomain
             return str_replace('://', '://'.$this->subdomain.'.', config('app.url', ''));
         } else {
-            //As link
             return route('vendor', $this->subdomain);
         }
     }

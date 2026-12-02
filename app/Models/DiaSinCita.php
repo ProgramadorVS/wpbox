@@ -48,10 +48,16 @@ class DiaSinCita extends Model
     }
 
     /**
-     * Verifica si un bloque de hora (ej. '11:20') cae dentro de un bloqueo (total o parcial) del doctor
+     * Verifica si un bloque de hora cae dentro de un bloqueo (total o parcial) del doctor,
+     * respetando la duración configurada de su consulta.
      */
-    public static function estaHoraBloqueada(int $doctorId, string $fecha, string $horaSlot, ?int $companyId = null): ?self
-    {
+    public static function estaHoraBloqueada(
+        int $doctorId,
+        string $fecha,
+        string $horaSlot,
+        ?int $companyId = null,
+        ?int $duracionMinutos = null
+    ): ?self {
         $query = self::where('doctor_id', $doctorId)
             ->whereDate('fecha', $fecha);
 
@@ -64,8 +70,15 @@ class DiaSinCita extends Model
             return null;
         }
 
+        if ($duracionMinutos === null) {
+            $duracionDb = Doctor::withoutGlobalScopes()->where('id', $doctorId)->value('duracion_cita');
+            $duracionMinutos = $duracionDb ? (int) $duracionDb : 20;
+        }
+
+        $duracionMinutos = max(5, $duracionMinutos);
+
         $slotInicio = Carbon::createFromFormat('H:i', substr(trim($horaSlot), 0, 5));
-        $slotFin = $slotInicio->copy()->addMinutes(20);
+        $slotFin = $slotInicio->copy()->addMinutes($duracionMinutos);
 
         foreach ($bloqueos as $bloqueo) {
             if ($bloqueo->todo_el_dia) {

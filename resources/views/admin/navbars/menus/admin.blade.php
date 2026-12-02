@@ -15,6 +15,15 @@
         </li>
     @endif
 
+    @if (Route::has('logs.index'))
+        <li class="nav-item">
+            <a class="nav-link @if (str_starts_with((string) Route::currentRouteName(), 'logs.')) active @endif"
+                href="{{ route('logs.index') }}">
+                <i class="ni ni-bullet-list-67 text-green"></i> Logs de Actividad
+            </a>
+        </li>
+    @endif
+
     @include('admin.navbars.menus.extra')
 
     <li class="nav-item">

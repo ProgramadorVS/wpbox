@@ -897,15 +897,14 @@
             <label for="doctor-filter" class="form-label text-xs font-weight-bold text-uppercase text-muted mb-1" style="letter-spacing: 0.04em;">
                 {{ $companyLabels['label_responsable_name_singular'] ?? 'DOCTOR' }}
             </label>
-            <select id="doctor-filter" class="form-select cal-doctor-select w-100">
-                @php
-                    if (!empty($doctors)) {
-                        foreach ($doctors as $doctor) {
-                            echo '<option value="' . e($doctor->id) . '">' . e($doctor->name) . '</option>';
-                        }
-                    }
-                @endphp
-            </select>
+           <select id="doctor-filter" class="form-select cal-doctor-select w-100">
+    @if(count($doctors) > 1)
+        <option value="">Todos ({{ $companyLabels['label_responsable_name_plural'] ?? 'DOCTORES' }})</option>
+    @endif
+    @foreach($doctors as $doctor)
+        <option value="{{ $doctor->id }}" @if(count($doctors) === 1) selected @endif>{{ $doctor->name }}</option>
+    @endforeach
+</select>
             @error('doctor_id')
                 <div class="invalid-feedback d-block">{{ $message }}</div>
             @enderror

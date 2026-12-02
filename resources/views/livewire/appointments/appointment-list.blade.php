@@ -66,14 +66,14 @@
 
             <!-- Doctor -->
             <div class="col-12 col-md-4 mb-2">
-                <label for="doctor-filter" class="ap-filter-label">Doctor</label>
+                <label for="doctor-filter" class="ap-filter-label">{{ $companyLabels['label_responsable_name_singular'] ?? 'Doctor' }}</label>
                 <select wire:model.live="doctor_id" id="doctor-filter" class="ap-select">
-                    <option value="">TODOS LOS DOCTORES</option>
-                    @php
-                        foreach ($doctors as $doctor) {
-                            echo '<option value="' . e($doctor->id) . '">' . e($doctor->name) . '</option>';
-                        }
-                    @endphp
+                    @if(count($doctors) > 1)
+                        <option value="">TODOS LOS {{ $companyLabels['label_responsable_name_plural'] ?? 'DOCTORES' }}</option>
+                    @endif
+                    @foreach($doctors as $doctor)
+                        <option value="{{ $doctor->id }}">{{ $doctor->name }}</option>
+                    @endforeach
                 </select>
             </div>
 
@@ -144,60 +144,52 @@
             $pageOffset = ($appointments->currentPage() - 1) * $appointments->perPage();
             $rowsPrepared = [];
 
-            foreach ($appointments as $idx => $appointment) {
-                $num = $pageOffset + $idx + 1;
+            foreach ($appointments as $idx => $appointment) {$num = $pageOffset +$idx + 1;
                 $tipoId = (int) ($appointment->tipocita ?? 1);
-                $tipoLabel = $this->getTipoCitaLabel($tipoId);
-                $fechaFmt = $appointment->fecha ? \Carbon\Carbon::parse($appointment->fecha)->format('d/m/Y') : 'N/A';
-                $horaFmt = $tipoId > 1
+                $tipoLabel =$this->getTipoCitaLabel($tipoId);$fechaFmt = $appointment->fecha ? \Carbon\Carbon::parse($appointment->fecha)->format('d/m/Y') : 'N/A';
+                $horaFmt =$tipoId > 1
                     ? 'Todo el día'
                     : ($appointment->hora ? \Carbon\Carbon::parse($appointment->hora)->format('h:i A') : 'N/A');
 
-                $contactName = $appointment->contact?->name ?? 'N/A';
-                $expediente = $appointment->contact?->expediente ?? '';
-                $isPrimeraVez = strtoupper(trim((string) $expediente)) === 'PRIMERA VEZ';
-                $phone10 = $appointment->contact?->phone
-                    ? (strlen((string) $appointment->contact->phone) > 3 ? substr((string) $appointment->contact->phone, 3) : (string) $appointment->contact->phone)
+                $contactName =$appointment->contact?->name ?? 'N/A';
+                $expediente =$appointment->contact?->expediente ?? '';
+                $isPrimeraVez = strtoupper(trim((string)$expediente)) === 'PRIMERA VEZ';
+                $phone10 =$appointment->contact?->phone
+                    ? (strlen((string) $appointment->contact->phone) > 3 ? substr((string) $appointment->contact->phone, 3) : (string)$appointment->contact->phone)
                     : 'N/A';
 
-                $parts = preg_split('/\s+/', trim((string) $contactName));
-                $initials = strtoupper(substr($parts[0] ?? 'P', 0, 1) . substr($parts[1] ?? '', 0, 1));
+                $parts = preg_split('/\s+/', trim((string) $contactName));$initials = strtoupper(substr($parts[0] ?? 'P', 0, 1) . substr($parts[1] ?? '', 0, 1));
 
                 $doctorSiglas = $appointment->doctor?->siglas ?: ($appointment->doctor?->name ?? 'N/A');
-                $doctorFull = $appointment->doctor?->name ?? 'Sin asignar';
+                $doctorFull =$appointment->doctor?->name ?? 'Sin asignar';
 
                 $statusId = (int) ($appointment->status_id ?? 1);
                 if ($statusId === 2) {
-                    $statusLabel = 'Confirmada';
-                    $statusClass = 'st-confirmada';
+                    $statusLabel = 'Confirmada';$statusClass = 'st-confirmada';
                 } elseif ($statusId === 3) {
-                    $statusLabel = 'Cancelada';
-                    $statusClass = 'st-cancelada';
+                    $statusLabel = 'Cancelada';$statusClass = 'st-cancelada';
                 } else {
                     $statusLabel = 'Agendada';
-                    $statusClass = $isPrimeraVez ? 'st-primera' : 'st-agendada';
+                    $statusClass =$isPrimeraVez ? 'st-primera' : 'st-agendada';
                 }
 
-                $asisteSi = ((string) $appointment->asiste) === '1';
+                $asisteSi = ((string)$appointment->asiste) === '1';
 
                 $origenId = (int) ($appointment->origen_registro ?? 0);
-                if ($origenId === 2) {
-                    $origenLabel = '🤖 IA Gemini';
+                if ($origenId === 2) {$origenLabel = '🤖 IA Gemini';
                     $origenClass = 'orig-ia';
-                } elseif ($origenId === 1) {
-                    $origenLabel = '🌐 Link Web';
+                } elseif ($origenId === 1) {$origenLabel = '🌐 Link Web';
                     $origenClass = 'orig-web';
                 } else {
                     $origenLabel = '🏥 Consultorio';
                     $origenClass = 'orig-cons';
                 }
 
-                $capturaFmt = $appointment->created_at
+                $capturaFmt =$appointment->created_at
                     ? \Carbon\Carbon::parse($appointment->created_at)->format('d/m/Y h:i A')
                     : 'N/A';
 
-                $waAgenda = $this->getEstadoAgenda($appointment->whatscita_agenda);
-                $waConfirma = $this->getEstadoConfirma($appointment->whatscita_confirma);
+                $waAgenda =$this->getEstadoAgenda($appointment->whatscita_agenda);$waConfirma = $this->getEstadoConfirma($appointment->whatscita_confirma);
                 $noteFull = trim((string) ($appointment->note ?? ''));
 
                 $detailPayload = [
@@ -263,13 +255,11 @@
                     </thead>
                     <tbody>
                         @php
-                            foreach ($rowsPrepared as $r) {
-                                $isNoteRedundant = $r['is_primera_vez'] && strtoupper($r['note_full']) === 'PRIMERA VEZ';
+                            foreach ($rowsPrepared as $r) {$isNoteRedundant = $r['is_primera_vez'] && strtoupper($r['note_full']) === 'PRIMERA VEZ';
 
                                 echo '<tr>';
                                 echo '<td class="text-center text-muted font-weight-bold">' . $r['num'] . '</td>';
 
-                                // Columna 1: Doctor, Origen y Captura
                                 echo '<td>';
                                 echo '<div class="d-flex align-items-center flex-wrap" style="gap: 6px;">';
                                 echo '<span class="font-weight-bold text-dark">' . e($r['doctor_siglas']) . '</span>';
@@ -278,7 +268,6 @@
                                 echo '<div class="ap-sub-meta"><i class="bi bi-calendar-plus"></i> ' . e($r['captura']) . '</div>';
                                 echo '</td>';
 
-                                // Columna 2: Fecha, Hora y Tipo de Cita
                                 echo '<td style="white-space: nowrap;">';
                                 echo '<div class="font-weight-bold text-dark">' . e($r['fecha']) . '</div>';
                                 echo '<div class="ap-sub-meta">';
@@ -287,7 +276,6 @@
                                 echo '</div>';
                                 echo '</td>';
 
-                                // Columna 3: Paciente, Teléfono y Notas (sin duplicar PRIMERA VEZ)
                                 echo '<td>';
                                 echo '<div class="d-flex align-items-start" style="gap: 10px;">';
                                 echo '<span class="ap-avatar mt-1">' . e($r['initials']) . '</span>';
@@ -306,7 +294,6 @@
                                 echo '</div>';
                                 echo '</td>';
 
-                                // Columna 4: Estatus y Asistencia
                                 echo '<td style="white-space: nowrap;">';
                                 echo '<div class="mb-1"><span class="ap-badge ' . e($r['status_class']) . '">' . e($r['status_label']) . '</span></div>';
                                 if ($r['asiste_si']) {
@@ -316,7 +303,6 @@
                                 }
                                 echo '</td>';
 
-                                // Columna 5: WhatsApp (Cita y Recordatorio)
                                 echo '<td>';
                                 echo '<div class="ap-wa-stack">';
                                 echo '<div class="ap-wa-row"><span>Cita:</span> <span class="badge ' . e($r['wa_agenda']['class']) . ' rounded-pill px-2 py-1">' . e($r['wa_agenda']['label']) . '</span></div>';
@@ -324,7 +310,6 @@
                                 echo '</div>';
                                 echo '</td>';
 
-                                // Columna 6: Ver detalle
                                 echo '<td class="text-right">';
                                 echo '<button type="button" class="ap-icon-btn js-open-ap-detail" data-appointment="' . e($r['json']) . '" title="Ver detalle completo"><i class="bi bi-eye"></i></button>';
                                 echo '</td>';
@@ -340,7 +325,7 @@
         <!-- VISTA MÓVIL: Lista Táctil Estilo App Nativa -->
         <div class="d-block d-md-none ap-mobile-list">
             @php
-                foreach ($rowsPrepared as $r) {
+                foreach ($rowsPrepared as$r) {
                     echo '<div class="ap-mobile-item js-open-ap-detail" data-appointment="' . e($r['json']) . '">';
                     echo '<div style="min-width: 0; flex: 1;">';
                     echo '<div class="ap-mobile-title">' . $r['num'] . '.- ' . e($r['paciente']) . '</div>';

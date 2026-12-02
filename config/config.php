@@ -13,6 +13,18 @@ $env = [
             ['title' => 'Modo Depuración (Debug)', 'key' => 'APP_DEBUG', 'value' => 'false', 'ftype' => 'bool', 'help' => 'Actívalo solo temporalmente si necesitas diagnosticar un error 500.'],
             ['title' => 'Deshabilitar Página de Inicio (Landing)', 'key' => 'DISABLE_LANDING', 'value' => 'true', 'ftype' => 'bool', 'help' => 'Si está activo, el sistema abrirá directamente en la pantalla de Login.'],
             ['title' => 'Entorno de la Aplicación', 'key' => 'APP_ENV', 'value' => 'production', 'ftype' => 'select', 'data' => ['local' => 'Local (Pruebas)', 'production' => 'Producción']],
+            [
+                'separator' => 'Envíos de Campañas y Recordatorios (Global)',
+                'title' => 'Modo de envío de Campañas y Recordatorios',
+                'key' => 'CAMPAIGN_SEND_MODE',
+                'value' => 'normal',
+                'ftype' => 'select',
+                'help' => 'Si usas Cron, configura en el servidor: */5 * * * * curl -s https://movil.alever.mx/ejecutar-cola',
+                'data' => [
+                    'normal' => 'Normal (envío inmediato; puede tardar si son muchos mensajes)',
+                    'cron' => 'Cron (encola los mensajes en Jobs para procesarlos con /ejecutar-cola)',
+                ],
+            ],
         ],
     ],
     [

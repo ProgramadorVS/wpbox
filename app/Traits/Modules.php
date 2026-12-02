@@ -11,6 +11,9 @@ trait Modules
         $fields = [];
         $allowedPluginsPerPlan = auth()->user()->company ? auth()->user()->company->getPlanAttribute()['allowedPluginsPerPlan'] : null;
 
+        $flowsRaw = $configs['module_flows_enabled'] ?? '0';
+        $flowsEnabled = in_array(strtolower(trim((string) $flowsRaw)), ['1', 'true', 'yes', 'on'], true);
+
         foreach (Module::all() as $key => $module) {
             if (is_array($module->get($fieldsType)) && ($allowedPluginsPerPlan == null || in_array($module->get('alias'), $allowedPluginsPerPlan))) {
                 $insertThisModuleVendorFields = true;
@@ -30,6 +33,9 @@ trait Modules
                         if ($field['key'] == 'time_zone') {
                             $field['data'] = config('timezones');
                         }
+                        if ($field['key'] == 'whatsapp_bot_mode' && ! $flowsEnabled && isset($field['data']['flow'])) {
+                            unset($field['data']['flow']);
+                        }
                         if (! (isset($field['onlyin']) && $field['onlyin'] != config('settings.app_project_type'))) {
                             array_push($fields, $field);
                         }
@@ -44,7 +50,16 @@ trait Modules
             } elseif (! isset($field['value'])) {
                 $field['value'] = '';
             }
+
+            if (in_array($field['key'], ['module_flows_enabled', 'module_campaigns_enabled'], true)) {
+                $field['value'] = in_array(strtolower(trim((string) $field['value'])), ['1', 'true', 'yes', 'on'], true);
+            }
+
+            if ($field['key'] == 'whatsapp_bot_mode' && ! $flowsEnabled && ($field['value'] ?? '') === 'flow') {
+                $field['value'] = 'none';
+            }
         }
+        unset($field);
 
         return $fields;
     }

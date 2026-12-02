@@ -1,4 +1,191 @@
+@php
+    $companyIsMedico = (auth()->user()->company?->getGiroKey() ?? 'medico') === 'medico';
+
+    $doctorsConfigMap = \App\Models\Doctor::activos()
+        ->with(['horarios' => fn ($q) => $q->where('activo', 1)])
+        ->get()
+        ->mapWithKeys(function ($doc) {
+            return [
+                $doc->id => [
+                    'duracion' => $doc->getDuracionMinutos(),
+                    'maneja_vacunas' => (bool) $doc->maneja_vacunas,
+                    'dias_vacunas' => $doc->getDiasVacunas(),
+                    'horarios' => $doc->horarios->map(fn ($h) => [
+                        'dia' => (int) $h->dia_semana,
+                        'inicio' => substr((string) $h->hora_inicio, 0, 5),
+                        'fin' => substr((string) $h->hora_fin, 0, 5),
+                    ])->values()->all(),
+                ],
+            ];
+        });
+@endphp
+
 <div>
+    <style>
+        .fc-custom-siglas {
+            display: inline-flex;
+            align-items: center;
+            padding: 1px 5px;
+            border-radius: 4px;
+            font-size: 0.64rem;
+            font-weight: 800;
+            letter-spacing: 0.03em;
+            background-color: rgba(15, 23, 42, 0.12);
+            color: #0f172a;
+            flex-shrink: 0;
+            line-height: 1.2;
+        }
+        .fc-vac-prefix {
+            display: inline-flex;
+            align-items: center;
+            padding: 1px 4px;
+            border-radius: 4px;
+            font-size: 0.62rem;
+            font-weight: 800;
+            color: #ffffff;
+            flex-shrink: 0;
+            line-height: 1.2;
+        }
+        .fc-list-siglas {
+            display: inline-block;
+            padding: 1px 6px;
+            margin-right: 6px;
+            border-radius: 5px;
+            font-size: 0.68rem;
+            font-weight: 800;
+            letter-spacing: 0.03em;
+            background-color: #eff6ff;
+            border: 1px solid #bfdbfe;
+            color: #1d4ed8;
+            vertical-align: middle;
+        }
+        /* Renglones ligeramente compactos manteniendo proporción exacta de FullCalendar */
+        .fc .fc-timegrid-slot {
+            height: 1.85em !important;
+        }
+        /* Horas fuera de turno / comida (businessHours nativo) */
+        .fc .fc-non-business {
+            background: repeating-linear-gradient(
+                -45deg,
+                rgba(148, 163, 184, 0.12),
+                rgba(148, 163, 184, 0.12) 6px,
+                rgba(226, 232, 240, 0.18) 6px,
+                rgba(226, 232, 240, 0.18) 12px
+            );
+        }
+        /* Barra compacta de selector de turno (Todo el día / Mañana / Tarde) */
+        .cal-shift-bar {
+            display: none;
+            align-items: center;
+            justify-content: flex-end;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 10px;
+            padding-right: 4px;
+        }
+        .cal-shift-bar.visible {
+            display: flex;
+        }
+        .cal-shift-label {
+            font-size: 0.74rem;
+            font-weight: 700;
+            color: #64748b;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+        }
+        .cal-shift-group {
+            display: inline-flex;
+            background: #f1f5f9;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            padding: 3px;
+            gap: 3px;
+        }
+        .cal-shift-btn {
+            border: none;
+            background: transparent;
+            color: #475569;
+            font-size: 0.75rem;
+            font-weight: 700;
+            padding: 5px 9px;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            white-space: nowrap;
+        }
+        .cal-shift-btn:hover {
+            color: #0f172a;
+        }
+        .cal-shift-btn.active {
+            background: #ffffff;
+            color: #00a884;
+            box-shadow: 0 1px 4px rgba(15, 23, 42, 0.1);
+        }
+        /* Estilo limpio de fila Todo el día (Vacunas) */
+        .fc .fc-timegrid-axis-cushion {
+            font-size: 0.6rem !important;
+            font-weight: 800;
+            color: #6d28d9;
+            text-transform: uppercase;
+            white-space: nowrap;
+            letter-spacing: -0.02em;
+            padding: 2px 4px !important;
+            max-width: none !important;
+            text-align: center;
+        }
+        .fc-allday-add-btn {
+            position: absolute;
+            top: 4px;
+            right: 4px;
+            z-index: 12;
+            font-size: 0.7rem !important;
+            font-weight: 700 !important;
+            padding: 2px 8px !important;
+            border-radius: 999px !important;
+            background: #7c3aed !important;
+            border-color: #7c3aed !important;
+            color: #ffffff !important;
+            box-shadow: 0 2px 6px rgba(124, 58, 237, 0.28);
+        }
+        .fc-allday-add-btn:hover {
+            background: #6d28d9 !important;
+        }
+        @media (max-width: 768px) {
+            .fc-custom-siglas,
+            .fc-vac-prefix {
+                font-size: 0.58rem;
+                padding: 1px 3px;
+            }
+            .fc .fc-timegrid-axis-cushion {
+                font-size: 0.54rem !important;
+                padding: 2px !important;
+            }
+            .cal-shift-bar {
+                justify-content: center;
+                padding-right: 0;
+            }
+            .cal-shift-group {
+                width: 100%;
+                justify-content: space-between;
+            }
+            .cal-shift-btn {
+                flex: 1;
+                text-align: center;
+                padding: 5px 6px;
+                font-size: 0.7rem;
+            }
+        }
+    </style>
+
+    <!-- Selector rápido de turno (solo visible en Día/Semana cuando hay 2 turnos) -->
+    <div id="calendarShiftBar" class="cal-shift-bar">
+        <span class="cal-shift-label"><i class="bi bi-clock mr-1"></i>Ver turno:</span>
+        <div class="cal-shift-group" id="calendarShiftGroup">
+            <button type="button" class="cal-shift-btn active" data-shift="all">Todo el día</button>
+            <button type="button" class="cal-shift-btn" data-shift="morning" id="shiftBtnMorning">Mañana</button>
+            <button type="button" class="cal-shift-btn" data-shift="afternoon" id="shiftBtnAfternoon">Tarde</button>
+        </div>
+    </div>
 
     <div class="calendar-container">
         <div id="calendar"></div>
@@ -186,38 +373,193 @@
 <script>
     var calendar;
     window.diasSinCita = @json($diasSinCita ?? []);
+    window.companyIsMedico = @json($companyIsMedico);
+    window.doctorsConfig = @json($doctorsConfigMap);
 
-    // Función que devuelve la paleta Pastel + Acento según el estatus y tipo de cita
+    function calcGcd(a, b) {
+        a = Math.abs(Math.round(a));
+        b = Math.abs(Math.round(b));
+        while (b !== 0) {
+            var t = b;
+            b = a % b;
+            a = t;
+        }
+        return a || 20;
+    }
+
+    function minutesToDurationStr(mins) {
+        var total = Math.max(5, Number(mins) || 20);
+        var hh = String(Math.floor(total / 60)).padStart(2, '0');
+        var mm = String(total % 60).padStart(2, '0');
+        return hh + ':' + mm + ':00';
+    }
+
+    function hhmmToMinutes(str) {
+        var parts = String(str || '00:00').substring(0, 5).split(':').map(Number);
+        return ((parts[0] || 0) * 60) + (parts[1] || 0);
+    }
+
+    function minutesToTimeStr(mins) {
+        var clamped = Math.max(0, Math.min(24 * 60, mins));
+        var hh = String(Math.floor(clamped / 60)).padStart(2, '0');
+        var mm = String(clamped % 60).padStart(2, '0');
+        return hh + ':' + mm + ':00';
+    }
+
+    function minutesToHHMM(mins) {
+        var clamped = Math.max(0, Math.min(24 * 60, mins));
+        var hh = String(Math.floor(clamped / 60)).padStart(2, '0');
+        var mm = String(clamped % 60).padStart(2, '0');
+        return hh + ':' + mm;
+    }
+
+    function mergeTimeIntervals(intervals) {
+        if (!Array.isArray(intervals) || intervals.length === 0) return [];
+        var sorted = intervals
+            .map(function (it) { return { inicio: Number(it.inicio), fin: Number(it.fin) }; })
+            .filter(function (it) { return it.fin > it.inicio; })
+            .sort(function (a, b) { return a.inicio - b.inicio; });
+
+        if (sorted.length === 0) return [];
+        var merged = [sorted[0]];
+        for (var i = 1; i < sorted.length; i++) {
+            var prev = merged[merged.length - 1];
+            var cur = sorted[i];
+            if (cur.inicio <= prev.fin) {
+                prev.fin = Math.max(prev.fin, cur.fin);
+            } else {
+                merged.push(cur);
+            }
+        }
+        return merged;
+    }
+
+    function getSelectedDoctorConfigs(doctorFilterEl) {
+        var selectedId = doctorFilterEl ? String(doctorFilterEl.value || '') : '';
+        var map = window.doctorsConfig || {};
+
+        if (selectedId && map[selectedId]) {
+            return [map[selectedId]];
+        }
+        return Object.values(map);
+    }
+
+    function getActiveSlotMinutes(doctorFilterEl) {
+        var configs = getSelectedDoctorConfigs(doctorFilterEl);
+        var values = configs
+            .map(function (c) { return Number(c.duracion) || 20; })
+            .filter(function (v) { return v > 0; });
+
+        if (values.length === 0) return 20;
+        if (values.length === 1) return values[0];
+
+        return values.reduce(function (acc, val) {
+            return calcGcd(acc, val);
+        });
+    }
+
+    function getActiveHandlesVaccines(doctorFilterEl) {
+        if (!window.companyIsMedico) return false;
+        var configs = getSelectedDoctorConfigs(doctorFilterEl);
+        if (configs.length === 0) return true;
+        return configs.some(function (c) { return !!c.maneja_vacunas; });
+    }
+
+    function isDayVaccinesEnabled(dayOfWeek, doctorFilterEl) {
+        if (!window.companyIsMedico) return false;
+        var configs = getSelectedDoctorConfigs(doctorFilterEl);
+        if (configs.length === 0) return false;
+        var targetDay = Number(dayOfWeek);
+        return configs.some(function (c) {
+            if (!c.maneja_vacunas) return false;
+            var dias = Array.isArray(c.dias_vacunas)
+                ? c.dias_vacunas.map(Number)
+                : Object.values(c.dias_vacunas || {}).map(Number);
+            return dias.indexOf(targetDay) !== -1;
+        });
+    }
+
+    function getActiveScheduleMeta(doctorFilterEl) {
+        var configs = getSelectedDoctorConfigs(doctorFilterEl);
+        var allShifts = [];
+        var anyDoctorWithoutSchedule = false;
+
+        configs.forEach(function (c) {
+            if (Array.isArray(c.horarios) && c.horarios.length > 0) {
+                c.horarios.forEach(function (h) { allShifts.push(h); });
+            } else {
+                anyDoctorWithoutSchedule = true;
+            }
+        });
+
+        if (allShifts.length === 0) {
+            return {
+                hasSchedule: false,
+                slotMinTime: '10:00:00',
+                slotMaxTime: '20:00:00',
+                businessHours: false,
+                shiftsByDay: {}
+            };
+        }
+
+        var minMin = 24 * 60;
+        var maxMin = 0;
+        var businessHours = [];
+        var shiftsByDay = {};
+
+        allShifts.forEach(function (h) {
+            var iniM = hhmmToMinutes(h.inicio);
+            var finM = hhmmToMinutes(h.fin);
+            if (iniM < minMin) minMin = iniM;
+            if (finM > maxMin) maxMin = finM;
+
+            businessHours.push({
+                daysOfWeek: [Number(h.dia)],
+                startTime: h.inicio,
+                endTime: h.fin
+            });
+
+            var dKey = Number(h.dia);
+            if (!shiftsByDay[dKey]) shiftsByDay[dKey] = [];
+            shiftsByDay[dKey].push({ inicio: iniM, fin: finM });
+        });
+
+        return {
+            hasSchedule: !anyDoctorWithoutSchedule,
+            slotMinTime: minutesToTimeStr(minMin),
+            slotMaxTime: minutesToTimeStr(maxMin),
+            businessHours: businessHours,
+            shiftsByDay: shiftsByDay
+        };
+    }
+
     function getEventThemePalette(event) {
         var tipocita = Number(event.extendedProps?.tipocita || 1);
         var statusId = Number(event.extendedProps?.status_id || 1);
         var rawColor = String(event.backgroundColor || event.borderColor || '').toLowerCase();
 
-        // 1. Vacunas (Tipos 2, 3, 4)
         if (tipocita === 2) {
-            return { bg: '#f5f3ff', border: '#ddd6fe', dot: '#7c3aed', text: '#4c1d95' }; // Alergoide (Lavanda suave)
+            return { bg: '#f5f3ff', border: '#ddd6fe', dot: '#7c3aed', text: '#4c1d95', prefix: 'AL' };
         }
         if (tipocita === 3) {
-            return { bg: '#fdf4ff', border: '#f5d0fe', dot: '#d946ef', text: '#701a75' }; // Acuosa (Rosa pastel)
+            return { bg: '#fdf4ff', border: '#f5d0fe', dot: '#d946ef', text: '#701a75', prefix: 'AC' };
         }
         if (tipocita === 4) {
-            return { bg: '#f0fdfa', border: '#99f6e4', dot: '#0d9488', text: '#115e59' }; // Oral (Turquesa suave)
+            return { bg: '#f0fdfa', border: '#99f6e4', dot: '#0d9488', text: '#115e59', prefix: 'OR' };
         }
 
-        // 2. Cita Normal (tipocita == 1): revisar si es Primera Vez por su color amarillo (#f4c93cff)
         if (rawColor.includes('f4c93c')) {
-            return { bg: '#fefce8', border: '#fde047', dot: '#eab308', text: '#713f12' }; // Primera Vez (Ámbar crema)
+            return { bg: '#fefce8', border: '#fde047', dot: '#eab308', text: '#713f12', prefix: '' };
         }
 
-        // 3. Estatus de Cita Normal
         switch (statusId) {
-            case 2: // Confirmada (Verde)
-                return { bg: '#ecfdf5', border: '#a7f3d0', dot: '#10b981', text: '#064e3b' };
-            case 3: // Cancelada (Rojo)
-                return { bg: '#fef2f2', border: '#fecaca', dot: '#ef4444', text: '#7f1d1d' };
-            case 1: // Agendada (Azul)
+            case 2:
+                return { bg: '#ecfdf5', border: '#a7f3d0', dot: '#10b981', text: '#064e3b', prefix: '' };
+            case 3:
+                return { bg: '#fef2f2', border: '#fecaca', dot: '#ef4444', text: '#7f1d1d', prefix: '' };
+            case 1:
             default:
-                return { bg: '#eff6ff', border: '#bfdbfe', dot: '#2563eb', text: '#1e3a8a' };
+                return { bg: '#eff6ff', border: '#bfdbfe', dot: '#2563eb', text: '#1e3a8a', prefix: '' };
         }
     }
 
@@ -253,8 +595,158 @@
         var span = document.getElementsByClassName("close")[0];
         var refreshButton = document.getElementById('refreshButton');
         var doctorFilter = document.getElementById('doctor-filter');
+        var shiftBarEl = document.getElementById('calendarShiftBar');
+        var shiftGroupEl = document.getElementById('calendarShiftGroup');
+        var shiftBtnMorning = document.getElementById('shiftBtnMorning');
+        var shiftBtnAfternoon = document.getElementById('shiftBtnAfternoon');
 
         var autoRefreshOnNavigation = false;
+        var activeShiftMode = 'all'; // 'all' | 'morning' | 'afternoon'
+        var lastAppliedMin = null;
+        var lastAppliedMax = null;
+
+        var initialSlotMinutes = getActiveSlotMinutes(doctorFilter);
+        var initialLabelMinutes = initialSlotMinutes < 10 ? 15 : initialSlotMinutes;
+        var initialSchedule = getActiveScheduleMeta(doctorFilter);
+        var initialHandlesVaccines = getActiveHandlesVaccines(doctorFilter);
+
+        function getMergedBlocksForCurrentView() {
+            var sched = getActiveScheduleMeta(doctorFilter);
+            if (!sched.hasSchedule || !calendar || !calendar.view) {
+                return { sched: sched, blocks: [] };
+            }
+
+            var viewType = calendar.view.type;
+            var intervals = [];
+
+            if (viewType === 'timeGridDay') {
+                var dayNum = calendar.view.currentStart.getDay();
+                intervals = sched.shiftsByDay[dayNum] || [];
+            } else if (viewType === 'timeGridWeek') {
+                Object.values(sched.shiftsByDay).forEach(function (list) {
+                    list.forEach(function (it) { intervals.push(it); });
+                });
+            }
+
+            return {
+                sched: sched,
+                blocks: mergeTimeIntervals(intervals)
+            };
+        }
+
+        function updateShiftBarUI(blocks) {
+            if (!shiftBarEl || !calendar || !calendar.view) return;
+            var viewType = calendar.view.type;
+            var isTimeGrid = (viewType === 'timeGridDay' || viewType === 'timeGridWeek');
+
+            if (!isTimeGrid || blocks.length < 2) {
+                activeShiftMode = 'all';
+                shiftBarEl.classList.remove('visible');
+                return;
+            }
+
+            var b1 = blocks[0];
+            var b2 = { inicio: blocks[1].inicio, fin: blocks[blocks.length - 1].fin };
+
+            if (shiftBtnMorning) {
+                shiftBtnMorning.textContent = 'Mañana (' + minutesToHHMM(b1.inicio) + ' - ' + minutesToHHMM(b1.fin) + ')';
+            }
+            if (shiftBtnAfternoon) {
+                shiftBtnAfternoon.textContent = 'Tarde (' + minutesToHHMM(b2.inicio) + ' - ' + minutesToHHMM(b2.fin) + ')';
+            }
+
+            shiftBarEl.querySelectorAll('.cal-shift-btn').forEach(function (btn) {
+                btn.classList.toggle('active', btn.dataset.shift === activeShiftMode);
+            });
+
+            shiftBarEl.classList.add('visible');
+        }
+
+        function applyViewTimeRange() {
+            if (!calendar || !calendar.view) return;
+            var viewType = calendar.view.type;
+
+            if (viewType !== 'timeGridDay' && viewType !== 'timeGridWeek') {
+                if (shiftBarEl) shiftBarEl.classList.remove('visible');
+                return;
+            }
+
+            var info = getMergedBlocksForCurrentView();
+            var sched = info.sched;
+            var blocks = info.blocks;
+
+            updateShiftBarUI(blocks);
+
+            var targetMin = sched.slotMinTime;
+            var targetMax = sched.slotMaxTime;
+
+            if (blocks.length === 1) {
+                targetMin = minutesToTimeStr(blocks[0].inicio);
+                targetMax = minutesToTimeStr(blocks[0].fin);
+            } else if (blocks.length >= 2) {
+                var b1 = blocks[0];
+                var b2 = { inicio: blocks[1].inicio, fin: blocks[blocks.length - 1].fin };
+
+                if (activeShiftMode === 'morning') {
+                    targetMin = minutesToTimeStr(b1.inicio);
+                    targetMax = minutesToTimeStr(b1.fin);
+                } else if (activeShiftMode === 'afternoon') {
+                    targetMin = minutesToTimeStr(b2.inicio);
+                    targetMax = minutesToTimeStr(b2.fin);
+                } else {
+                    targetMin = minutesToTimeStr(b1.inicio);
+                    targetMax = minutesToTimeStr(b2.fin);
+                }
+            }
+
+            if (targetMin !== lastAppliedMin || targetMax !== lastAppliedMax) {
+                lastAppliedMin = targetMin;
+                lastAppliedMax = targetMax;
+                calendar.batchRendering(function () {
+                    calendar.setOption('slotMinTime', targetMin);
+                    calendar.setOption('slotMaxTime', targetMax);
+                });
+            }
+
+            if (viewType === 'timeGridDay') {
+                setTimeout(addDayViewButtons, 150);
+            }
+        }
+
+        function applyCalendarDoctorConfig() {
+            if (!calendar) return;
+            var mins = getActiveSlotMinutes(doctorFilter);
+            var labelMins = mins < 10 ? 15 : mins;
+            var sched = getActiveScheduleMeta(doctorFilter);
+            var handlesVac = getActiveHandlesVaccines(doctorFilter);
+
+            activeShiftMode = 'all';
+            lastAppliedMin = null;
+            lastAppliedMax = null;
+
+            calendar.batchRendering(function () {
+                calendar.setOption('slotDuration', minutesToDurationStr(mins));
+                calendar.setOption('slotLabelInterval', minutesToDurationStr(labelMins));
+                calendar.setOption('businessHours', sched.businessHours);
+                calendar.setOption('allDaySlot', handlesVac);
+            });
+
+            applyViewTimeRange();
+        }
+
+        if (shiftGroupEl) {
+            shiftGroupEl.addEventListener('click', function (e) {
+                var btn = e.target.closest('.cal-shift-btn');
+                if (!btn) return;
+                var nextMode = btn.dataset.shift || 'all';
+                if (nextMode === activeShiftMode) return;
+                activeShiftMode = nextMode;
+                applyViewTimeRange();
+                if (calendar && calendar.view && calendar.view.type === 'timeGridDay') {
+                    setTimeout(addDayViewButtons, 80);
+                }
+            });
+        }
 
         calendar = new FullCalendar.Calendar(calendarEl, {
             locale: 'es',
@@ -266,13 +758,21 @@
 
             initialView: window.innerWidth < 768 ? 'timeGridDay' : 'dayGridMonth',
 
-views: {
+            views: {
+                dayGridMonth: {
+                    dayMaxEvents: 6
+                },
+                timeGridWeek: {
+                    dayMaxEvents: 3
+                },
+                timeGridDay: {
+                    dayMaxEvents: 4
+                },
                 listWeek: {
                     displayEventEnd: window.innerWidth >= 768
                 }
             },
 
-            // Clases para ocultar la hora y mostrar el badge de vacuna por CSS puro
             eventClassNames: function(arg) {
                 var tipocita = Number(arg.event.extendedProps.tipocita || 1);
                 if (tipocita === 2) return ['hide-time', 'vac-alergoide'];
@@ -288,10 +788,9 @@ views: {
                 hour12: false
             },
 
-            // Renderizar Mes (con hora), Semana y Día (sin hora dentro de la píldora) con tooltip completo
             eventContent: function(arg) {
                 if (arg.view.type === 'listWeek') {
-                    return; // En la vista Agenda mantener la estructura de tabla nativa
+                    return;
                 }
 
                 var theme = getEventThemePalette(arg.event);
@@ -299,20 +798,31 @@ views: {
                 var isVacuna = tipocita > 1;
                 var isTimeGrid = (arg.view.type === 'timeGridWeek' || arg.view.type === 'timeGridDay');
 
-                // Solo mostrar la hora en la vista Mes (y si no es vacuna)
+                var isAllDoctors = !doctorFilter || !doctorFilter.value;
+                var doctorSiglas = arg.event.extendedProps.doctor_siglas || '';
+                var safeSiglas = String(doctorSiglas).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                var siglasHtml = (isAllDoctors && safeSiglas)
+                    ? '<span class="fc-custom-siglas">' + safeSiglas + '</span>'
+                    : '';
+
+                var vacPrefixHtml = (isVacuna && theme.prefix)
+                    ? '<span class="fc-vac-prefix" style="background-color:' + theme.dot + ';">' + theme.prefix + '</span>'
+                    : '';
+
                 var timeHtml = (!isVacuna && !isTimeGrid && arg.timeText)
                     ? '<span class="fc-custom-time" style="color:' + theme.text + ';">' + arg.timeText + '</span>'
                     : '';
 
-                // Armar texto completo para el tooltip
                 var statusMap = { 1: 'Agendada', 2: 'Confirmada', 3: 'Cancelada' };
                 var statusText = statusMap[Number(arg.event.extendedProps.status_id)] || '';
                 var horaTooltip = isVacuna ? 'Todo el día' : (arg.timeText || '');
                 var paciente = arg.event.extendedProps.contact_name || arg.event.title;
+                var doctorName = arg.event.extendedProps.doctor_name || '';
                 var tipoText = arg.event.extendedProps.tipocitaText || 'NORMAL';
                 var nota = arg.event.extendedProps.note ? '\nNota: ' + arg.event.extendedProps.note : '';
 
                 var tooltipText = paciente
+                    + (doctorName ? '\n{{ Str::title($companyLabels["label_responsable_name_singular"] ?? "Doctor") }}: ' + doctorName : '')
                     + (horaTooltip ? '\nHora: ' + horaTooltip : '')
                     + '\nTipo: ' + tipoText
                     + (statusText ? '\nEstatus: ' + statusText : '')
@@ -326,14 +836,15 @@ views: {
 
                 return {
                     html: '<div class="fc-custom-pill" title="' + safeTooltip + '" style="' + pillStyle + '">' +
-                              '<span class="fc-custom-dot" style="background-color:' + theme.dot + ';"></span>' +
+                              (!isVacuna ? '<span class="fc-custom-dot" style="background-color:' + theme.dot + ';"></span>' : '') +
+                              siglasHtml +
+                              vacPrefixHtml +
                               timeHtml +
                               '<span class="fc-custom-title" style="color:' + theme.text + ';">' + arg.event.title + '</span>' +
                           '</div>'
                 };
             },
 
-            // En vista Agenda (listWeek): solo aplicar el color del puntito (el badge lo maneja CSS ::after)
             eventDidMount: function(arg) {
                 if (arg.view.type === 'listWeek') {
                     var theme = getEventThemePalette(arg.event);
@@ -341,21 +852,34 @@ views: {
                     if (dotEl) {
                         dotEl.style.borderColor = theme.dot;
                     }
+
+                    var isAllDoctors = !doctorFilter || !doctorFilter.value;
+                    var doctorSiglas = arg.event.extendedProps.doctor_siglas || '';
+                    if (isAllDoctors && doctorSiglas) {
+                        var titleEl = arg.el.querySelector('.fc-list-event-title a') || arg.el.querySelector('.fc-list-event-title');
+                        if (titleEl && !titleEl.querySelector('.fc-list-siglas')) {
+                            var badge = document.createElement('span');
+                            badge.className = 'fc-list-siglas';
+                            badge.textContent = doctorSiglas;
+                            titleEl.insertBefore(badge, titleEl.firstChild);
+                        }
+                    }
                 }
             },
 
             navLinks: true,
             nowIndicator: true,
-            dayMaxEvents: 6,
             moreLinkClick: 'popover',
             moreLinkContent: function(args) {
-                return window.innerWidth < 768 ? '+' + args.num : '+' + args.num + ' citas más';
+                return window.innerWidth < 768 ? '+' + args.num : '+' + args.num + ' más';
             },
-            allDaySlot: false,
-            slotMinTime: '10:00:00',
-            slotMaxTime: '20:00:00',
-            slotDuration: '00:20:00',
-            slotLabelInterval: '00:20:00',
+            allDaySlot: initialHandlesVaccines,
+            allDayText: 'Vacunas',
+            slotMinTime: initialSchedule.slotMinTime,
+            slotMaxTime: initialSchedule.slotMaxTime,
+            businessHours: initialSchedule.businessHours,
+            slotDuration: minutesToDurationStr(initialSlotMinutes),
+            slotLabelInterval: minutesToDurationStr(initialLabelMinutes),
             slotLabelFormat: {
                 hour: '2-digit',
                 minute: '2-digit',
@@ -372,7 +896,7 @@ views: {
             },
 
             events: function(fetchInfo, successCallback, failureCallback) {
-                var doctorId = doctorFilter.value;
+                var doctorId = doctorFilter ? doctorFilter.value : '';
                 var url = '{{ route("calendario.data") }}'
                     + '?start=' + fetchInfo.startStr
                     + '&end=' + fetchInfo.endStr
@@ -395,33 +919,23 @@ views: {
                 var start = event.start;
                 var end = event.end;
                 var idCita = Number(event.id);
-                var tipocita = Number(event.extendedProps.tipocita);
+                var tipocita = Number(event.extendedProps.tipocita || 1);
                 var whatscita_agenda = Number(event.extendedProps.whatscita_agenda);
                 var whatscita_confirma = Number(event.extendedProps.whatscita_confirma);
                 var whatscita_cancela = Number(event.extendedProps.whatscita_cancela);
                 var whatscita_ok = Number(event.extendedProps.whatscita_ok);
                 var scheduledAt = event.extendedProps.scheduledAt;
 
-                var tipoId = Number(event.extendedProps.tipocita);
+                var tipoId = tipocita;
                 var tipoText = event.extendedProps.tipocitaText;
                 var badgeColor = '';
 
                 switch (tipoId) {
-                    case 1:
-                        badgeColor = '#196cf3d9';
-                        break;
-                    case 2:
-                        badgeColor = '#8166b3ff';
-                        break;
-                    case 3:
-                        badgeColor = '#fb00cd70';
-                        break;
-                    case 4:
-                        badgeColor = '#4cbbb6b8';
-                        break;
-                    default:
-                        badgeColor = '#fcfc04ff';
-                        break;
+                    case 1: badgeColor = '#196cf3d9'; break;
+                    case 2: badgeColor = '#8166b3ff'; break;
+                    case 3: badgeColor = '#fb00cd70'; break;
+                    case 4: badgeColor = '#4cbbb6b8'; break;
+                    default: badgeColor = '#fcfc04ff'; break;
                 }
 
                 var badgeHtml = `<span class="badge rounded-pill" style="background-color: ${badgeColor}; color: #fff; font-size: 0.8em; padding: 6px 12px;">${tipoText}</span>`;
@@ -436,7 +950,7 @@ views: {
 
                 let timeFormatted;
                 if (tipocita !== 1) {
-                    timeFormatted = "TODO EL DIA";
+                    timeFormatted = "TODO EL DÍA";
                 } else {
                     timeFormatted = start.toLocaleTimeString('es-ES', {
                         hour: '2-digit',
@@ -472,7 +986,7 @@ views: {
 
                 document.getElementById('modalDoctor').textContent = event.extendedProps.doctor_name;
                 document.getElementById('modalPatient').textContent = event.extendedProps.contact_name;
-                document.getElementById('modalPhone').textContent = event.extendedProps.contact_phone.substring(3);
+                document.getElementById('modalPhone').textContent = String(event.extendedProps.contact_phone || '').substring(3);
                 document.getElementById('modalDate').textContent = dateFormatted;
                 document.getElementById('modalTime').textContent = timeFormatted;
                 document.getElementById('modalTipoCitaText').innerHTML = badgeHtml;
@@ -549,7 +1063,7 @@ views: {
                                 if (previousStyle) asisteBtn.setAttribute('style', previousStyle); else asisteBtn.removeAttribute('style');
                                 asisteBtn.innerHTML = previousHtml;
                                 asisteBtn.disabled = false;
-                                alert(msg);
+                                window.sysAlert(msg, 'error');
                             }
                         })
                         .catch(function(err) {
@@ -558,21 +1072,24 @@ views: {
                             if (previousStyle) asisteBtn.setAttribute('style', previousStyle); else asisteBtn.removeAttribute('style');
                             asisteBtn.innerHTML = previousHtml;
                             asisteBtn.disabled = false;
-                            alert('Error de red al intentar actualizar la asistencia');
+                            window.sysAlert('Error de red al intentar actualizar la asistencia', 'error');
                         });
                     };
                 }
 
                 var modalCita = document.getElementById('modalCita');
                 var today = new Date();
-                today.setHours(0,0,0,0);
+                today.setHours(0, 0, 0, 0);
+                var eventDate = new Date(start.getFullYear(), start.getMonth(), start.getDate());
+                var isPastEvent = (tipocita > 1)
+                    ? (eventDate < today)
+                    : (start.getTime() < (new Date()).getTime());
 
                 if (String(event.extendedProps.contact_phone).trim() === '0000000000') {
                     modalCita.innerHTML = `<span class="badge badge-danger">EL NÚMERO NO ES VÁLIDO</span>`;
                 } else {
                     if (whatscita_agenda === 7) {
-                        var now = new Date();
-                        if (start.getTime() < now.getTime()) {
+                        if (isPastEvent) {
                             modalCita.innerHTML = `<span class="badge badge-danger">mensaje no mandado a tiempo</span>`;
                         } else {
                             if (statusId === 3 || statusId === 2) {
@@ -584,9 +1101,16 @@ views: {
                                     </button>
                                 `;
                                 document.getElementById('btnMandarMensaje').onclick = function() {
-                                    if (confirm('¿Seguro que quieres mandar el mensaje de WhatsApp?')) {
-                                        Livewire.dispatch('mandar-whats', { id: idCita });
-                                    }
+                                    window.sysConfirm({
+                                        title: 'Enviar mensaje de WhatsApp',
+                                        text: '¿Seguro que quieres mandar el mensaje de cita agendada por WhatsApp?',
+                                        icon: 'question',
+                                        confirmText: 'Sí, enviar'
+                                    }).then((confirmed) => {
+                                        if (confirmed) {
+                                            Livewire.dispatch('mandar-whats', { id: idCita });
+                                        }
+                                    });
                                 };
                             }
                         }
@@ -630,9 +1154,6 @@ views: {
 
                 var editarBtn = document.getElementById('editarAppointmentBtn');
                 if (editarBtn) {
-                    var today = new Date();
-                    today.setHours(0,0,0,0);
-                    var eventDate = new Date(start.getFullYear(), start.getMonth(), start.getDate());
                     var hideEdit = false;
 
                     if (statusId === 3) {
@@ -641,7 +1162,7 @@ views: {
 
                     if (eventDate < today) {
                         hideEdit = true;
-                    } else if (eventDate.getTime() === today.getTime()) {
+                    } else if (eventDate.getTime() === today.getTime() && tipocita === 1) {
                         var now = new Date();
                         var citaMinutes = start.getHours() * 60 + start.getMinutes();
                         var nowMinutes = now.getHours() * 60 + now.getMinutes();
@@ -669,43 +1190,14 @@ views: {
                 }
             },
 
-            slotLabelContent: function (arg) {
-                let hour = arg.date.getHours();
-                let minute = arg.date.getMinutes();
-
-                if (hour === 14 || hour === 15 || hour === 16) {
-                    if (minute !== 0) {
-                        return { html: '' };
-                    }
-                    if (hour === 14) {
-                        return {
-                            html: '<div class="divider" title="ALERGOIDE" style="color: #6f42c1; font-weight: bold;"><span class="vac-full">ALERGOIDE</span><span class="vac-short">AL</span></div>'
-                        };
-                    }
-                    if (hour === 15) {
-                        return {
-                            html: '<div class="divider" title="ACUOSA" style="color: #fb00cd; font-weight: bold;"><span class="vac-full">ACUOSA</span><span class="vac-short">AC</span></div>'
-                        };
-                    }
-                    if (hour === 16) {
-                        return {
-                            html: '<div class="divider" title="ORAL" style="color: #0d9488; font-weight: bold;"><span class="vac-full">ORAL</span><span class="vac-short">OR</span></div>'
-                        };
-                    }
-                }
-
-                return {
-                    html: arg.text
-                };
-            },
-
             viewDidMount: function (info) {
                 if (autoRefreshOnNavigation) {
                     calendar.refetchEvents();
                     resetAutoRefreshTimer();
                 }
 
-                document.querySelectorAll('.day-slot-button').forEach(btn => btn.remove());
+                document.querySelectorAll('.day-slot-button, .fc-allday-add-btn').forEach(btn => btn.remove());
+                applyViewTimeRange();
 
                 if (info.view.type === 'timeGridDay') {
                     setTimeout(() => {
@@ -720,7 +1212,8 @@ views: {
                     resetAutoRefreshTimer();
                 }
 
-                document.querySelectorAll('.day-slot-button').forEach(btn => btn.remove());
+                document.querySelectorAll('.day-slot-button, .fc-allday-add-btn').forEach(btn => btn.remove());
+                applyViewTimeRange();
 
                 if (calendar.view.type === 'timeGridDay') {
                     setTimeout(() => {
@@ -730,14 +1223,25 @@ views: {
             }
         });
 
-        function obtenerBloqueoSlot(fechaStr, hours, minutes, doctorIdSeleccionado) {
+        function isSlotWithinSchedule(dayOfWeek, slotStartMin, slotEndMin, schedMeta) {
+            if (!schedMeta || !schedMeta.hasSchedule) {
+                return true;
+            }
+            var shifts = schedMeta.shiftsByDay[dayOfWeek] || [];
+            if (shifts.length === 0) return false;
+
+            return shifts.some(function (s) {
+                return slotStartMin >= s.inicio && slotEndMin <= s.fin;
+            });
+        }
+
+        function obtenerBloqueoSlot(fechaStr, hours, minutes, doctorIdSeleccionado, duracionMin, esVacuna) {
             if (!Array.isArray(window.diasSinCita) || window.diasSinCita.length === 0) {
                 return null;
             }
 
-            const esSlotVacuna = (hours === 14 || hours === 15 || hours === 16);
             const slotStartMin = (hours * 60) + minutes;
-            const slotEndMin = slotStartMin + 20;
+            const slotEndMin = slotStartMin + (Number(duracionMin) || 20);
 
             for (let i = 0; i < window.diasSinCita.length; i++) {
                 const b = window.diasSinCita[i];
@@ -749,7 +1253,10 @@ views: {
                     continue;
                 }
 
-                if (esSlotVacuna && !Boolean(b.bloquea_vacunas)) {
+                if (esVacuna) {
+                    if (Boolean(b.todo_el_dia) && Boolean(b.bloquea_vacunas)) {
+                        return b;
+                    }
                     continue;
                 }
 
@@ -773,55 +1280,80 @@ views: {
         }
 
         function addDayViewButtons() {
-            document.querySelectorAll('.day-slot-button').forEach(btn => btn.remove());
+            document.querySelectorAll('.day-slot-button, .fc-allday-add-btn').forEach(btn => btn.remove());
 
             const view = calendar.view;
             if (view.type !== 'timeGridDay') return;
 
-            const timeSlots = document.querySelectorAll('.fc-timegrid-slot[data-time]');
+            const viewDate = calendar.view.currentStart;
+            const today = new Date();
+            today.setHours(0, 0, 0, 0);
+            const viewDay = new Date(viewDate.getFullYear(), viewDate.getMonth(), viewDate.getDate());
+            if (viewDay < today) return;
+
+            let fYear = viewDate.getFullYear();
+            let fMonth = String(viewDate.getMonth() + 1).padStart(2, '0');
+            let fDay = String(viewDate.getDate()).padStart(2, '0');
+            let fechaStr = `${fYear}-${fMonth}-${fDay}`;
+
             const doctorActualId = (doctorFilter && doctorFilter.value && doctorFilter.value !== 'all')
                 ? Number(doctorFilter.value)
                 : null;
+            const slotDurationMin = getActiveSlotMinutes(doctorFilter);
+            const schedMeta = getActiveScheduleMeta(doctorFilter);
+            const dayOfWeek = viewDate.getDay();
+
+            // 1. Botón "+ Vacuna" según los días de vacunas configurados en el doctor (independiente de si da consulta)
+            if (isDayVaccinesEnabled(dayOfWeek, doctorFilter)) {
+                const bloqueoVac = obtenerBloqueoSlot(fechaStr, 0, 0, doctorActualId, 0, true);
+                const allDayCell = document.querySelector('.fc-timegrid-body .fc-daygrid-day-frame')
+                    || document.querySelector('.fc-daygrid-body .fc-daygrid-day-frame');
+
+                if (allDayCell && !bloqueoVac) {
+                    const vacBtn = document.createElement('button');
+                    vacBtn.type = 'button';
+                    vacBtn.className = 'btn btn-sm fc-allday-add-btn';
+                    vacBtn.innerHTML = '<i class="bi bi-plus-lg"></i> Vacuna';
+                    vacBtn.title = 'Agendar vacuna para este día';
+                    vacBtn.onclick = function (e) {
+                        e.stopPropagation();
+                        e.preventDefault();
+                        Livewire.dispatch('setSlotDateTime', {
+                            fecha: fechaStr,
+                            hora: null,
+                            tipocita: 2,
+                            doctor_id: doctorActualId
+                        });
+                    };
+                    allDayCell.style.position = 'relative';
+                    allDayCell.appendChild(vacBtn);
+                }
+            }
+
+            // 2. Botones "+" solo en bloques dentro del turno activo
+            const timeSlots = document.querySelectorAll('.fc-timegrid-slot[data-time]');
 
             timeSlots.forEach(slot => {
                 const timeStr = slot.getAttribute('data-time');
                 if (!timeStr) return;
 
                 const [hours, minutes] = timeStr.split(':').map(Number);
-                const viewDate = calendar.view.currentStart;
-                const slotDateTime = new Date(
-                    viewDate.getFullYear(),
-                    viewDate.getMonth(),
-                    viewDate.getDate(),
-                    hours,
-                    minutes,
-                    0,
-                    0
-                );
+                const slotStartMin = (hours * 60) + minutes;
+                const slotEndMin = slotStartMin + slotDurationMin;
 
-                const today = new Date();
-                today.setHours(0,0,0,0);
-                const slotDay = new Date(slotDateTime.getFullYear(), slotDateTime.getMonth(), slotDateTime.getDate());
-                if (slotDay < today) {
+                if (!isSlotWithinSchedule(dayOfWeek, slotStartMin, slotEndMin, schedMeta)) {
                     return;
                 }
 
-                if (slotDay.getTime() === today.getTime()) {
+                if (viewDay.getTime() === today.getTime()) {
                     const now = new Date();
-                    const slotStart = slotDateTime.getHours() * 60 + slotDateTime.getMinutes();
-                    const slotEnd = slotStart + 20;
                     const nowTime = now.getHours() * 60 + now.getMinutes();
-                    if (nowTime > slotEnd) {
+                    if (nowTime > slotEndMin) {
                         return;
                     }
                 }
 
-                let fYear = slotDateTime.getFullYear();
-                let fMonth = String(slotDateTime.getMonth() + 1).padStart(2, '0');
-                let fDay = String(slotDateTime.getDate()).padStart(2, '0');
-                let fechaStr = `${fYear}-${fMonth}-${fDay}`;
-
-                const bloqueo = obtenerBloqueoSlot(fechaStr, hours, minutes, doctorActualId);
+                const bloqueo = obtenerBloqueoSlot(fechaStr, hours, minutes, doctorActualId, slotDurationMin, false);
 
                 const addButton = document.createElement('button');
                 addButton.innerHTML = '<i class="bi bi-plus" style="font-size: 10px;"></i>';
@@ -864,46 +1396,18 @@ views: {
                         e.stopPropagation();
                         e.preventDefault();
 
-                        let hStart = String(slotDateTime.getHours()).padStart(2, '0');
-                        let mStart = String(slotDateTime.getMinutes()).padStart(2, '0');
+                        let hStart = String(hours).padStart(2, '0');
+                        let mStart = String(minutes).padStart(2, '0');
                         let horaStr = `${hStart}:${mStart}`;
-
-                        let endTimeObj = new Date(slotDateTime.getTime() + 20 * 60000);
-                        let hEnd = String(endTimeObj.getHours()).padStart(2, '0');
-                        let mEnd = String(endTimeObj.getMinutes()).padStart(2, '0');
-                        let horaFinStr = `${hEnd}:${mEnd}`;
-
-                        let hour = slotDateTime.getHours();
-                        let tipoCitaCalc = 1;
-                        if (hour === 14) tipoCitaCalc = 2;
-                        if (hour === 15) tipoCitaCalc = 3;
-                        if (hour === 16) tipoCitaCalc = 4;
-
-                        let inputFecha = document.getElementById('fecha');
-                        let inputHora = document.getElementById('hora');
-                        let inputHoraFin = document.getElementById('horafin');
-                        let selectTipo = document.getElementById('tipocita-select');
-
-                        if (inputFecha) inputFecha.value = fechaStr;
-                        if (inputHora) inputHora.value = horaStr;
-                        if (inputHoraFin) inputHoraFin.value = horaFinStr;
-
-                        if (selectTipo) {
-                            selectTipo.value = tipoCitaCalc;
-                            selectTipo.dispatchEvent(new Event('change'));
-                            selectTipo.dispatchEvent(new Event('input'));
-                        }
-
-                        if (inputFecha) inputFecha.dispatchEvent(new Event('input'));
 
                         window.selectedSlotDate = fechaStr;
                         window.selectedSlotTime = horaStr;
 
-                        document.getElementById('createAppointmentModal').style.display = "block";
-
                         Livewire.dispatch('setSlotDateTime', {
                             fecha: fechaStr,
-                            hora: horaStr
+                            hora: horaStr,
+                            tipocita: 1,
+                            doctor_id: doctorActualId
                         });
                     };
                 }
@@ -933,11 +1437,12 @@ views: {
 
         if (doctorFilter) {
             doctorFilter.addEventListener('change', function() {
+                applyCalendarDoctorConfig();
                 if (calendar && typeof calendar.refetchEvents === 'function') {
                     calendar.refetchEvents();
                 }
                 if (calendar && calendar.view && calendar.view.type === 'timeGridDay') {
-                    addDayViewButtons();
+                    setTimeout(addDayViewButtons, 120);
                 }
                 Livewire.dispatch('setDoctorId', { doctor_id: doctorFilter.value });
                 Livewire.dispatch('setDoctorIdUpdate', { doctor_id: doctorFilter.value });
@@ -1006,21 +1511,47 @@ views: {
         };
     });
 
-    Livewire.on('cita-creada', () => {
+    function closeCreateModalUI(shouldRefetch) {
         const createModal = document.getElementById('createAppointmentModal');
         if (createModal) {
             createModal.style.display = 'none';
             createModal.classList.remove('show', 'active');
         }
+        if (shouldRefetch && calendar && typeof calendar.refetchEvents === 'function') {
+            setTimeout(function() {
+                calendar.refetchEvents();
+            }, 300);
+        }
+    }
+
+    function closeEditarModalUI() {
+        const editModal = document.getElementById('editarAppointmentModal');
+        if (editModal) {
+            editModal.style.display = 'none';
+            editModal.classList.remove('show', 'active');
+        }
+    }
+
+    // Abrir modal de alta solo cuando Livewire terminó de limpiar y cargar los valores correctos
+    Livewire.on('open-create-modal', () => {
+        const createModal = document.getElementById('createAppointmentModal');
+        if (createModal) {
+            createModal.style.display = 'block';
+        }
+    });
+
+    Livewire.on('close-create-modal', () => {
+        closeCreateModalUI(false);
+    });
+
+    Livewire.on('cita-creada', () => {
+        closeCreateModalUI(true);
         const appointmentModal = document.getElementById('appointmentModal');
         if (appointmentModal) {
             appointmentModal.style.display = 'none';
             appointmentModal.classList.remove('show', 'active');
         }
         Livewire.dispatch('reset-form');
-        setTimeout(function() {
-            calendar.refetchEvents();
-        }, 500);
     });
 
     Livewire.on('asiste-toggled', (payload) => {
@@ -1036,42 +1567,27 @@ views: {
         }
     });
 
-    document.getElementById('closeCreateModal').onclick = function() {
-        document.getElementById('createAppointmentModal').style.display = "none";
-        Livewire.dispatch('reset-form');
+    Livewire.on('cita-modificada', () => {
+        closeEditarModalUI();
+        Livewire.dispatch('reset-form-editar');
         setTimeout(function() {
             if (calendar && typeof calendar.refetchEvents === 'function') {
                 calendar.refetchEvents();
             }
-        }, 500);
-    };
-
-    Livewire.on('cita-modificada', () => {
-        document.getElementById('editarAppointmentModal').style.display = 'none';
-        Livewire.dispatch('reset-form-editar');
-        setTimeout(function() {
-            calendar.refetchEvents();
-        }, 500);
+        }, 300);
     });
 
-    document.getElementById('closeEditarModal').onclick = function() {
-        document.getElementById('editarAppointmentModal').style.display = "none";
-        Livewire.dispatch('reset-form-editar');
-    };
-
-    if (document.getElementById('closeEditarModal2')) {
-        document.getElementById('closeEditarModal2').onclick = function() {
-            document.getElementById('editarAppointmentModal').style.display = "none";
-            Livewire.dispatch('reset-form-editar');
-        };
-    }
-
-    if (document.getElementById('closeEditarModal3')) {
-        document.getElementById('closeEditarModal3').onclick = function() {
-            document.getElementById('createAppointmentModal').style.display = "none";
+    // Delegación de eventos para botones Cerrar (resiste re-renders de Livewire)
+    document.addEventListener('click', function (e) {
+        if (e.target.closest('#closeCreateModal') || e.target.closest('#closeEditarModal3')) {
+            closeCreateModalUI(false);
             Livewire.dispatch('reset-form');
-        };
-    }
+        }
+        if (e.target.closest('#closeEditarModal') || e.target.closest('#closeEditarModal2')) {
+            closeEditarModalUI();
+            Livewire.dispatch('reset-form-editar');
+        }
+    });
 </script>
 
 <script>

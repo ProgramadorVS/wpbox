@@ -26,17 +26,11 @@ class CompaniesController extends Controller
 
     private $imagePath = '';
 
-    /**
-     * Display a listing of the resource.
-     *
-     * @return \Illuminate\Http\Response
-     */
     public function index()
     {
         if (auth()->user()->hasRole('admin')) {
             $companies = Company::with('user');
 
-            //With downloaod
             if (isset($_GET['downlodcsv'])) {
                 $items = [];
                 $vendorsToDownload = $companies->orderBy('id', 'desc')->get();
@@ -65,31 +59,16 @@ class CompaniesController extends Controller
         }
     }
 
-    /**
-     * Show the form for creating a new resource.
-     *
-     * @return \Illuminate\Http\Response
-     */
     public function create()
     {
         //
     }
 
-    /**
-     * Store a newly created resource in storage.
-     *
-     * @return \Illuminate\Http\Response
-     */
     public function store(Request $request)
     {
         //
     }
 
-    /**
-     * Display the specified resource.
-     *
-     * @return \Illuminate\Http\Response
-     */
     public function show(int $id)
     {
         //
@@ -100,12 +79,6 @@ class CompaniesController extends Controller
         return auth()->user()->id == $company->user_id || auth()->user()->hasRole('admin');
     }
 
-    /**
-     * Show the form for editing the specified resource.
-     *
-     * @param  \App\Company  $company
-     * @return \Illuminate\Http\Response
-     */
     public function edit($company_id)
     {
         $company = Company::findOrFail($company_id);
@@ -114,18 +87,15 @@ class CompaniesController extends Controller
             return redirect()->route('dashboard')->withStatus(__('No Access'));
         }
 
-        //Languages
         $available_languages = [];
         $default_language = null;
 
-        //currency
         if (strlen($company->currency) > 1) {
             $currency = $company->currency;
         } else {
             $currency = config('settings.cashier_currency');
         }
 
-        //App fields agrupados por sección (Admin vs Owner)
         $isAdmin = auth()->user()->hasRole('admin');
         $appFields = $this->convertJSONToFields($this->vendorFields($company->getAllConfigs(), 'vendor_fields', $isAdmin));
 
@@ -171,20 +141,29 @@ class CompaniesController extends Controller
             abort(403);
         }
 
-        //Update custom fields
-        if ($request->has('custom') && is_array($request->custom)) {
-            $allowedCustom = $this->filterAllowedCustomConfigs($request->custom, auth()->user()->hasRole('admin'));
+        $isAdmin = auth()->user()->hasRole('admin');
+        $customInput = $request->input('custom', []);
+        if (! is_array($customInput)) {
+            $customInput = [];
+        }
+
+        if ($isAdmin) {
+            foreach (['module_flows_enabled', 'module_campaigns_enabled'] as $boolKey) {
+                $raw = $customInput[$boolKey] ?? null;
+                $customInput[$boolKey] = in_array(strtolower(trim((string) $raw)), ['1', 'true', 'yes', 'on'], true)
+                    ? 'true'
+                    : 'false';
+            }
+        }
+
+        if (! empty($customInput)) {
+            $allowedCustom = $this->filterAllowedCustomConfigs($customInput, $isAdmin);
             $company->setMultipleConfig($allowedCustom);
         }
 
         return redirect()->route('admin.companies.edit', $company->id)->withStatus(__('Company successfully updated.'));
     }
 
-    /**
-     * Update the specified resource in storage.
-     *
-     * @param  \App\Company  $company
-     */
     public function update(Request $request, $companyid): RedirectResponse
     {
         $this->imagePath = config('app.images_upload_path');
@@ -200,7 +179,9 @@ class CompaniesController extends Controller
         $rules = [
             'name' => 'required|string|max:255',
             'description' => 'nullable|string|max:255',
+            'company_giro' => 'nullable|in:medico,negocios',
             'phone' => 'nullable|string|max:50',
+            'email' => 'nullable|email|max:255',
             'address' => 'nullable|string|max:255',
             'contact_name' => 'nullable|string|max:255',
             'contact_email' => 'nullable|email|max:255',
@@ -221,6 +202,7 @@ class CompaniesController extends Controller
         $company->name = strip_tags($request->name);
         $company->address = strip_tags((string) $request->address);
         $company->phone = strip_tags((string) $request->phone);
+        $company->email = trim(strip_tags((string) $request->email)) ?: null;
         $company->description = strip_tags((string) $request->description);
 
         if ($isAdmin) {
@@ -268,12 +250,33 @@ class CompaniesController extends Controller
 
         $company->update();
 
-        // Guardar persona de contacto y parámetros técnicos en configs
+        // Guardar persona de contacto, giro (etiquetas automáticas) y parámetros técnicos en configs
         $companyConfigs = [
             'contact_name' => strip_tags((string) $request->input('contact_name', '')),
             'contact_email' => strip_tags((string) $request->input('contact_email', '')),
             'contact_phone' => strip_tags((string) $request->input('contact_phone', '')),
         ];
+
+        if ($request->filled('company_giro')) {
+            $giro = $request->input('company_giro');
+            $companyConfigs['company_giro'] = $giro;
+
+            if ($giro === 'negocios') {
+                $companyConfigs['label_responsable_name_singular'] = 'RESPONSABLE';
+                $companyConfigs['label_responsable_name_plural'] = 'RESPONSABLES';
+                $companyConfigs['label_responsable_name_full'] = 'NOMBRE DEL RESPONSABLE';
+                $companyConfigs['label_contact_name_singular'] = 'CLIENTE';
+                $companyConfigs['label_contact_name_plural'] = 'CLIENTES';
+                $companyConfigs['label_contact_name_full'] = 'NOMBRE DEL CLIENTE';
+            } else {
+                $companyConfigs['label_responsable_name_singular'] = 'DOCTOR';
+                $companyConfigs['label_responsable_name_plural'] = 'DOCTORES';
+                $companyConfigs['label_responsable_name_full'] = 'NOMBRE DEL DOCTOR';
+                $companyConfigs['label_contact_name_singular'] = 'PACIENTE';
+                $companyConfigs['label_contact_name_plural'] = 'PACIENTES';
+                $companyConfigs['label_contact_name_full'] = 'NOMBRE DEL PACIENTE';
+            }
+        }
 
         if ($isAdmin) {
             $companyConfigs['sync_external_contacts'] = $request->has('sync_external_contacts') ? 'true' : 'false';
@@ -281,7 +284,6 @@ class CompaniesController extends Controller
 
         $company->setMultipleConfig($companyConfigs);
 
-        //Update custom fields
         if ($request->has('custom') && is_array($request->custom)) {
             $allowedCustom = $this->filterAllowedCustomConfigs($request->custom, $isAdmin);
             $company->setMultipleConfig($allowedCustom);
@@ -290,11 +292,6 @@ class CompaniesController extends Controller
         return redirect()->route('admin.companies.edit', $company->id)->withStatus('Empresa actualizada correctamente.');
     }
 
-    /**
-     * Remove the specified resource from storage.
-     *
-     * @param  int  $id
-     */
     public function destroy($companyid): RedirectResponse
     {
         $company = Company::findOrFail($companyid);
@@ -325,7 +322,6 @@ class CompaniesController extends Controller
 
     private function makeCompanyActive(Company $company)
     {
-        //Activate the company
         $company->active = 1;
         $company->subdomain = $this->makeAlias($company->name);
         $company->update();
@@ -357,10 +353,8 @@ class CompaniesController extends Controller
             return redirect()->back()->withStatus('Not allowed in demo');
         }
         if ($this->verifyAccess($company)) {
-            //Login as owner
             Session::put('impersonate', $company->user->id);
 
-            //Set the company
             session(['company_id' => $company->id]);
             session(['company_currency' => $company->currency]);
             session(['company_convertion' => $company->do_covertion]);
@@ -377,7 +371,6 @@ class CompaniesController extends Controller
         $CAN_USE_PUSHER = strlen(config('broadcasting.connections.pusher.app_id')) > 2 && strlen(config('broadcasting.connections.pusher.key')) > 2 && strlen(config('broadcasting.connections.pusher.secret')) > 2;
         $messageSend = false;
         $responseMessage = '';
-        //Check if company has this notification enabled
         if ($company->getConfig('enable_notification_'.$type, true) && $CAN_USE_PUSHER) {
             event(new WebNotification($company, $message, $type));
             $responseMessage = $message;
@@ -387,7 +380,6 @@ class CompaniesController extends Controller
             $messageSend = false;
         }
 
-        //Respond in json
         return response()->json([
             'message' => $responseMessage,
             'messageSend' => $messageSend,

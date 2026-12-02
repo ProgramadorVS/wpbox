@@ -43,6 +43,12 @@ Route::middleware(['web', 'auth', 'impersonate'])->group(function () {
 
     // Módulos clínicos / citas / calendario
     Route::middleware('agent.menu:citas')->group(function () {
+
+Route::get('/doctores', function () {
+            return view('appointments.doctores');
+        })->name('doctores.index');
+
+
         Route::get('/doctor-servicios', function () {
             return view('appointments.doctor-servicios');
         })->name('doctor_servicios.index');

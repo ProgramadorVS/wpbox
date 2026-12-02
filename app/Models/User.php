@@ -42,11 +42,6 @@ class User extends Authenticatable
 
     protected $modelName = "App\Models\User";
 
-    /**
-     * The attributes that are mass assignable.
-     *
-     * @var array<int, string>
-     */
     protected $fillable = [
         'name',
         'email',
@@ -55,11 +50,6 @@ class User extends Authenticatable
         'allowed_menus',
     ];
 
-    /**
-     * The attributes that should be hidden for serialization.
-     *
-     * @var array<int, string>
-     */
     protected $hidden = [
         'password',
         'remember_token',
@@ -72,26 +62,15 @@ class User extends Authenticatable
         if ($this->hasRole('owner')) {
             return $this->hasOne(Company::class);
         } else {
-            //staff
             return $this->hasOne(Company::class, 'id', 'company_id');
         }
     }
 
-    /**
-     * The attributes that should be cast.
-     *
-     * @var array<string, string>
-     */
     protected $casts = [
         'email_verified_at' => 'datetime',
         'allowed_menus' => 'array',
     ];
 
-    /**
-     * The accessors to append to the model's array form.
-     *
-     * @var array<int, string>
-     */
     protected $appends = [
         'profile_photo_url',
     ];
@@ -108,20 +87,60 @@ class User extends Authenticatable
 
     public function getAllowedAgentMenus(): array
     {
-        if ($this->allowed_menus === null) {
-            return self::DEFAULT_AGENT_MENUS;
+        $allowedKeys = array_keys(self::AGENT_MENUS);
+        $company = $this->company;
+
+        if (! $company || ! $company->hasCampaignsEnabled()) {
+            $allowedKeys = array_values(array_diff($allowedKeys, ['campaigns']));
         }
 
-        return array_values(array_intersect($this->allowed_menus, array_keys(self::AGENT_MENUS)));
+        if ($this->allowed_menus === null) {
+            return array_values(array_intersect(self::DEFAULT_AGENT_MENUS, $allowedKeys));
+        }
+
+        return array_values(array_intersect($this->allowed_menus, $allowedKeys));
     }
 
     public function hasAgentMenuAccess(string $menuKey): bool
     {
+        if ($menuKey === 'campaigns' && $this->company && ! $this->company->hasCampaignsEnabled()) {
+            return false;
+        }
+
         if (! $this->hasRole('staff')) {
             return true;
         }
 
         return in_array($menuKey, $this->getAllowedAgentMenus(), true);
+    }
+
+    private function applyDynamicMenuLabels(array $menus): array
+    {
+        $company = $this->company;
+        if (! $company) {
+            return $menus;
+        }
+
+        $respPluralRaw = (string) $company->getConfig('label_responsable_name_plural', 'Doctores');
+        $respPlural = mb_convert_case(mb_strtolower(trim($respPluralRaw), 'UTF-8'), MB_CASE_TITLE, 'UTF-8');
+
+        foreach ($menus as &$menu) {
+            if (($menu['route'] ?? '') === 'doctores.index') {
+                $menu['name'] = $respPlural;
+            }
+
+            if (! empty($menu['menus']) && is_array($menu['menus'])) {
+                foreach ($menu['menus'] as &$sub) {
+                    if (($sub['route'] ?? '') === 'doctores.index') {
+                        $sub['name'] = $respPlural;
+                    }
+                }
+                unset($sub);
+            }
+        }
+        unset($menu);
+
+        return $menus;
     }
 
     public function getExtraMenus()
@@ -143,7 +162,6 @@ class User extends Authenticatable
                 }
 
                 $availableApps = config('settings.apps_available', '');
-                //If empty string, all apps allowed, if not filter the apps
                 if ($availableApps != '') {
                     $availableApps = explode(',', $availableApps);
                     $menus = array_filter($menus, function ($menu) use ($availableApps) {
@@ -166,10 +184,24 @@ class User extends Authenticatable
                 }
             }
         } elseif ($this->hasRole('owner')) {
-            $allowedPluginsPerPlan = auth()->user()->company ? auth()->user()->company->getPlanAttribute()['allowedPluginsPerPlan'] : null;
+            $company = auth()->user()->company;
+            $allowedPluginsPerPlan = $company ? $company->getPlanAttribute()['allowedPluginsPerPlan'] : null;
+            $flowsEnabled = $company ? $company->hasFlowsEnabled() : false;
+            $campaignsEnabled = $company ? $company->hasCampaignsEnabled() : false;
+
             foreach (Module::all() as $key => $module) {
+                if ($module->get('alias') === 'flowmaker' && ! $flowsEnabled) {
+                    continue;
+                }
+
                 if (is_array($module->get('ownermenus')) && ($module->get('alwayson') || $allowedPluginsPerPlan == null || in_array($module->get('alias'), $allowedPluginsPerPlan))) {
                     foreach ($module->get('ownermenus') as $key => $menu) {
+                        if (($menu['route'] ?? '') === 'flows.index' && ! $flowsEnabled) {
+                            continue;
+                        }
+                        if ((($menu['id'] ?? '') === 'CampaignsMenu' || ($menu['route'] ?? '') === 'campaigns.index') && ! $campaignsEnabled) {
+                            continue;
+                        }
                         if (isset($menu['onlyin'])) {
                             if (config('app.'.$menu['onlyin'])) {
                                 array_push($menus, $menu);
@@ -197,7 +229,7 @@ class User extends Authenticatable
             }
         }
 
-        return $menus;
+        return $this->applyDynamicMenuLabels($menus);
     }
 
     public function setImpersonating($id)

@@ -30,8 +30,6 @@
            
             @if (isset($item->template_id))
                 <td>
-                
-
                     <!-- ANALYTICS -->
                     <a href="{{ route('campaigns.show',$item->id) }}" class="btn btn-info btn-sm">
                         {{ __('Analytics') }}
@@ -48,14 +46,12 @@
                         </a>
                     @endif
 
-
                     <!-- DELETE -->
-                    <a href="{{ route('campaigns.delete',$item->id) }}" class="btn btn-danger btn-sm" onclick="return confirm('Are you sure you want to delete this bot?')">
+                    <a href="{{ route('campaigns.delete',$item->id) }}"
+                       class="btn btn-danger btn-sm"
+                       onclick="return window.sysConfirmLink(event, this, '{{ __('¿Seguro que deseas eliminar este bot?') }}', { confirmText: 'Sí, eliminar' })">
                         {{ __('Delete') }}
                     </a>
-  
-        
-                    
                 </td>
             @else
                 <td>
@@ -64,13 +60,13 @@
                         <i class="ni ni-ruler-pencil"></i>
                     </a>
 
-                        <!-- DELETE -->
-                        <a href="#" 
-                        class="btn btn-danger btn-sm eliminar-registro" 
-                        data-id="{{ $item->id }}" 
-                        data-url="{{ route('replies.delete', ['reply' => $item->id]) }}">
-                            <i class="ni ni-fat-remove"></i>
-                        </a>
+                    <!-- DELETE -->
+                    <a href="#" 
+                       class="btn btn-danger btn-sm eliminar-registro" 
+                       data-id="{{ $item->id }}" 
+                       data-url="{{ route('replies.delete', ['reply' => $item->id]) }}">
+                        <i class="ni ni-fat-remove"></i>
+                    </a>
                 </td>
             @endif
         </tr> 

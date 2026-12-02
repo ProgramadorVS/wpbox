@@ -120,6 +120,8 @@
     .co-badge.st-on { background: #ecfdf5; border-color: #a7f3d0; color: #065f46; }
     .co-badge.st-off { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
     .co-badge.sub { background: #eff6ff; border-color: #bfdbfe; color: #1e3a8a; }
+    .co-badge.giro-med { background: #f0fdfa; border-color: #99f6e4; color: #0f766e; }
+    .co-badge.giro-neg { background: #eef2ff; border-color: #c7d2fe; color: #4338ca; }
 
     .co-action-btn {
         width: 32px;
@@ -248,6 +250,7 @@
                                 <thead>
                                     <tr>
                                         <th>Compañía / Subdominio</th>
+                                        <th class="text-center">Giro</th>
                                         <th>Propietario / Correo</th>
                                         <th>Fecha de Alta</th>
                                         <th class="text-center">Estatus</th>
@@ -260,6 +263,7 @@
                                             $logoUrl = !empty($company->logo)
                                                 ? $company->logom
                                                 : env('LOGO_URL' . $company->id, env('LOGO_URL', '/uploads/settings/logo.jpg'));
+                                            $giro = $company->getGiroInfo();
                                         @endphp
                                         <tr>
                                             <td>
@@ -276,6 +280,11 @@
                                                         </div>
                                                     </div>
                                                 </div>
+                                            </td>
+                                            <td class="text-center">
+                                                <span class="co-badge {{ $giro['class'] }}" title="{{ $giro['full_label'] }}">
+                                                    <i class="bi {{ $giro['icon'] }}"></i> {{ $giro['label'] }}
+                                                </span>
                                             </td>
                                             <td>
                                                 <div class="font-weight-bold text-dark">{{ $company->user ? $company->user->name : __('Deleted') }}</div>
@@ -311,12 +320,18 @@
                                                         <form action="{{ route('admin.companies.destroy', $company) }}" method="POST" class="d-inline">
                                                             @csrf
                                                             @method('DELETE')
-                                                            <button type="submit" class="co-action-btn toggle" title="Desactivar empresa" onclick="return confirm('¿Desactivar esta compañía?')">
+                                                            <button type="submit"
+                                                                    class="co-action-btn toggle"
+                                                                    title="Desactivar empresa"
+                                                                    onclick="return window.sysConfirmLink(event, this, '¿Desactivar esta compañía?', { confirmText: 'Sí, desactivar', confirmColor: '#d97706' })">
                                                                 <i class="bi bi-pause-fill"></i>
                                                             </button>
                                                         </form>
                                                     @endif
-                                                    <a href="{{ route('admin.company.remove', $company) }}" class="co-action-btn delete" title="Eliminar permanentemente" onclick="return confirm('¿Seguro que deseas eliminar esta compañía y sus datos? Esta acción no se puede deshacer.')">
+                                                    <a href="{{ route('admin.company.remove', $company) }}"
+                                                       class="co-action-btn delete"
+                                                       title="Eliminar permanentemente"
+                                                       onclick="return window.sysConfirmLink(event, this, '¿Seguro que deseas eliminar esta compañía y sus datos? Esta acción no se puede deshacer.', { confirmText: 'Sí, eliminar' })">
                                                         <i class="bi bi-trash"></i>
                                                     </a>
                                                 </div>
@@ -335,6 +350,7 @@
                                 $logoUrl = !empty($company->logo)
                                     ? $company->logom
                                     : env('LOGO_URL' . $company->id, env('LOGO_URL', '/uploads/settings/logo.jpg'));
+                                $giro = $company->getGiroInfo();
                             @endphp
                             <div class="co-mobile-item">
                                 <div class="d-flex align-items-center justify-content-between mb-2" style="gap: 10px;">
@@ -352,7 +368,10 @@
                                     @endif
                                 </div>
                                 <div class="d-flex align-items-center justify-content-between flex-wrap" style="gap: 8px;">
-                                    <span class="co-badge sub"><i class="bi bi-globe2"></i> {{ $company->subdomain ?: 'sin-subdominio' }}</span>
+                                    <div class="d-flex flex-wrap" style="gap: 6px;">
+                                        <span class="co-badge sub"><i class="bi bi-globe2"></i> {{ $company->subdomain ?: 'sin-subdominio' }}</span>
+                                        <span class="co-badge {{ $giro['class'] }}"><i class="bi {{ $giro['icon'] }}"></i> {{ $giro['label'] }}</span>
+                                    </div>
                                     <div class="d-flex" style="gap: 6px;">
                                         @if($company->user)
                                             <a href="{{ route('admin.companies.loginas', $company) }}" class="btn btn-sm btn-success" style="border-radius: 8px; font-weight: 700;">Entrar</a>

@@ -24,6 +24,32 @@ class ChatController extends Controller
 {
     use Whatsapp;
 
+    private function registerChatAccessLog(Request $request): void
+    {
+        $userId = Auth::id();
+        if (! $userId || session()->has('impersonate')) {
+            return;
+        }
+
+        $sessionKey = 'acceso_chat_logged_' . $userId;
+        if (session()->get($sessionKey, false)) {
+            return;
+        }
+
+        try {
+            DB::table('logs')->insert([
+                'user_id' => (int) $userId,
+                'ip_address' => (string) $request->ip(),
+                'actividad' => 'acceso_chat',
+                'last_activity' => now(),
+            ]);
+
+            session()->put($sessionKey, true);
+        } catch (\Throwable $e) {
+            Log::warning('No se pudo registrar acceso_chat en logs: ' . $e->getMessage());
+        }
+    }
+
     private function normalizePhone(?string $phone): string
     {
         return preg_replace('/\D+/', '', (string) $phone);
@@ -143,7 +169,7 @@ class ChatController extends Controller
 
             $contact->display_name = $this->formatUnifiedDisplayName($siblings);
             $contact->linked_contact_ids = $siblings->pluck('id')->map(fn ($id) => (int) $id)->values()->all();
-           $contact->linked_contacts = $siblings->map(fn ($s) => [
+            $contact->linked_contacts = $siblings->map(fn ($s) => [
                 'id'            => (int) $s->id,
                 'name'          => mb_strtoupper(trim((string) $s->name), 'UTF-8'),
                 'expediente'    => $s->expediente ?? '',
@@ -276,6 +302,9 @@ class ChatController extends Controller
             });
             $initialContactId = $matchedThread ? (int) $matchedThread->id : null;
         }
+
+        // Registrar acceso al chat una sola vez por sesión
+        $this->registerChatAccessLog($request);
 
         return view('wpbox::chat.master', [
             'templates'        => $templates->toArray(),

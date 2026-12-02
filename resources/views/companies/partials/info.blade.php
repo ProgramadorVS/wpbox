@@ -5,6 +5,13 @@
 
     $syncExternalRaw = $company->getConfig('sync_external_contacts', 'false');
     $isSyncExternal = in_array($syncExternalRaw, [true, 1, '1', 'true', 'on'], true);
+
+    $currentGiro = $company->getConfig('company_giro', null);
+    if (empty($currentGiro)) {
+        $respSing = strtoupper((string) $company->getConfig('label_responsable_name_singular', 'DOCTOR'));
+        $currentGiro = str_contains($respSing, 'RESPONSABLE') ? 'negocios' : 'medico';
+    }
+    $selectedGiro = old('company_giro', $currentGiro);
 @endphp
 
 <form id="company-form" method="post" action="{{ route('admin.companies.update', $company) }}" autocomplete="off" enctype="multipart/form-data">
@@ -44,6 +51,19 @@
                 >
             </div>
 
+            <div class="form-group mb-3">
+                <label class="co-label" for="company_giro">Giro de la Compañía (Etiquetas del Sistema)</label>
+                <select name="company_giro" id="company_giro" class="form-control co-input">
+                    <option value="medico" {{ $selectedGiro === 'medico' ? 'selected' : '' }}>
+                        Clínica / Médico (Doctores y Pacientes)
+                    </option>
+                    <option value="negocios" {{ $selectedGiro === 'negocios' ? 'selected' : '' }}>
+                        Negocios / Servicios (Responsables y Clientes)
+                    </option>
+                </select>
+                <small class="text-muted">Ajusta automáticamente el menú lateral, calendario, gráficas y catálogos según el giro.</small>
+            </div>
+
             @if(auth()->user()->hasRole('admin'))
                 <div class="form-group mb-3">
                     <label class="co-label" for="subdomain">Subdominio (para logo en Login)</label>
@@ -72,16 +92,28 @@
                     >
                 </div>
                 <div class="col-12 col-sm-6 form-group mb-3">
-                    <label class="co-label" for="address">Dirección</label>
+                    <label class="co-label" for="email">Correo Electrónico de la Empresa</label>
                     <input
-                        type="text"
-                        name="address"
-                        id="address"
+                        type="email"
+                        name="email"
+                        id="email"
                         class="form-control co-input"
-                        value="{{ old('address', $company->address) }}"
-                        placeholder="Dirección de la empresa"
+                        value="{{ old('email', $company->email) }}"
+                        placeholder="empresa@dominio.com"
                     >
                 </div>
+            </div>
+
+            <div class="form-group mb-3">
+                <label class="co-label" for="address">Dirección</label>
+                <input
+                    type="text"
+                    name="address"
+                    id="address"
+                    class="form-control co-input"
+                    value="{{ old('address', $company->address) }}"
+                    placeholder="Dirección de la empresa"
+                >
             </div>
 
             <div class="co-section-title mt-4">

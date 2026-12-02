@@ -164,7 +164,7 @@
                     });
                 },
                 showDisabledInDemo: function () {
-                    alert('Esta función está deshabilitada en modo demo.');
+                    window.sysAlert('Esta función está deshabilitada en modo demo.', 'warning');
                 },
                 submitTemplate: function () {
                     this.metaError = "";
