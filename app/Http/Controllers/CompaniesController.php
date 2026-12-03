@@ -148,12 +148,17 @@ class CompaniesController extends Controller
         }
 
         if ($isAdmin) {
-            foreach (['module_flows_enabled', 'module_campaigns_enabled'] as $boolKey) {
+            foreach (['module_flows_enabled', 'module_campaigns_enabled', 'module_citas_enabled'] as $boolKey) {
                 $raw = $customInput[$boolKey] ?? null;
                 $customInput[$boolKey] = in_array(strtolower(trim((string) $raw)), ['1', 'true', 'yes', 'on'], true)
                     ? 'true'
                     : 'false';
             }
+        }
+
+        if (array_key_exists('company_paginate', $customInput)) {
+            $paginateVal = (int) $customInput['company_paginate'];
+            $customInput['company_paginate'] = (string) ($paginateVal >= 5 ? min($paginateVal, 200) : 20);
         }
 
         if (! empty($customInput)) {

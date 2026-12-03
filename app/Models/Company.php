@@ -46,6 +46,23 @@ class Company extends MyModel
         return in_array(strtolower(trim((string) $val)), ['1', 'true', 'yes', 'on'], true);
     }
 
+    public function hasCitasEnabled(): bool
+    {
+        $val = $this->getConfig('module_citas_enabled', '0');
+
+        return in_array(strtolower(trim((string) $val)), ['1', 'true', 'yes', 'on'], true);
+    }
+
+    public function getPaginateCount(): int
+    {
+        $val = (int) $this->getConfig('company_paginate', 20);
+        if ($val < 5) {
+            return 20;
+        }
+
+        return min($val, 200);
+    }
+
     public function getGiroKey(): string
     {
         $giro = (string) $this->getConfig('company_giro', '');

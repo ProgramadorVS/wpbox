@@ -94,6 +94,10 @@ class User extends Authenticatable
             $allowedKeys = array_values(array_diff($allowedKeys, ['campaigns']));
         }
 
+        if (! $company || ! $company->hasCitasEnabled()) {
+            $allowedKeys = array_values(array_diff($allowedKeys, ['citas']));
+        }
+
         if ($this->allowed_menus === null) {
             return array_values(array_intersect(self::DEFAULT_AGENT_MENUS, $allowedKeys));
         }
@@ -104,6 +108,10 @@ class User extends Authenticatable
     public function hasAgentMenuAccess(string $menuKey): bool
     {
         if ($menuKey === 'campaigns' && $this->company && ! $this->company->hasCampaignsEnabled()) {
+            return false;
+        }
+
+        if ($menuKey === 'citas' && $this->company && ! $this->company->hasCitasEnabled()) {
             return false;
         }
 
@@ -170,9 +178,15 @@ class User extends Authenticatable
                 }
             }
         } elseif ($this->hasRole('client')) {
+            $company = $this->company;
+            $citasEnabled = $company ? $company->hasCitasEnabled() : false;
+
             foreach (Module::all() as $key => $module) {
                 if (is_array($module->get('clientmenus'))) {
                     foreach ($module->get('clientmenus') as $key => $menu) {
+                        if ((($menu['id'] ?? '') === 'citasMenu' || ($menu['route'] ?? '') === 'appointments.index') && ! $citasEnabled) {
+                            continue;
+                        }
                         if (isset($menu['onlyin'])) {
                             if (config('app.'.$menu['onlyin'])) {
                                 array_push($menus, $menu);
@@ -188,6 +202,7 @@ class User extends Authenticatable
             $allowedPluginsPerPlan = $company ? $company->getPlanAttribute()['allowedPluginsPerPlan'] : null;
             $flowsEnabled = $company ? $company->hasFlowsEnabled() : false;
             $campaignsEnabled = $company ? $company->hasCampaignsEnabled() : false;
+            $citasEnabled = $company ? $company->hasCitasEnabled() : false;
 
             foreach (Module::all() as $key => $module) {
                 if ($module->get('alias') === 'flowmaker' && ! $flowsEnabled) {
@@ -200,6 +215,9 @@ class User extends Authenticatable
                             continue;
                         }
                         if ((($menu['id'] ?? '') === 'CampaignsMenu' || ($menu['route'] ?? '') === 'campaigns.index') && ! $campaignsEnabled) {
+                            continue;
+                        }
+                        if ((($menu['id'] ?? '') === 'citasMenu' || ($menu['route'] ?? '') === 'appointments.index') && ! $citasEnabled) {
                             continue;
                         }
                         if (isset($menu['onlyin'])) {

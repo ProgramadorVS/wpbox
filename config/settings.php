@@ -72,7 +72,7 @@ return
     'task_6_docs' => env('TASK_6_DOCS', null),
     'task_6_info' => env('TASK_6_INFO', ''),
 
-    'paginate' => env('PAGINATE_COUNT', 10),
+    'paginate' => (int) env('PAGINATE_COUNT', 20),
 
     'use_s3_as_storage' => (env('STORAGE_TYPE', 'public_uploads') == 's3'),
     'disable_landing_page' => env('DISABLE_LANDING', false),

@@ -9,7 +9,6 @@ $env = [
             ['separator' => 'Sistema', 'title' => 'Nombre del Proyecto', 'key' => 'APP_NAME', 'value' => 'Mi Sistema', 'placeholder' => 'Ej. ALEVER'],
             ['title' => 'URL del Sitio', 'key' => 'APP_URL', 'value' => 'http://localhost', 'placeholder' => 'https://tudominio.mx'],
             ['title' => 'Subdominios Ignorados', 'key' => 'IGNORE_SUBDOMAINS', 'value' => 'www,127', 'help' => 'Subdominios separados por coma que no corresponden a una empresa (ej. www,app).'],
-            ['title' => 'Paginación Total', 'key' => 'PAGINATE_COUNT', 'value' => 20, 'help' => 'Cantidad de registros por página en las tablas.'],
             ['title' => 'Modo Depuración (Debug)', 'key' => 'APP_DEBUG', 'value' => 'false', 'ftype' => 'bool', 'help' => 'Actívalo solo temporalmente si necesitas diagnosticar un error 500.'],
             ['title' => 'Deshabilitar Página de Inicio (Landing)', 'key' => 'DISABLE_LANDING', 'value' => 'true', 'ftype' => 'bool', 'help' => 'Si está activo, el sistema abrirá directamente en la pantalla de Login.'],
             ['title' => 'Entorno de la Aplicación', 'key' => 'APP_ENV', 'value' => 'production', 'ftype' => 'select', 'data' => ['local' => 'Local (Pruebas)', 'production' => 'Producción']],

@@ -168,7 +168,7 @@ class DiasSinCita extends Component
 
         $diasBloqueados = $query->orderBy('fecha', 'asc')
             ->orderBy('hora_inicio', 'asc')
-            ->paginate(15);
+            ->paginate(config('settings.paginate', 20));
 
         return view('livewire.appointments.dias-sin-cita', [
             'doctores' => $doctores,

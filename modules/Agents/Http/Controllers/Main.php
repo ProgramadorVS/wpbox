@@ -34,6 +34,10 @@ class Main extends Controller
             unset($menus['campaigns']);
         }
 
+        if (! $company || ! $company->hasCitasEnabled()) {
+            unset($menus['citas']);
+        }
+
         return $menus;
     }
 

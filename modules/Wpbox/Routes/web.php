@@ -59,6 +59,10 @@ Route::group([
         Route::get('whatsapp/setup', 'DashboardController@setup')->name('whatsapp.setup');
         Route::post('whatsapp/setup', 'DashboardController@savesetup')->name('whatsapp.store');
 
+        // Reportes de campañas (accesibles desde Dashboard si la compañía tiene Campañas activas)
+        Route::get('campaigns/report/{campaign}', 'CampaignsController@report')->name('campaigns.report');
+        Route::get('campaigns/report-multi', 'CampaignsController@reportMulti')->name('campaigns.reportMulti');
+
         // Campaigns & Campaign Types
         Route::middleware('agent.menu:campaigns')->group(function () {
             // Campaigns
@@ -89,10 +93,6 @@ Route::group([
             Route::post('campaigns/{campaign}', 'CampaignsController@borrarerrores')->name('campaigns.borrarerrores');
 
             Route::post('campaigns/{campaign}/continuar', 'CampaignsController@continuar')->name('campaigns.continuar');
-
-            // Report
-            Route::get('campaigns/report/{campaign}', 'CampaignsController@report')->name('campaigns.report');
-            Route::get('campaigns/report-multi', 'CampaignsController@reportMulti')->name('campaigns.reportMulti');
         });
 
         // Templates

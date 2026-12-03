@@ -20,39 +20,42 @@ class AppsController extends Controller
 
     public function companyApps(): View
     {
-        $company =$this->getCompany();
+        $company = $this->getCompany();
 
-        //App fields (solo campos visibles para owner)
+        // App fields (solo campos visibles para owner)
         $rawFields = $this->vendorFields($company->getAllConfigs(), 'vendor_fields', false);
 
         $appFields = $this->convertJSONToFields($rawFields);
 
         $vendorModules = [];
-        foreach (Module::all() as $key =>$module) {
+        foreach (Module::all() as $key => $module) {
             if ($module->get('isVendorModule')) {
-                array_push($vendorModules,$module->get('alias'));
+                array_push($vendorModules, $module->get('alias'));
             }
         }
 
-        $separators = [];$icons = [];
+        $separators = [];
+        $icons = [];
         try {
-            foreach ($appFields as $key =>$field) {
+            foreach ($appFields as $key => $field) {
                 if ($field['separator']) {
                     $snake = Str::slug($field['separator'], '_');
                     if (isset($field['icon'])) {
-                        $icon =$field['icon'];
-                    } elseif (isset($icons[$snake])) {$icon = $icons[$snake];
+                        $icon = $field['icon'];
+                    } elseif (isset($icons[$snake])) {
+                        $icon = $icons[$snake];
                     } else {
                         $icon = '⚙️';
                     }
-                    $field['snake'] =$snake;
+                    $field['snake'] = $snake;
 
-                    array_push($separators, ['icon' => $icon, 'name' =>$field['separator'], 'snake' => $snake]);$separators[count($separators) - 1]['fields'][] =$field;
+                    array_push($separators, ['icon' => $icon, 'name' => $field['separator'], 'snake' => $snake]);
+                    $separators[count($separators) - 1]['fields'][] = $field;
                 } else {
-                    //Get the last separator
+                    // Get the last separator
                     $snake = $separators[count($separators) - 1]['snake'];
-                    $field['snake'] =$snake;
-                    $separators[count($separators) - 1]['fields'][] =$field;
+                    $field['snake'] = $snake;
+                    $separators[count($separators) - 1]['fields'][] = $field;
                 }
             }
         } catch (\Throwable $th) {
@@ -76,21 +79,27 @@ class AppsController extends Controller
             'company_logo' => 'nullable|image|max:5120',
         ]);
 
-        $company =$this->getCompany();
+        $company = $this->getCompany();
 
         $companyDirty = false;
 
-        if ($request->has('company_phone')) {$company->phone = strip_tags((string) $request->input('company_phone', ''));$companyDirty = true;
-        }
-        if ($request->has('company_email')) {
-            $company->email = trim(strip_tags((string)$request->input('company_email', ''))) ?: null;
+        if ($request->has('company_phone')) {
+            $company->phone = strip_tags((string) $request->input('company_phone', ''));
             $companyDirty = true;
         }
-        if ($request->has('company_address')) {$company->address = strip_tags((string) $request->input('company_address', ''));$companyDirty = true;
+        if ($request->has('company_email')) {
+            $company->email = trim(strip_tags((string) $request->input('company_email', ''))) ?: null;
+            $companyDirty = true;
         }
-        if ($request->hasFile('company_logo')) {$imagePath = config('app.images_upload_path');
-            $company->logo =$this->saveImageVersions(
-                $imagePath,$request->company_logo,
+        if ($request->has('company_address')) {
+            $company->address = strip_tags((string) $request->input('company_address', ''));
+            $companyDirty = true;
+        }
+        if ($request->hasFile('company_logo')) {
+            $imagePath = config('app.images_upload_path');
+            $company->logo = $this->saveImageVersions(
+                $imagePath,
+                $request->company_logo,
                 [
                     ['name' => 'large', 'w' => 590, 'h' => 400],
                     ['name' => 'medium', 'w' => 295, 'h' => 200],
@@ -100,13 +109,19 @@ class AppsController extends Controller
             $companyDirty = true;
         }
 
-        if ($companyDirty) {$company->save();
+        if ($companyDirty) {
+            $company->save();
         }
 
-        //Update custom fields (solo claves permitidas para owner)
-        if ($request->has('custom') && is_array($request->custom)) {$allowedCustom = $this->filterAllowedCustomConfigs($request->custom, false);
+        // Update custom fields (solo claves permitidas para owner)
+        if ($request->has('custom') && is_array($request->custom)) {
+            $allowedCustom = $this->filterAllowedCustomConfigs($request->custom, false);
             if (! $company->hasFlowsEnabled() && ($allowedCustom['whatsapp_bot_mode'] ?? null) === 'flow') {
                 $allowedCustom['whatsapp_bot_mode'] = 'none';
+            }
+            if (array_key_exists('company_paginate', $allowedCustom)) {
+                $paginateVal = (int) $allowedCustom['company_paginate'];
+                $allowedCustom['company_paginate'] = (string) ($paginateVal >= 5 ? min($paginateVal, 200) : 20);
             }
             $company->setMultipleConfig($allowedCustom);
         }
@@ -118,15 +133,15 @@ class AppsController extends Controller
     {
         $this->adminOnly();
 
-        //1. Get all available apps
+        // 1. Get all available apps
         $appsLink = 'https://gist.githubusercontent.com/dimovdaniel/b1621923f8bb30327a6a53a7d6562216/raw/apps.json';
 
         $installed = [];
-        foreach (Module::all() as $key =>$module) {
-            array_push($installed,$module->alias);
+        foreach (Module::all() as $key => $module) {
+            array_push($installed, $module->alias);
         }
-        $installedAsString = implode(',',$installed);
-        //Code
+        $installedAsString = implode(',', $installed);
+        // Code
         $response = (new \GuzzleHttp\Client())->get($appsLink);
 
         $rawApps = [];
@@ -134,53 +149,61 @@ class AppsController extends Controller
             $rawApps = json_decode($response->getBody());
         }
 
-        //2. Merge info
+        // 2. Merge info
         foreach ($rawApps as $key => &$app) {
             $app->installed = Module::has($app->alias);
 
             if ($app->installed) {
                 $app->version = Module::get($app->alias)->get('version');
 
-                if ($app->version == '') {$app->version = '1.0';
+                if ($app->version == '') {
+                    $app->version = '1.0';
                 }
 
-                //Check if app needs update
-                if ($app->latestVersion) {$app->updateAvailable = $app->latestVersion !=$app->version.'';
+                // Check if app needs update
+                if ($app->latestVersion) {
+                    $app->updateAvailable = $app->latestVersion != $app->version.'';
                 } else {
                     $app->updateAvailable = false;
                 }
             }
-            if (! isset($app->category)) {$app->category = ['tools'];
+            if (! isset($app->category)) {
+                $app->category = ['tools'];
             }
         }
 
-        //Filter apps by type
+        // Filter apps by type
         $apps = [];
         $newRawApps = unserialize(serialize($rawApps));
-        foreach ($newRawApps as $key =>$app) {
-            if (isset($app->rule) && $app->rule) {$rules = explode(',', $app->rule);$alreadyAdded = false;
-                foreach ($rules as $keyrule =>$rule) {
-                    if (! $alreadyAdded && config('settings.app_code_name', '') == $rule) {$alreadyAdded = true;
-                        array_push($apps,$app);
+        foreach ($newRawApps as $key => $app) {
+            if (isset($app->rule) && $app->rule) {
+                $rules = explode(',', $app->rule);
+                $alreadyAdded = false;
+                foreach ($rules as $keyrule => $rule) {
+                    if (! $alreadyAdded && config('settings.app_code_name', '') == $rule) {
+                        $alreadyAdded = true;
+                        array_push($apps, $app);
                     }
                 }
             } else {
                 $alreadyAdded = true;
-                array_push($apps,$app);
+                array_push($apps, $app);
             }
 
-            //remove
-            if ($alreadyAdded && isset($app->rulenot) && $app->rulenot) {$alreadyRemoved = false;
-                $rulesNot = explode(',',$app->rulenot);
-                foreach ($rulesNot as $keyrulnot =>$rulenot) {
-                    if (! $alreadyRemoved && config('app.'.$rulenot)) {$alreadyRemoved = true;
+            // remove
+            if ($alreadyAdded && isset($app->rulenot) && $app->rulenot) {
+                $alreadyRemoved = false;
+                $rulesNot = explode(',', $app->rulenot);
+                foreach ($rulesNot as $keyrulnot => $rulenot) {
+                    if (! $alreadyRemoved && config('app.'.$rulenot)) {
+                        $alreadyRemoved = true;
                         array_pop($apps);
                     }
                 }
             }
         }
 
-        //3. Return view
+        // 3. Return view
         return view('apps.index', compact('apps'));
     }
 
@@ -209,23 +232,26 @@ class AppsController extends Controller
             // Store the file content to storage/app/appupload
             $fullPath = storage_path('app/appupload/'.basename($request->file_url));
 
-            file_put_contents($fullPath,$fileContent);
+            file_put_contents($fullPath, $fileContent);
         } else {
-            $path = $request->appupload->storeAs('appupload',$request->appupload->getClientOriginalName());
+            $path = $request->appupload->storeAs('appupload', $request->appupload->getClientOriginalName());
             $fullPath = storage_path('app/'.$path);
         }
 
         $zip = new ZipArchive;
 
         if ($zip->open($fullPath)) {
-            //Modules folder - for plugins
-            $destination = public_path('../modules');$message = __('App is installed');
+            // Modules folder - for plugins
+            $destination = public_path('../modules');
+            $message = __('App is installed');
 
-            //If it is language pack
+            // If it is language pack
             if (strpos($fullPath, '_lang') !== false) {
-                $destination = public_path('../resources/lang');$message = __('Language pack is installed');
+                $destination = public_path('../resources/lang');
+                $message = __('Language pack is installed');
             } elseif (strpos($fullPath, '_update') !== false) {
-                $destination = public_path('../');$message = __('Update is installed. Please go to settings.');
+                $destination = public_path('../');
+                $message = __('Update is installed. Please go to settings.');
             }
 
             // Extract file

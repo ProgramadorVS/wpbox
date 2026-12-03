@@ -70,7 +70,7 @@
                             role="tabpanel"
                             aria-labelledby="co-app-tab-{{ $separator['snake'] }}"
                         >
-                            @if (empty($separator['admin_only']))
+                            @if (auth()->user()->hasRole('admin') && empty($separator['admin_only']))
                                 <div class="co-owner-notice">
                                     <i class="bi bi-info-circle-fill" style="font-size: 1rem;"></i>
                                     <span>Sección visible y editable también por el <strong>Propietario (Owner)</strong> de la empresa desde su panel de Apps.</span>

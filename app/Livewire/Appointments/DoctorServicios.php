@@ -238,7 +238,7 @@ class DoctorServicios extends Component
             : $doctoresActivos;
 
         return view('livewire.appointments.doctor-servicios', [
-            'servicios' => $query->orderBy('activo', 'desc')->orderBy('id', 'desc')->paginate(10),
+            'servicios' => $query->orderBy('activo', 'desc')->orderBy('id', 'desc')->paginate(config('settings.paginate', 20)),
             'doctors' => $doctoresActivos,
             'modalDoctors' => $modalDoctors,
             'showDoctorBadge' => $doctoresActivos->count() > 1 && empty($this->filtro_doctor_id),

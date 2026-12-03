@@ -76,6 +76,111 @@
         flex-shrink: 0;
     }
 
+    /* Barra de selección rápida + Acordeón de módulos (solo cuando ambos están activos) */
+    .wp-module-switcher-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 14px;
+        padding: 10px 14px;
+        margin-bottom: 18px;
+        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+    }
+    .wp-module-switcher-label {
+        font-size: 0.78rem;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: #475569;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+    }
+    .wp-accordion-card {
+        background: transparent;
+        margin-bottom: 18px;
+    }
+    .wp-accordion-header {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-left: 4px solid #00a884;
+        border-radius: 14px;
+        padding: 13px 18px;
+        cursor: pointer;
+        text-align: left;
+        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+        transition: all 0.16s ease;
+        margin-bottom: 14px;
+    }
+    .wp-accordion-header:hover {
+        border-color: #cbd5e1;
+        background: #f8fafc;
+    }
+    .wp-accordion-header.is-collapsed {
+        margin-bottom: 0;
+    }
+    .wp-accordion-title-wrap {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+    }
+    .wp-accordion-icon {
+        width: 34px;
+        height: 34px;
+        border-radius: 10px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1rem;
+        flex-shrink: 0;
+    }
+    .wp-accordion-title {
+        font-size: 0.94rem;
+        font-weight: 800;
+        color: #0f172a;
+        line-height: 1.2;
+    }
+    .wp-accordion-meta {
+        font-size: 0.75rem;
+        color: #64748b;
+        font-weight: 600;
+    }
+    .wp-accordion-action {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 0.75rem;
+        font-weight: 700;
+        color: #475569;
+        background: #f1f5f9;
+        border: 1px solid #e2e8f0;
+        border-radius: 999px;
+        padding: 4px 11px;
+        flex-shrink: 0;
+    }
+    .wp-accordion-chevron {
+        font-size: 0.85rem;
+        color: #475569;
+        transition: transform 0.2s ease;
+        flex-shrink: 0;
+    }
+    .wp-accordion-header.is-collapsed .wp-accordion-chevron {
+        transform: rotate(-90deg);
+    }
+    .wp-accordion-body.is-collapsed {
+        display: none;
+    }
+
     .wp-kpi-card {
         background: #ffffff;
         border: 1px solid #e2e8f0;
@@ -469,7 +574,7 @@
         flex-shrink: 0;
     }
 
-    /* Agenda de hoy */
+    /* Tablas compactas (Agenda de Hoy / Últimas Campañas) */
     .wp-today-table {
         width: 100%;
         border-collapse: collapse;
@@ -508,6 +613,36 @@
         display: inline-block;
     }
 
+    /* Barra de selección de campañas anteriores para reporte múltiple */
+    .wp-older-camp-bar {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 11px;
+        padding: 10px 12px;
+        margin-bottom: 14px;
+    }
+    .wp-older-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        background: #ffffff;
+        border: 1px solid #cbd5e1;
+        color: #0f172a;
+        border-radius: 999px;
+        padding: 3px 10px;
+        font-size: 0.74rem;
+        font-weight: 700;
+    }
+    .wp-older-chip button {
+        border: none;
+        background: transparent;
+        color: #ef4444;
+        padding: 0;
+        line-height: 1;
+        cursor: pointer;
+        font-size: 0.85rem;
+    }
+
     @media (max-width: 767.98px) {
         .wp-kpi-card {
             padding: 14px 16px;
@@ -535,6 +670,14 @@
 </style>
 
 @php
+    $showCitas = (bool) ($wpbox['show_citas'] ?? false);
+    $showCampaigns = (bool) ($wpbox['show_campaigns'] ?? false);
+    $bothActive = $showCitas && $showCampaigns;
+
+    $canAccessCitasMenu = (bool) ($wpbox['can_access_citas_menu'] ?? false);
+    $canAccessCampaignsMenu = (bool) ($wpbox['can_access_campaigns_menu'] ?? false);
+    $canAccessContacts = (bool) ($wpbox['can_access_contacts'] ?? true);
+
     $botMode = $wpbox['bot_mode'] ?? [
         'label' => 'Respuestas Automáticas',
         'desc' => '',
@@ -554,27 +697,46 @@
     $responsableLabelPlural = $wpbox['responsable_label_plural'] ?? 'Doctores';
     $initialChart = $wpbox['initial_chart'] ?? [];
     $todayAppointments = $wpbox['today_appointments'] ?? [];
+
+    $campStats = $wpbox['campaigns_stats'] ?? [];
+    $campTrend = (int) ($campStats['campaigns_trend'] ?? 0);
+    $msgsTrend = (int) ($campStats['msgs_trend'] ?? 0);
+    $campaignTypes = $wpbox['campaign_types'] ?? [];
+    $initialCampaignChart = $wpbox['initial_campaign_chart'] ?? [];
+    $recentCampaigns = $wpbox['recent_campaigns'] ?? [];
+    $olderCampaigns = $wpbox['older_campaigns'] ?? [];
+
     $currentMonth = $wpbox['current_month'] ?? date('Y-m');
     $currentYear = (int) ($wpbox['current_year'] ?? date('Y'));
+    $hasCampaignShowRoute = \Illuminate\Support\Facades\Route::has('campaigns.show');
 @endphp
 
 <!-- Barra Superior: Accesos Rápidos + Estado del Bot -->
 <div class="wp-top-bar">
     <div class="wp-quick-actions">
-        <a href="{{ route('calendario.index') }}" class="wp-quick-btn primary">
-            <i class="bi bi-calendar3"></i> Calendario
-        </a>
+        @if($canAccessCitasMenu)
+            <a href="{{ route('calendario.index') }}" class="wp-quick-btn primary">
+                <i class="bi bi-calendar3"></i> Calendario
+            </a>
+        @endif
+        @if($canAccessCampaignsMenu)
+            <a href="{{ route('campaigns.index') }}" class="wp-quick-btn {{ !$canAccessCitasMenu ? 'primary' : '' }}">
+                <i class="bi bi-megaphone {{ $canAccessCitasMenu ? 'text-primary' : '' }}"></i> Campañas
+            </a>
+        @endif
         @if($canOpenChat)
-            <a href="{{ route('chat.index') }}" class="wp-quick-btn">
-                <i class="bi bi-whatsapp text-success"></i> Ir al Chat
+            <a href="{{ route('chat.index') }}" class="wp-quick-btn {{ (!$canAccessCitasMenu && !$canAccessCampaignsMenu) ? 'primary' : '' }}">
+                <i class="bi bi-whatsapp {{ ($canAccessCitasMenu || $canAccessCampaignsMenu) ? 'text-success' : '' }}"></i> Ir al Chat
                 @if($unreadChats > 0)
-                    <span class="badge badge-success badge-pill ml-1">{{ $unreadChats }}</span>
+                    <span class="badge {{ ($canAccessCitasMenu || $canAccessCampaignsMenu) ? 'badge-success' : 'badge-light text-dark' }} badge-pill ml-1">{{ $unreadChats }}</span>
                 @endif
             </a>
         @endif
-        <a href="{{ route('contacts.create') }}" class="wp-quick-btn">
-            <i class="bi bi-person-plus text-primary"></i> Nuevo Contacto
-        </a>
+        @if($canAccessContacts)
+            <a href="{{ route('contacts.create') }}" class="wp-quick-btn">
+                <i class="bi bi-person-plus text-primary"></i> Nuevo Contacto
+            </a>
+        @endif
     </div>
 
     @if($isOwner)
@@ -597,11 +759,17 @@
     @endif
 </div>
 
-<!-- Fila 1: 4 Tarjetas KPI -->
+<!-- ========================================================= -->
+<!-- FILA GENERAL DE KPIs                                      -->
+<!-- Si ambos módulos están activos: Contactos + Chats Pend.   -->
+<!-- Si solo hay 1 módulo: Contactos + los 3 KPIs de ese mód.  -->
+<!-- ========================================================= -->
 <div class="row">
-    <!-- 1. Total de Pacientes / Contactos -->
-    <div class="col-xl-3 col-md-6 mb-4">
-        <a href="{{ route('contacts.index') }}" style="text-decoration: none;">
+    <!-- Tarjeta 1: Total de Contactos / Pacientes -->
+    <div class="{{ ($bothActive || (!$showCitas && !$showCampaigns)) ? 'col-xl-6 col-md-6' : 'col-xl-3 col-md-6' }} mb-4">
+        @if($canAccessContacts)
+            <a href="{{ route('contacts.index') }}" style="text-decoration: none;">
+        @endif
             <div class="wp-kpi-card" style="border-left: 4px solid #00a884;">
                 <div class="d-flex align-items-start justify-content-between" style="gap: 10px;">
                     <div>
@@ -622,119 +790,325 @@
                     </span>
                 </div>
             </div>
-        </a>
+        @if($canAccessContacts)
+            </a>
+        @endif
     </div>
 
-    <!-- 2. Citas de Hoy -->
-    <div class="col-xl-3 col-md-6 mb-4">
-        <a href="{{ route('calendario.index') }}" style="text-decoration: none;">
-            <div class="wp-kpi-card" style="border-left: 4px solid #3b82f6;">
-                <div class="d-flex align-items-start justify-content-between" style="gap: 10px;">
-                    <div>
-                        <div class="wp-kpi-label">Citas de Hoy</div>
-                        <div class="wp-kpi-value">{{ number_format($wpbox['citas_hoy_total'] ?? 0) }}</div>
-                    </div>
-                    <div class="wp-kpi-icon" style="background: #eff6ff; color: #2563eb;">
-                        <i class="bi bi-calendar-check-fill"></i>
-                    </div>
-                </div>
-                <div class="wp-kpi-sub">
-                    <span>
-                        <span class="badge badge-info mr-1">{{ number_format($wpbox['citas_hoy_confirmadas'] ?? 0) }}</span>
-                        confirmadas
-                    </span>
-                    <span class="text-success font-weight-bold">
-                        {{ number_format($wpbox['citas_hoy_asistieron'] ?? 0) }} asistieron
-                    </span>
-                </div>
-            </div>
-        </a>
-    </div>
-
-    <!-- 3. Consultas del Mes (tipocita = 1) -->
-    <div class="col-xl-3 col-md-6 mb-4">
-        <a href="{{ route('appointments.index') }}" style="text-decoration: none;">
-            <div class="wp-kpi-card" style="border-left: 4px solid #f59e0b;">
-                <div class="d-flex align-items-start justify-content-between" style="gap: 10px;">
-                    <div>
-                        <div class="wp-kpi-label">Consultas del Mes</div>
-                        <div class="wp-kpi-value-row">
-                            <span class="wp-kpi-value">{{ number_format($wpbox['consultas_mes_total'] ?? 0) }}</span>
-                            <span class="wp-trend-pill {{ $consultasTrend > 0 ? 'up' : ($consultasTrend < 0 ? 'down' : 'flat') }}">
-                                {{ $consultasTrend > 0 ? '↑' : ($consultasTrend < 0 ? '↓' : '•') }} {{ abs($consultasTrend) }}%
-                            </span>
+    @if($bothActive || (!$showCitas && !$showCampaigns))
+        <!-- Tarjeta 2 General: Chats Pendientes de Respuesta -->
+        <div class="col-xl-6 col-md-6 mb-4">
+            @if($canOpenChat)
+                <a href="{{ route('chat.index') }}" style="text-decoration: none;">
+            @endif
+                <div class="wp-kpi-card" style="border-left: 4px solid #3b82f6;">
+                    <div class="d-flex align-items-start justify-content-between" style="gap: 10px;">
+                        <div>
+                            <div class="wp-kpi-label">Chats Pendientes de Respuesta</div>
+                            <div class="wp-kpi-value">{{ number_format($unreadChats) }}</div>
+                        </div>
+                        <div class="wp-kpi-icon" style="background: #eff6ff; color: #2563eb;">
+                            <i class="bi bi-chat-dots-fill"></i>
                         </div>
                     </div>
-                    <div class="wp-kpi-icon" style="background: #fffbeb; color: #d97706;">
-                        <i class="bi bi-clipboard2-pulse-fill"></i>
+                    <div class="wp-kpi-sub">
+                        <span>Conversaciones donde el último mensaje es del cliente</span>
+                        @if($canOpenChat)
+                            <span class="text-primary font-weight-bold">Abrir chat →</span>
+                        @endif
                     </div>
                 </div>
-                <div class="wp-kpi-mini-stats">
-                    <span class="wp-kpi-stat-item" title="Asistió">
-                        <span class="wp-kpi-stat-dot" style="background: #10b981;"></span>
-                        <strong class="text-dark">{{ number_format($wpbox['consultas_mes_asistio'] ?? 0) }}</strong> asist.
-                    </span>
-                    <span class="wp-kpi-stat-item" title="Pendiente">
-                        <span class="wp-kpi-stat-dot" style="background: #3b82f6;"></span>
-                        <strong class="text-dark">{{ number_format($wpbox['consultas_mes_pendientes'] ?? 0) }}</strong> pend.
-                    </span>
-                    <span class="wp-kpi-stat-item" title="No asistió">
-                        <span class="wp-kpi-stat-dot" style="background: #f59e0b;"></span>
-                        <strong class="text-dark">{{ number_format($wpbox['consultas_mes_no_asistio'] ?? 0) }}</strong> falta
-                    </span>
-                    <span class="wp-kpi-stat-item" title="Canceladas">
-                        <span class="wp-kpi-stat-dot" style="background: #ef4444;"></span>
-                        <strong class="text-dark">{{ number_format($wpbox['consultas_mes_canceladas'] ?? 0) }}</strong> canc.
-                    </span>
-                </div>
-            </div>
-        </a>
-    </div>
-
-    <!-- 4. Vacunas del Mes (tipocita > 1) -->
-    <div class="col-xl-3 col-md-6 mb-4">
-        <a href="{{ route('appointments.index') }}" style="text-decoration: none;">
-            <div class="wp-kpi-card" style="border-left: 4px solid #8b5cf6;">
-                <div class="d-flex align-items-start justify-content-between" style="gap: 10px;">
-                    <div>
-                        <div class="wp-kpi-label">Vacunas del Mes</div>
-                        <div class="wp-kpi-value-row">
-                            <span class="wp-kpi-value">{{ number_format($wpbox['vacunas_mes_total'] ?? 0) }}</span>
-                            <span class="wp-trend-pill {{ $vacunasTrend > 0 ? 'up' : ($vacunasTrend < 0 ? 'down' : 'flat') }}">
-                                {{ $vacunasTrend > 0 ? '↑' : ($vacunasTrend < 0 ? '↓' : '•') }} {{ abs($vacunasTrend) }}%
-                            </span>
+            @if($canOpenChat)
+                </a>
+            @endif
+        </div>
+    @elseif($showCitas)
+        <!-- Solo Citas activo: sus 3 KPIs completan la Fila 1 -->
+        <div class="col-xl-3 col-md-6 mb-4">
+            @if($canAccessCitasMenu)<a href="{{ route('calendario.index') }}" style="text-decoration: none;">@endif
+                <div class="wp-kpi-card" style="border-left: 4px solid #3b82f6;">
+                    <div class="d-flex align-items-start justify-content-between" style="gap: 10px;">
+                        <div>
+                            <div class="wp-kpi-label">Citas de Hoy</div>
+                            <div class="wp-kpi-value">{{ number_format($wpbox['citas_hoy_total'] ?? 0) }}</div>
+                        </div>
+                        <div class="wp-kpi-icon" style="background: #eff6ff; color: #2563eb;">
+                            <i class="bi bi-calendar-check-fill"></i>
                         </div>
                     </div>
-                    <div class="wp-kpi-icon" style="background: #f5f3ff; color: #7c3aed;">
-                        <i class="bi bi-shield-plus"></i>
+                    <div class="wp-kpi-sub">
+                        <span>
+                            <span class="badge badge-info mr-1">{{ number_format($wpbox['citas_hoy_confirmadas'] ?? 0) }}</span>
+                            confirmadas
+                        </span>
+                        <span class="text-success font-weight-bold">
+                            {{ number_format($wpbox['citas_hoy_asistieron'] ?? 0) }} asistieron
+                        </span>
                     </div>
                 </div>
-                <div class="wp-kpi-mini-stats">
-                    <span class="wp-kpi-stat-item" title="Asistió">
-                        <span class="wp-kpi-stat-dot" style="background: #10b981;"></span>
-                        <strong class="text-dark">{{ number_format($wpbox['vacunas_mes_asistio'] ?? 0) }}</strong> asist.
-                    </span>
-                    <span class="wp-kpi-stat-item" title="Pendiente">
-                        <span class="wp-kpi-stat-dot" style="background: #3b82f6;"></span>
-                        <strong class="text-dark">{{ number_format($wpbox['vacunas_mes_pendientes'] ?? 0) }}</strong> pend.
-                    </span>
-                    <span class="wp-kpi-stat-item" title="No asistió">
-                        <span class="wp-kpi-stat-dot" style="background: #f59e0b;"></span>
-                        <strong class="text-dark">{{ number_format($wpbox['vacunas_mes_no_asistio'] ?? 0) }}</strong> falta
-                    </span>
-                    <span class="wp-kpi-stat-item" title="Canceladas">
-                        <span class="wp-kpi-stat-dot" style="background: #ef4444;"></span>
-                        <strong class="text-dark">{{ number_format($wpbox['vacunas_mes_canceladas'] ?? 0) }}</strong> canc.
-                    </span>
+            @if($canAccessCitasMenu)</a>@endif
+        </div>
+
+        <div class="col-xl-3 col-md-6 mb-4">
+            @if($canAccessCitasMenu)<a href="{{ route('appointments.index') }}" style="text-decoration: none;">@endif
+                <div class="wp-kpi-card" style="border-left: 4px solid #f59e0b;">
+                    <div class="d-flex align-items-start justify-content-between" style="gap: 10px;">
+                        <div>
+                            <div class="wp-kpi-label">Consultas del Mes</div>
+                            <div class="wp-kpi-value-row">
+                                <span class="wp-kpi-value">{{ number_format($wpbox['consultas_mes_total'] ?? 0) }}</span>
+                                <span class="wp-trend-pill {{ $consultasTrend > 0 ? 'up' : ($consultasTrend < 0 ? 'down' : 'flat') }}">
+                                    {{ $consultasTrend > 0 ? '↑' : ($consultasTrend < 0 ? '↓' : '•') }} {{ abs($consultasTrend) }}%
+                                </span>
+                            </div>
+                        </div>
+                        <div class="wp-kpi-icon" style="background: #fffbeb; color: #d97706;">
+                            <i class="bi bi-clipboard2-pulse-fill"></i>
+                        </div>
+                    </div>
+                    <div class="wp-kpi-mini-stats">
+                        <span class="wp-kpi-stat-item"><span class="wp-kpi-stat-dot" style="background: #10b981;"></span><strong class="text-dark">{{ number_format($wpbox['consultas_mes_asistio'] ?? 0) }}</strong> asist.</span>
+                        <span class="wp-kpi-stat-item"><span class="wp-kpi-stat-dot" style="background: #3b82f6;"></span><strong class="text-dark">{{ number_format($wpbox['consultas_mes_pendientes'] ?? 0) }}</strong> pend.</span>
+                        <span class="wp-kpi-stat-item"><span class="wp-kpi-stat-dot" style="background: #f59e0b;"></span><strong class="text-dark">{{ number_format($wpbox['consultas_mes_no_asistio'] ?? 0) }}</strong> falta</span>
+                        <span class="wp-kpi-stat-item"><span class="wp-kpi-stat-dot" style="background: #ef4444;"></span><strong class="text-dark">{{ number_format($wpbox['consultas_mes_canceladas'] ?? 0) }}</strong> canc.</span>
+                    </div>
                 </div>
-            </div>
-        </a>
-    </div>
+            @if($canAccessCitasMenu)</a>@endif
+        </div>
+
+        <div class="col-xl-3 col-md-6 mb-4">
+            @if($canAccessCitasMenu)<a href="{{ route('appointments.index') }}" style="text-decoration: none;">@endif
+                <div class="wp-kpi-card" style="border-left: 4px solid #8b5cf6;">
+                    <div class="d-flex align-items-start justify-content-between" style="gap: 10px;">
+                        <div>
+                            <div class="wp-kpi-label">Vacunas del Mes</div>
+                            <div class="wp-kpi-value-row">
+                                <span class="wp-kpi-value">{{ number_format($wpbox['vacunas_mes_total'] ?? 0) }}</span>
+                                <span class="wp-trend-pill {{ $vacunasTrend > 0 ? 'up' : ($vacunasTrend < 0 ? 'down' : 'flat') }}">
+                                    {{ $vacunasTrend > 0 ? '↑' : ($vacunasTrend < 0 ? '↓' : '•') }} {{ abs($vacunasTrend) }}%
+                                </span>
+                            </div>
+                        </div>
+                        <div class="wp-kpi-icon" style="background: #f5f3ff; color: #7c3aed;">
+                            <i class="bi bi-shield-plus"></i>
+                        </div>
+                    </div>
+                    <div class="wp-kpi-mini-stats">
+                        <span class="wp-kpi-stat-item"><span class="wp-kpi-stat-dot" style="background: #10b981;"></span><strong class="text-dark">{{ number_format($wpbox['vacunas_mes_asistio'] ?? 0) }}</strong> asist.</span>
+                        <span class="wp-kpi-stat-item"><span class="wp-kpi-stat-dot" style="background: #3b82f6;"></span><strong class="text-dark">{{ number_format($wpbox['vacunas_mes_pendientes'] ?? 0) }}</strong> pend.</span>
+                        <span class="wp-kpi-stat-item"><span class="wp-kpi-stat-dot" style="background: #f59e0b;"></span><strong class="text-dark">{{ number_format($wpbox['vacunas_mes_no_asistio'] ?? 0) }}</strong> falta</span>
+                        <span class="wp-kpi-stat-item"><span class="wp-kpi-stat-dot" style="background: #ef4444;"></span><strong class="text-dark">{{ number_format($wpbox['vacunas_mes_canceladas'] ?? 0) }}</strong> canc.</span>
+                    </div>
+                </div>
+            @if($canAccessCitasMenu)</a>@endif
+        </div>
+    @elseif($showCampaigns)
+        <!-- Solo Campañas activo: sus 3 KPIs completan la Fila 1 -->
+        <div class="col-xl-3 col-md-6 mb-4">
+            @if($canAccessCampaignsMenu)<a href="{{ route('campaigns.index') }}" style="text-decoration: none;">@endif
+                <div class="wp-kpi-card" style="border-left: 4px solid #3b82f6;">
+                    <div class="d-flex align-items-start justify-content-between" style="gap: 10px;">
+                        <div>
+                            <div class="wp-kpi-label">Campañas del Mes</div>
+                            <div class="wp-kpi-value-row">
+                                <span class="wp-kpi-value">{{ number_format($campStats['campaigns_mes_total'] ?? 0) }}</span>
+                                <span class="wp-trend-pill {{ $campTrend > 0 ? 'up' : ($campTrend < 0 ? 'down' : 'flat') }}">
+                                    {{ $campTrend > 0 ? '↑' : ($campTrend < 0 ? '↓' : '•') }} {{ abs($campTrend) }}%
+                                </span>
+                            </div>
+                        </div>
+                        <div class="wp-kpi-icon" style="background: #eff6ff; color: #2563eb;">
+                            <i class="bi bi-megaphone-fill"></i>
+                        </div>
+                    </div>
+                    <div class="wp-kpi-sub">
+                        <span>Total histórico: <strong class="text-dark">{{ number_format($campStats['campaigns_total'] ?? 0) }}</strong></span>
+                        <span class="text-primary font-weight-bold">{{ number_format($campStats['campaigns_activas'] ?? 0) }} activas</span>
+                    </div>
+                </div>
+            @if($canAccessCampaignsMenu)</a>@endif
+        </div>
+
+        <div class="col-xl-3 col-md-6 mb-4">
+            @if($canAccessCampaignsMenu)<a href="{{ route('campaigns.index') }}" style="text-decoration: none;">@endif
+                <div class="wp-kpi-card" style="border-left: 4px solid #10b981;">
+                    <div class="d-flex align-items-start justify-content-between" style="gap: 10px;">
+                        <div>
+                            <div class="wp-kpi-label">Mensajes Enviados (Mes)</div>
+                            <div class="wp-kpi-value-row">
+                                <span class="wp-kpi-value">{{ number_format($campStats['msgs_mes_total'] ?? 0) }}</span>
+                                <span class="wp-trend-pill {{ $msgsTrend > 0 ? 'up' : ($msgsTrend < 0 ? 'down' : 'flat') }}">
+                                    {{ $msgsTrend > 0 ? '↑' : ($msgsTrend < 0 ? '↓' : '•') }} {{ abs($msgsTrend) }}%
+                                </span>
+                            </div>
+                        </div>
+                        <div class="wp-kpi-icon" style="background: #ecfdf5; color: #059669;">
+                            <i class="bi bi-send-check-fill"></i>
+                        </div>
+                    </div>
+                    <div class="wp-kpi-mini-stats">
+                        <span class="wp-kpi-stat-item"><span class="wp-kpi-stat-dot" style="background: #3b82f6;"></span><strong class="text-dark">{{ number_format($campStats['msgs_mes_enviados'] ?? 0) }}</strong> env.</span>
+                        <span class="wp-kpi-stat-item"><span class="wp-kpi-stat-dot" style="background: #10b981;"></span><strong class="text-dark">{{ number_format($campStats['msgs_mes_leidos'] ?? 0) }}</strong> leídos</span>
+                        <span class="wp-kpi-stat-item"><span class="wp-kpi-stat-dot" style="background: #8b5cf6;"></span><strong class="text-dark">{{ number_format($campStats['msgs_mes_contestados'] ?? 0) }}</strong> resp.</span>
+                        <span class="wp-kpi-stat-item"><span class="wp-kpi-stat-dot" style="background: #ef4444;"></span><strong class="text-dark">{{ number_format($campStats['msgs_mes_errores'] ?? 0) }}</strong> err.</span>
+                    </div>
+                </div>
+            @if($canAccessCampaignsMenu)</a>@endif
+        </div>
+
+        <div class="col-xl-3 col-md-6 mb-4">
+            @if($canAccessCampaignsMenu)<a href="{{ route('campaigns.index') }}" style="text-decoration: none;">@endif
+                <div class="wp-kpi-card" style="border-left: 4px solid #8b5cf6;">
+                    <div class="d-flex align-items-start justify-content-between" style="gap: 10px;">
+                        <div>
+                            <div class="wp-kpi-label">Tasa de Lectura (Mes)</div>
+                            <div class="wp-kpi-value">{{ $campStats['lectura_pct'] ?? 0 }}%</div>
+                        </div>
+                        <div class="wp-kpi-icon" style="background: #f5f3ff; color: #7c3aed;">
+                            <i class="bi bi-check2-all"></i>
+                        </div>
+                    </div>
+                    <div class="wp-kpi-sub">
+                        <span>Respuesta: <strong class="text-dark">{{ $campStats['respuesta_pct'] ?? 0 }}%</strong></span>
+                        <span class="text-warning font-weight-bold">{{ number_format($campStats['msgs_mes_pendientes'] ?? 0) }} en cola</span>
+                    </div>
+                </div>
+            @if($canAccessCampaignsMenu)</a>@endif
+        </div>
+    @endif
 </div>
 
-<!-- Fila 2: Gráficas Interactivas -->
+<!-- ========================================================= -->
+<!-- SELECTOR RÁPIDO DE VISTA (solo cuando ambos están activos)-->
+<!-- ========================================================= -->
+@if($bothActive)
+<div class="wp-module-switcher-bar">
+    <span class="wp-module-switcher-label">
+        <i class="bi bi-layout-text-window-reverse text-primary"></i> Paneles visibles
+    </span>
+    <div class="wp-segmented" id="wpModuleViewTabs">
+        <button type="button" class="wp-seg-btn active" data-view="both">
+            <i class="bi bi-grid mr-1"></i> Ambos
+        </button>
+        <button type="button" class="wp-seg-btn" data-view="citas">
+            <i class="bi bi-calendar-check mr-1"></i> Solo Citas
+        </button>
+        <button type="button" class="wp-seg-btn" data-view="campaigns">
+            <i class="bi bi-megaphone mr-1"></i> Solo Campañas
+        </button>
+    </div>
+</div>
+@endif
+
+<!-- ========================================================= -->
+<!-- SECCIÓN 1: MÓDULO DE CITAS                                -->
+<!-- ========================================================= -->
+@if($showCitas)
+@if($bothActive)
+<div class="wp-accordion-card" id="wpAccCardCitas">
+    <button type="button" class="wp-accordion-header" id="wpAccToggleCitas" aria-expanded="true" style="border-left-color: #3b82f6;">
+        <div class="wp-accordion-title-wrap">
+            <span class="wp-accordion-icon" style="background: #eff6ff; color: #2563eb;">
+                <i class="bi bi-calendar-check-fill"></i>
+            </span>
+            <div>
+                <div class="wp-accordion-title">Dashboard de Citas</div>
+                <div class="wp-accordion-meta">
+                    Hoy: {{ number_format($wpbox['citas_hoy_total'] ?? 0) }} · Consultas del mes: {{ number_format($wpbox['consultas_mes_total'] ?? 0) }} · Vacunas: {{ number_format($wpbox['vacunas_mes_total'] ?? 0) }}
+                </div>
+            </div>
+        </div>
+        <span class="wp-accordion-action">
+            <span id="wpAccLabelCitas">Ocultar</span>
+            <i class="bi bi-chevron-down wp-accordion-chevron"></i>
+        </span>
+    </button>
+    <div class="wp-accordion-body" id="wpAccBodyCitas">
+        <!-- 3 KPIs de Citas dentro del acordeón -->
+        <div class="row">
+            <div class="col-xl-4 col-md-6 mb-4">
+                @if($canAccessCitasMenu)<a href="{{ route('calendario.index') }}" style="text-decoration: none;">@endif
+                    <div class="wp-kpi-card" style="border-left: 4px solid #3b82f6;">
+                        <div class="d-flex align-items-start justify-content-between" style="gap: 10px;">
+                            <div>
+                                <div class="wp-kpi-label">Citas de Hoy</div>
+                                <div class="wp-kpi-value">{{ number_format($wpbox['citas_hoy_total'] ?? 0) }}</div>
+                            </div>
+                            <div class="wp-kpi-icon" style="background: #eff6ff; color: #2563eb;">
+                                <i class="bi bi-calendar-check-fill"></i>
+                            </div>
+                        </div>
+                        <div class="wp-kpi-sub">
+                            <span>
+                                <span class="badge badge-info mr-1">{{ number_format($wpbox['citas_hoy_confirmadas'] ?? 0) }}</span>
+                                confirmadas
+                            </span>
+                            <span class="text-success font-weight-bold">
+                                {{ number_format($wpbox['citas_hoy_asistieron'] ?? 0) }} asistieron
+                            </span>
+                        </div>
+                    </div>
+                @if($canAccessCitasMenu)</a>@endif
+            </div>
+
+            <div class="col-xl-4 col-md-6 mb-4">
+                @if($canAccessCitasMenu)<a href="{{ route('appointments.index') }}" style="text-decoration: none;">@endif
+                    <div class="wp-kpi-card" style="border-left: 4px solid #f59e0b;">
+                        <div class="d-flex align-items-start justify-content-between" style="gap: 10px;">
+                            <div>
+                                <div class="wp-kpi-label">Consultas del Mes</div>
+                                <div class="wp-kpi-value-row">
+                                    <span class="wp-kpi-value">{{ number_format($wpbox['consultas_mes_total'] ?? 0) }}</span>
+                                    <span class="wp-trend-pill {{ $consultasTrend > 0 ? 'up' : ($consultasTrend < 0 ? 'down' : 'flat') }}">
+                                        {{ $consultasTrend > 0 ? '↑' : ($consultasTrend < 0 ? '↓' : '•') }} {{ abs($consultasTrend) }}%
+                                    </span>
+                                </div>
+                            </div>
+                            <div class="wp-kpi-icon" style="background: #fffbeb; color: #d97706;">
+                                <i class="bi bi-clipboard2-pulse-fill"></i>
+                            </div>
+                        </div>
+                        <div class="wp-kpi-mini-stats">
+                            <span class="wp-kpi-stat-item"><span class="wp-kpi-stat-dot" style="background: #10b981;"></span><strong class="text-dark">{{ number_format($wpbox['consultas_mes_asistio'] ?? 0) }}</strong> asist.</span>
+                            <span class="wp-kpi-stat-item"><span class="wp-kpi-stat-dot" style="background: #3b82f6;"></span><strong class="text-dark">{{ number_format($wpbox['consultas_mes_pendientes'] ?? 0) }}</strong> pend.</span>
+                            <span class="wp-kpi-stat-item"><span class="wp-kpi-stat-dot" style="background: #f59e0b;"></span><strong class="text-dark">{{ number_format($wpbox['consultas_mes_no_asistio'] ?? 0) }}</strong> falta</span>
+                            <span class="wp-kpi-stat-item"><span class="wp-kpi-stat-dot" style="background: #ef4444;"></span><strong class="text-dark">{{ number_format($wpbox['consultas_mes_canceladas'] ?? 0) }}</strong> canc.</span>
+                        </div>
+                    </div>
+                @if($canAccessCitasMenu)</a>@endif
+            </div>
+
+            <div class="col-xl-4 col-md-12 mb-4">
+                @if($canAccessCitasMenu)<a href="{{ route('appointments.index') }}" style="text-decoration: none;">@endif
+                    <div class="wp-kpi-card" style="border-left: 4px solid #8b5cf6;">
+                        <div class="d-flex align-items-start justify-content-between" style="gap: 10px;">
+                            <div>
+                                <div class="wp-kpi-label">Vacunas del Mes</div>
+                                <div class="wp-kpi-value-row">
+                                    <span class="wp-kpi-value">{{ number_format($wpbox['vacunas_mes_total'] ?? 0) }}</span>
+                                    <span class="wp-trend-pill {{ $vacunasTrend > 0 ? 'up' : ($vacunasTrend < 0 ? 'down' : 'flat') }}">
+                                        {{ $vacunasTrend > 0 ? '↑' : ($vacunasTrend < 0 ? '↓' : '•') }} {{ abs($vacunasTrend) }}%
+                                    </span>
+                                </div>
+                            </div>
+                            <div class="wp-kpi-icon" style="background: #f5f3ff; color: #7c3aed;">
+                                <i class="bi bi-shield-plus"></i>
+                            </div>
+                        </div>
+                        <div class="wp-kpi-mini-stats">
+                            <span class="wp-kpi-stat-item"><span class="wp-kpi-stat-dot" style="background: #10b981;"></span><strong class="text-dark">{{ number_format($wpbox['vacunas_mes_asistio'] ?? 0) }}</strong> asist.</span>
+                            <span class="wp-kpi-stat-item"><span class="wp-kpi-stat-dot" style="background: #3b82f6;"></span><strong class="text-dark">{{ number_format($wpbox['vacunas_mes_pendientes'] ?? 0) }}</strong> pend.</span>
+                            <span class="wp-kpi-stat-item"><span class="wp-kpi-stat-dot" style="background: #f59e0b;"></span><strong class="text-dark">{{ number_format($wpbox['vacunas_mes_no_asistio'] ?? 0) }}</strong> falta</span>
+                            <span class="wp-kpi-stat-item"><span class="wp-kpi-stat-dot" style="background: #ef4444;"></span><strong class="text-dark">{{ number_format($wpbox['vacunas_mes_canceladas'] ?? 0) }}</strong> canc.</span>
+                        </div>
+                    </div>
+                @if($canAccessCitasMenu)</a>@endif
+            </div>
+        </div>
+@endif
+
+<!-- Gráficas Interactivas de Citas -->
 <div class="row">
-    <!-- Gráfica de Barras Interactiva -->
     <div class="col-xl-8 mb-4">
         <div class="wp-chart-card">
             <div class="d-flex flex-wrap align-items-start justify-content-between mb-3" style="gap: 10px;">
@@ -748,7 +1122,6 @@
                     </div>
                 </div>
 
-                <!-- Control segmentado de periodos -->
                 <div class="wp-segmented" id="dashPeriodTabs">
                     <button type="button" class="wp-seg-btn" data-period="7d">7 días</button>
                     <button type="button" class="wp-seg-btn" data-period="month">Por día</button>
@@ -757,7 +1130,6 @@
                 </div>
             </div>
 
-            <!-- Barra de filtros secundarios (Navegador de rango + Doctor + Tipo + Total + Apilado) -->
             <div class="d-flex flex-wrap align-items-center justify-content-between mb-2" style="gap: 8px;">
                 <div class="d-flex flex-wrap align-items-center" style="gap: 8px;">
                     <div class="wp-month-nav" id="dashRangeNav">
@@ -793,7 +1165,6 @@
                 </div>
             </div>
 
-            <!-- Fila compacta de chips con siglas por responsable (visible solo si hay más de 1 activo) -->
             <div class="wp-doc-chips-row" id="dashDoctorChips" style="display: none;"></div>
 
             <div style="position: relative; height: 255px;">
@@ -804,12 +1175,10 @@
                 <canvas id="citasPorMesChart"></canvas>
             </div>
 
-            <!-- Totales interactivos de la gráfica de barras (clic para mostrar/ocultar serie) -->
             <div class="wp-bar-summary-grid" id="dashBarSummaryCards"></div>
         </div>
     </div>
 
-    <!-- Gráfica de Dona Sincronizada: Origen de Citas -->
     <div class="col-xl-4 mb-4">
         <div class="wp-chart-card">
             <div class="wp-chart-title">
@@ -835,7 +1204,7 @@
     </div>
 </div>
 
-<!-- Fila 3: Agenda Operativa de Hoy -->
+<!-- Agenda Operativa de Hoy -->
 <div class="row">
     <div class="col-12 mb-4">
         <div class="wp-chart-card">
@@ -846,9 +1215,11 @@
                     </div>
                     <div class="wp-chart-sub">Seguimiento rápido de pacientes citados el día de hoy</div>
                 </div>
-                <a href="{{ route('appointments.index') }}" class="wp-quick-btn" style="padding: 6px 12px; font-size: 0.78rem;">
-                    Ver todas las citas <i class="bi bi-arrow-right"></i>
-                </a>
+                @if($canAccessCitasMenu)
+                    <a href="{{ route('appointments.index') }}" class="wp-quick-btn" style="padding: 6px 12px; font-size: 0.78rem;">
+                        Ver todas las citas <i class="bi bi-arrow-right"></i>
+                    </a>
+                @endif
             </div>
 
             @if(count($todayAppointments) === 0)
@@ -857,7 +1228,6 @@
                     <p class="mt-2 mb-0 small">No hay citas registradas para hoy.</p>
                 </div>
             @else
-                <!-- Tabla PC -->
                 <div class="d-none d-md-block table-responsive">
                     <table class="wp-today-table">
                         <thead>
@@ -904,7 +1274,6 @@
                     </table>
                 </div>
 
-                <!-- Lista Móvil -->
                 <div class="d-block d-md-none">
                     @foreach($todayAppointments as $ap)
                         @php
@@ -939,43 +1308,382 @@
     </div>
 </div>
 
+@if($bothActive)
+    </div>
+</div>
+@endif
+@endif
+
+<!-- ========================================================= -->
+<!-- SECCIÓN 2: MÓDULO DE CAMPAÑAS                             -->
+<!-- ========================================================= -->
+@if($showCampaigns)
+@if($bothActive)
+<div class="wp-accordion-card" id="wpAccCardCampaigns">
+    <button type="button" class="wp-accordion-header" id="wpAccToggleCampaigns" aria-expanded="true" style="border-left-color: #8b5cf6;">
+        <div class="wp-accordion-title-wrap">
+            <span class="wp-accordion-icon" style="background: #f5f3ff; color: #7c3aed;">
+                <i class="bi bi-megaphone-fill"></i>
+            </span>
+            <div>
+                <div class="wp-accordion-title">Dashboard de Campañas</div>
+                <div class="wp-accordion-meta">
+                    Campañas del mes: {{ number_format($campStats['campaigns_mes_total'] ?? 0) }} · Mensajes enviados: {{ number_format($campStats['msgs_mes_total'] ?? 0) }} · Lectura: {{ $campStats['lectura_pct'] ?? 0 }}%
+                </div>
+            </div>
+        </div>
+        <span class="wp-accordion-action">
+            <span id="wpAccLabelCampaigns">Ocultar</span>
+            <i class="bi bi-chevron-down wp-accordion-chevron"></i>
+        </span>
+    </button>
+    <div class="wp-accordion-body" id="wpAccBodyCampaigns">
+        <!-- 3 KPIs de Campañas dentro del acordeón -->
+        <div class="row">
+            <div class="col-xl-4 col-md-6 mb-4">
+                @if($canAccessCampaignsMenu)<a href="{{ route('campaigns.index') }}" style="text-decoration: none;">@endif
+                    <div class="wp-kpi-card" style="border-left: 4px solid #3b82f6;">
+                        <div class="d-flex align-items-start justify-content-between" style="gap: 10px;">
+                            <div>
+                                <div class="wp-kpi-label">Campañas del Mes</div>
+                                <div class="wp-kpi-value-row">
+                                    <span class="wp-kpi-value">{{ number_format($campStats['campaigns_mes_total'] ?? 0) }}</span>
+                                    <span class="wp-trend-pill {{ $campTrend > 0 ? 'up' : ($campTrend < 0 ? 'down' : 'flat') }}">
+                                        {{ $campTrend > 0 ? '↑' : ($campTrend < 0 ? '↓' : '•') }} {{ abs($campTrend) }}%
+                                    </span>
+                                </div>
+                            </div>
+                            <div class="wp-kpi-icon" style="background: #eff6ff; color: #2563eb;">
+                                <i class="bi bi-megaphone-fill"></i>
+                            </div>
+                        </div>
+                        <div class="wp-kpi-sub">
+                            <span>Total histórico: <strong class="text-dark">{{ number_format($campStats['campaigns_total'] ?? 0) }}</strong></span>
+                            <span class="text-primary font-weight-bold">{{ number_format($campStats['campaigns_activas'] ?? 0) }} activas</span>
+                        </div>
+                    </div>
+                @if($canAccessCampaignsMenu)</a>@endif
+            </div>
+
+            <div class="col-xl-4 col-md-6 mb-4">
+                @if($canAccessCampaignsMenu)<a href="{{ route('campaigns.index') }}" style="text-decoration: none;">@endif
+                    <div class="wp-kpi-card" style="border-left: 4px solid #10b981;">
+                        <div class="d-flex align-items-start justify-content-between" style="gap: 10px;">
+                            <div>
+                                <div class="wp-kpi-label">Mensajes Enviados (Mes)</div>
+                                <div class="wp-kpi-value-row">
+                                    <span class="wp-kpi-value">{{ number_format($campStats['msgs_mes_total'] ?? 0) }}</span>
+                                    <span class="wp-trend-pill {{ $msgsTrend > 0 ? 'up' : ($msgsTrend < 0 ? 'down' : 'flat') }}">
+                                        {{ $msgsTrend > 0 ? '↑' : ($msgsTrend < 0 ? '↓' : '•') }} {{ abs($msgsTrend) }}%
+                                    </span>
+                                </div>
+                            </div>
+                            <div class="wp-kpi-icon" style="background: #ecfdf5; color: #059669;">
+                                <i class="bi bi-send-check-fill"></i>
+                            </div>
+                        </div>
+                        <div class="wp-kpi-mini-stats">
+                            <span class="wp-kpi-stat-item"><span class="wp-kpi-stat-dot" style="background: #3b82f6;"></span><strong class="text-dark">{{ number_format($campStats['msgs_mes_enviados'] ?? 0) }}</strong> env.</span>
+                            <span class="wp-kpi-stat-item"><span class="wp-kpi-stat-dot" style="background: #10b981;"></span><strong class="text-dark">{{ number_format($campStats['msgs_mes_leidos'] ?? 0) }}</strong> leídos</span>
+                            <span class="wp-kpi-stat-item"><span class="wp-kpi-stat-dot" style="background: #8b5cf6;"></span><strong class="text-dark">{{ number_format($campStats['msgs_mes_contestados'] ?? 0) }}</strong> resp.</span>
+                            <span class="wp-kpi-stat-item"><span class="wp-kpi-stat-dot" style="background: #ef4444;"></span><strong class="text-dark">{{ number_format($campStats['msgs_mes_errores'] ?? 0) }}</strong> err.</span>
+                        </div>
+                    </div>
+                @if($canAccessCampaignsMenu)</a>@endif
+            </div>
+
+            <div class="col-xl-4 col-md-12 mb-4">
+                @if($canAccessCampaignsMenu)<a href="{{ route('campaigns.index') }}" style="text-decoration: none;">@endif
+                    <div class="wp-kpi-card" style="border-left: 4px solid #8b5cf6;">
+                        <div class="d-flex align-items-start justify-content-between" style="gap: 10px;">
+                            <div>
+                                <div class="wp-kpi-label">Tasa de Lectura (Mes)</div>
+                                <div class="wp-kpi-value">{{ $campStats['lectura_pct'] ?? 0 }}%</div>
+                            </div>
+                            <div class="wp-kpi-icon" style="background: #f5f3ff; color: #7c3aed;">
+                                <i class="bi bi-check2-all"></i>
+                            </div>
+                        </div>
+                        <div class="wp-kpi-sub">
+                            <span>Respuesta: <strong class="text-dark">{{ $campStats['respuesta_pct'] ?? 0 }}%</strong></span>
+                            <span class="text-warning font-weight-bold">{{ number_format($campStats['msgs_mes_pendientes'] ?? 0) }} en cola</span>
+                        </div>
+                    </div>
+                @if($canAccessCampaignsMenu)</a>@endif
+            </div>
+        </div>
+@endif
+
+<!-- Gráficas Interactivas de Campañas -->
+<div class="row">
+    <div class="col-xl-8 mb-4">
+        <div class="wp-chart-card">
+            <div class="d-flex flex-wrap align-items-start justify-content-between mb-3" style="gap: 10px;">
+                <div>
+                    <div class="wp-chart-title">
+                        <i class="bi bi-bar-chart-steps mr-2" style="color: #2563eb;"></i>
+                        <span id="campBarTitle">{{ $initialCampaignChart['title'] ?? 'Mensajes de Campaña (Últimos 6 meses)' }}</span>
+                    </div>
+                    <div class="wp-chart-sub" id="campBarSubtitle">
+                        {{ $initialCampaignChart['subtitle'] ?? 'Haz clic en cualquier mes para ver su desglose por día' }}
+                    </div>
+                </div>
+
+                <div class="wp-segmented" id="campPeriodTabs">
+                    <button type="button" class="wp-seg-btn" data-period="7d">7 días</button>
+                    <button type="button" class="wp-seg-btn" data-period="month">Por día</button>
+                    <button type="button" class="wp-seg-btn active" data-period="6m">6 meses</button>
+                    <button type="button" class="wp-seg-btn" data-period="12m">12 meses</button>
+                </div>
+            </div>
+
+            <div class="d-flex flex-wrap align-items-center justify-content-between mb-2" style="gap: 8px;">
+                <div class="d-flex flex-wrap align-items-center" style="gap: 8px;">
+                    <div class="wp-month-nav" id="campRangeNav">
+                        <button type="button" id="campPrevRange" title="Periodo anterior"><i class="bi bi-chevron-left"></i></button>
+                        <span id="campRangeLabel" title="Clic para volver al periodo actual">{{ $initialCampaignChart['nav_label'] ?? '--' }}</span>
+                        <button type="button" id="campNextRange" title="Periodo siguiente"><i class="bi bi-chevron-right"></i></button>
+                    </div>
+
+                    <select id="campFilterType" class="wp-mini-select">
+                        <option value="">Todos los tipos de campaña</option>
+                        @foreach($campaignTypes as $ctype)
+                            <option value="{{ $ctype['id'] }}">{{ $ctype['name'] }}</option>
+                        @endforeach
+                    </select>
+                </div>
+
+                <div class="d-flex flex-wrap align-items-center" style="gap: 8px;">
+                    <span class="wp-summary-pill" id="campBarSummaryPill">Total: 0</span>
+                    <button type="button" id="campToggleStacked" class="wp-stack-btn" title="Alternar vista apilada o agrupada">
+                        <i class="bi bi-layers"></i> <span id="campStackLabel">Agrupadas</span>
+                    </button>
+                </div>
+            </div>
+
+            <div style="position: relative; height: 255px;">
+                <div class="wp-chart-loader" id="campBarLoader">
+                    <div class="spinner-border text-primary spinner-border-sm mr-2" role="status"></div>
+                    <span class="small font-weight-bold text-muted">Actualizando gráfica...</span>
+                </div>
+                <canvas id="campMensajesChart"></canvas>
+            </div>
+
+            <div class="wp-bar-summary-grid" id="campBarSummaryCards"></div>
+        </div>
+    </div>
+
+    <div class="col-xl-4 mb-4">
+        <div class="wp-chart-card">
+            <div class="wp-chart-title">
+                <i class="bi bi-pie-chart-fill mr-2" style="color: #8b5cf6;"></i>Estatus de Mensajes
+            </div>
+            <div class="wp-chart-sub mb-3">
+                Distribución de envíos · <strong id="campDonutPeriodLabel">{{ $initialCampaignChart['donut_period_label'] ?? 'Últimos 6 meses' }}</strong>
+            </div>
+
+            <div style="position: relative; height: 215px;">
+                <div class="wp-chart-loader" id="campDonutLoader">
+                    <div class="spinner-border text-primary spinner-border-sm" role="status"></div>
+                </div>
+                <canvas id="campEstatusDonutChart"></canvas>
+                <div id="campDonutEmpty" class="flex-column align-items-center justify-content-center text-muted" style="display: none; position: absolute; inset: 0;">
+                    <i class="bi bi-send-x" style="font-size: 2rem;"></i>
+                    <p class="mt-2 mb-0 small">Sin mensajes en este periodo.</p>
+                </div>
+            </div>
+
+            <div class="wp-origen-list" id="campDonutLegend"></div>
+        </div>
+    </div>
+</div>
+
+<!-- Tabla Compacta: Últimas 10 Campañas + Reportes Individual y Múltiple -->
+<div class="row">
+    <div class="col-12 mb-4">
+        <div class="wp-chart-card">
+            <div class="d-flex flex-wrap align-items-center justify-content-between mb-3" style="gap: 10px;">
+                <div>
+                    <div class="wp-chart-title">
+                        <i class="bi bi-list-check mr-2" style="color: #00a884;"></i>Últimas 10 Campañas
+                    </div>
+                    <div class="wp-chart-sub">Descarga reportes individuales o selecciona varias campañas para exportar en un solo Excel</div>
+                </div>
+
+                <div class="d-flex flex-wrap align-items-center" style="gap: 8px;">
+                    @if(count($recentCampaigns) > 0 || count($olderCampaigns) > 0)
+                        <form id="dashMultiReportForm" method="GET" action="{{ route('campaigns.reportMulti') }}" class="m-0">
+                            <div id="dashMultiHiddenInputs"></div>
+                            <button type="submit" id="dashMultiReportBtn" class="btn btn-sm btn-success" style="background-color: #00a884; border-color: #00a884; border-radius: 9px; font-weight: 700; padding: 6px 13px;">
+                                <i class="bi bi-file-earmark-excel mr-1"></i> Descargar Reporte Múltiple (<span id="dashSelectedCampCount">0</span>)
+                            </button>
+                        </form>
+                    @endif
+
+                    @if($canAccessCampaignsMenu)
+                        <a href="{{ route('campaigns.index') }}" class="wp-quick-btn" style="padding: 6px 12px; font-size: 0.78rem;">
+                            Ver todas las campañas <i class="bi bi-arrow-right"></i>
+                        </a>
+                    @endif
+                </div>
+            </div>
+
+            @if(count($olderCampaigns) > 0)
+                <div class="wp-older-camp-bar">
+                    <div class="d-flex flex-wrap align-items-center" style="gap: 8px;">
+                        <span class="small font-weight-bold text-dark">
+                            <i class="bi bi-clock-history text-primary mr-1"></i>Incluir campañas anteriores:
+                        </span>
+                        <select id="dashOlderCampSelect" class="wp-mini-select" style="max-width: 340px;">
+                            <option value="">Selecciona una campaña anterior...</option>
+                            @foreach($olderCampaigns as $oldCamp)
+                                <option value="{{ $oldCamp['id'] }}" data-name="{{ $oldCamp['name'] }} ({{ $oldCamp['created_date'] }})">
+                                    {{ $oldCamp['name'] }} · {{ $oldCamp['type_name'] }} ({{ $oldCamp['created_date'] }})
+                                </option>
+                            @endforeach
+                        </select>
+                        <button type="button" id="dashAddOlderCampBtn" class="btn btn-sm btn-outline-primary" style="height: 32px; border-radius: 9px; font-weight: 700; font-size: 0.75rem;">
+                            <i class="bi bi-plus-lg mr-1"></i>Agregar al reporte
+                        </button>
+                    </div>
+                    <div id="dashOlderCampChips" class="d-flex flex-wrap mt-2" style="gap: 6px; display: none;"></div>
+                </div>
+            @endif
+
+            @if(count($recentCampaigns) === 0)
+                <div class="text-center py-4 text-muted">
+                    <i class="bi bi-megaphone" style="font-size: 2rem; color: #94a3b8;"></i>
+                    <p class="mt-2 mb-0 small">No hay campañas registradas aún.</p>
+                </div>
+            @else
+                <!-- Tabla PC -->
+                <div class="d-none d-md-block table-responsive">
+                    <table class="wp-today-table">
+                        <thead>
+                            <tr>
+                                <th style="width: 36px;" class="text-center">
+                                    <input type="checkbox" id="dashSelectAllRecentCamps" title="Seleccionar o deseleccionar todas las visibles">
+                                </th>
+                                <th>Campaña</th>
+                                <th>Fecha</th>
+                                <th class="text-center">Destinatarios</th>
+                                <th class="text-center">Enviados</th>
+                                <th class="text-center">Leídos</th>
+                                <th class="text-center">Contestados</th>
+                                <th class="text-center">Errores</th>
+                                <th class="text-right">Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach($recentCampaigns as $camp)
+                                <tr>
+                                    <td class="text-center">
+                                        <input type="checkbox" class="dash-camp-checkbox" value="{{ $camp['id'] }}">
+                                    </td>
+                                    <td>
+                                        <div class="font-weight-bold text-dark">{{ $camp['name'] }}</div>
+                                        <div class="d-flex align-items-center flex-wrap mt-1" style="gap: 5px;">
+                                            <span class="badge badge-light border text-dark">{{ $camp['type_name'] }}</span>
+                                            @if($camp['cron'] === 1)
+                                                <span class="badge badge-info">Auto</span>
+                                            @endif
+                                            @if($camp['sending_to'] > 0)
+                                                <span class="badge badge-warning">{{ number_format($camp['sending_to']) }} en cola</span>
+                                            @endif
+                                        </div>
+                                    </td>
+                                    <td class="text-muted small" style="white-space: nowrap;">{{ $camp['created_at'] }}</td>
+                                    <td class="text-center font-weight-bold">{{ number_format($camp['send_to']) }}</td>
+                                    <td class="text-center"><span class="badge badge-primary">{{ number_format($camp['sended_to']) }}</span></td>
+                                    <td class="text-center"><span class="badge badge-success">{{ number_format($camp['read_by']) }}</span></td>
+                                    <td class="text-center"><span class="badge badge-info">{{ number_format($camp['contestado_por']) }}</span></td>
+                                    <td class="text-center">
+                                        @if($camp['con_error'] > 0)
+                                            <span class="badge badge-danger">{{ number_format($camp['con_error']) }}</span>
+                                        @else
+                                            <span class="text-muted">0</span>
+                                        @endif
+                                    </td>
+                                    <td class="text-right" style="white-space: nowrap;">
+                                        <a href="{{ route('campaigns.report', $camp['id']) }}"
+                                           class="btn btn-sm btn-outline-success"
+                                           style="border-radius: 8px; font-weight: 700; font-size: 0.74rem;"
+                                           title="Descargar reporte Excel de esta campaña">
+                                            <i class="bi bi-file-earmark-excel mr-1"></i>Reporte
+                                        </a>
+                                        @if($canAccessCampaignsMenu)
+                                            <a href="{{ $hasCampaignShowRoute ? route('campaigns.show', $camp['id']) : route('campaigns.index') }}"
+                                               class="btn btn-sm btn-outline-primary ml-1"
+                                               style="border-radius: 8px; font-weight: 700; font-size: 0.74rem;">
+                                                <i class="bi bi-eye mr-1"></i>Ver
+                                            </a>
+                                        @endif
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Lista Móvil -->
+                <div class="d-block d-md-none">
+                    @foreach($recentCampaigns as $camp)
+                        <div class="py-2" style="border-bottom: 1px solid #f1f5f9;">
+                            <div class="d-flex align-items-start justify-content-between" style="gap: 8px;">
+                                <div class="d-flex align-items-start" style="gap: 8px; min-width: 0;">
+                                    <input type="checkbox" class="dash-camp-checkbox mt-1" value="{{ $camp['id'] }}">
+                                    <div style="min-width: 0;">
+                                        <div class="font-weight-bold text-dark text-truncate" style="font-size: 0.85rem;">{{ $camp['name'] }}</div>
+                                        <div class="text-muted" style="font-size: 0.73rem;">{{ $camp['type_name'] }} · {{ $camp['created_at'] }}</div>
+                                    </div>
+                                </div>
+                                <div class="d-flex flex-shrink-0" style="gap: 5px;">
+                                    <a href="{{ route('campaigns.report', $camp['id']) }}"
+                                       class="btn btn-sm btn-outline-success"
+                                       style="border-radius: 8px; padding: 3px 8px; font-size: 0.72rem; font-weight: 700;"
+                                       title="Descargar reporte Excel">
+                                        <i class="bi bi-file-earmark-excel"></i>
+                                    </a>
+                                    @if($canAccessCampaignsMenu)
+                                        <a href="{{ $hasCampaignShowRoute ? route('campaigns.show', $camp['id']) : route('campaigns.index') }}"
+                                           class="btn btn-sm btn-outline-primary"
+                                           style="border-radius: 8px; padding: 3px 9px; font-size: 0.72rem; font-weight: 700;">
+                                            Ver
+                                        </a>
+                                    @endif
+                                </div>
+                            </div>
+                            <div class="d-flex flex-wrap mt-2" style="gap: 5px;">
+                                <span class="badge badge-light border text-dark">Dest: {{ number_format($camp['send_to']) }}</span>
+                                <span class="badge badge-primary">Env: {{ number_format($camp['sended_to']) }}</span>
+                                <span class="badge badge-success">Leídos: {{ number_format($camp['read_by']) }}</span>
+                                <span class="badge badge-info">Resp: {{ number_format($camp['contestado_por']) }}</span>
+                                @if($camp['con_error'] > 0)
+                                    <span class="badge badge-danger">Err: {{ number_format($camp['con_error']) }}</span>
+                                @endif
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            @endif
+        </div>
+    </div>
+</div>
+
+@if($bothActive)
+    </div>
+</div>
+@endif
+@endif
+
+@if($showCitas || $showCampaigns)
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
-    const initialData = @json($initialChart);
     const chartEndpoint = @json(route('wpbox.dashboard.chart_data'));
     const currentMonth = @json($currentMonth);
     const currentYear = @json($currentYear);
-
-    const state = {
-        period: initialData.period || '6m',
-        month: initialData.month || currentMonth,
-        year: Number(initialData.year || currentYear),
-        offset7d: 0,
-        offset6m: 0,
-        doctorId: @json($defaultDoctorId ? (string) $defaultDoctorId : ''),
-        tipoCita: '1',
-        stacked: false,
-        keys: initialData.keys || [],
-        canDrillDown: !!initialData.can_drill_down
-    };
-
-    const barTitleEl = document.getElementById('dashBarTitle');
-    const barSubtitleEl = document.getElementById('dashBarSubtitle');
-    const barSummaryPillEl = document.getElementById('dashBarSummaryPill');
-    const barSummaryCardsEl = document.getElementById('dashBarSummaryCards');
-    const doctorChipsEl = document.getElementById('dashDoctorChips');
-    const rangeLabelEl = document.getElementById('dashRangeLabel');
-    const barLoaderEl = document.getElementById('dashBarLoader');
-    const origenLoaderEl = document.getElementById('dashOrigenLoader');
-    const origenPeriodLabelEl = document.getElementById('dashOrigenPeriodLabel');
-    const origenEmptyEl = document.getElementById('dashOrigenEmpty');
-    const origenLegendEl = document.getElementById('dashOrigenLegend');
-    const stackBtnEl = document.getElementById('dashToggleStacked');
-    const stackLabelEl = document.getElementById('dashStackLabel');
-    const doctorSelectEl = document.getElementById('dashFilterDoctor');
-    const tipoSelectEl = document.getElementById('dashFilterTipo');
-    const tabButtons = document.querySelectorAll('#dashPeriodTabs .wp-seg-btn');
+    const chartInstances = { citas: [], campaigns: [] };
 
     function escapeHtml(text) {
         return String(text ?? '')
@@ -993,421 +1701,440 @@ document.addEventListener('DOMContentLoaded', function () {
         return y + '-' + m;
     }
 
-    function updateStackButtonUI() {
-        if (!stackBtnEl) return;
-        stackBtnEl.classList.toggle('active', state.stacked);
-        if (stackLabelEl) {
-            stackLabelEl.textContent = state.stacked ? 'Apiladas' : 'Agrupadas';
-        }
-    }
+    function createCenterTextPlugin(subtitleText) {
+        return {
+            id: 'dashCenterText_' + subtitleText,
+            afterDraw(chart) {
+                const total = chart.config.options.plugins.dashCenterText?.total ?? 0;
+                if (total <= 0) return;
+                const { ctx, chartArea: { left, right, top, bottom } } = chart;
+                const cx = (left + right) / 2;
+                const cy = (top + bottom) / 2;
 
-    function updateTabsUI() {
-        tabButtons.forEach(btn => {
-            btn.classList.toggle('active', btn.dataset.period === state.period);
-        });
-        updateStackButtonUI();
-    }
+                ctx.save();
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillStyle = '#0f172a';
+                ctx.font = '800 24px Figtree, system-ui, sans-serif';
+                ctx.fillText(total.toLocaleString('es-MX'), cx, cy - 8);
 
-    // Plugin inline para texto central en la dona
-    const centerTextPlugin = {
-        id: 'dashCenterText',
-        afterDraw(chart) {
-            const total = chart.config.options.plugins.dashCenterText?.total ?? 0;
-            if (total <= 0) return;
-            const { ctx, chartArea: { left, right, top, bottom } } = chart;
-            const cx = (left + right) / 2;
-            const cy = (top + bottom) / 2;
-
-            ctx.save();
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillStyle = '#0f172a';
-            ctx.font = '800 24px Figtree, system-ui, sans-serif';
-            ctx.fillText(total.toLocaleString('es-MX'), cx, cy - 8);
-
-            ctx.fillStyle = '#64748b';
-            ctx.font = '700 11px Figtree, system-ui, sans-serif';
-            ctx.fillText('CITAS', cx, cy + 12);
-            ctx.restore();
-        }
-    };
-
-    // Inicializar Gráfica de Barras
-    let barChart = null;
-    const barCtx = document.getElementById('citasPorMesChart');
-    if (barCtx) {
-        barChart = new Chart(barCtx, {
-            type: 'bar',
-            data: {
-                labels: [],
-                datasets: [
-                    { label: 'Asistió', data: [], backgroundColor: '#10b981', borderRadius: 5, maxBarThickness: 26 },
-                    { label: 'Pendiente', data: [], backgroundColor: '#3b82f6', borderRadius: 5, maxBarThickness: 26 },
-                    { label: 'No asistió', data: [], backgroundColor: '#f59e0b', borderRadius: 5, maxBarThickness: 26 },
-                    { label: 'Canceladas', data: [], backgroundColor: '#ef4444', borderRadius: 5, maxBarThickness: 26 }
-                ]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                interaction: { mode: 'index', intersect: false },
-                onHover(event, elements) {
-                    event.native.target.style.cursor = (state.canDrillDown && elements.length > 0) ? 'pointer' : 'default';
-                },
-                onClick(event, elements) {
-                    if (!state.canDrillDown || !elements.length) return;
-                    const idx = elements[0].index;
-                    const clickedMonth = state.keys[idx];
-                    if (clickedMonth && /^\d{4}-\d{2}$/.test(clickedMonth)) {
-                        state.period = 'month';
-                        state.month = clickedMonth;
-                        fetchChartData();
-                    }
-                },
-                plugins: {
-                    legend: { display: false },
-                    tooltip: {
-                        padding: 10,
-                        cornerRadius: 10,
-                        callbacks: {
-                            footer(items) {
-                                const total = items.reduce((acc, it) => acc + (it.parsed.y || 0), 0);
-                                const asistio = items.find(i => i.datasetIndex === 0)?.parsed?.y || 0;
-                                const noAsistio = items.find(i => i.datasetIndex === 2)?.parsed?.y || 0;
-                                const transcurridas = asistio + noAsistio;
-                                const pct = transcurridas > 0 ? Math.round((asistio / transcurridas) * 100) : 0;
-                                let text = 'Total: ' + total;
-                                if (transcurridas > 0) {
-                                    text += ' · Asistencia: ' + pct + '%';
-                                }
-                                return text;
-                            }
-                        }
-                    }
-                },
-                scales: {
-                    x: { stacked: false, grid: { display: false }, ticks: { font: { size: 11 } } },
-                    y: { stacked: false, beginAtZero: true, ticks: { precision: 0, font: { size: 11 } } }
-                }
+                ctx.fillStyle = '#64748b';
+                ctx.font = '700 11px Figtree, system-ui, sans-serif';
+                ctx.fillText(subtitleText, cx, cy + 12);
+                ctx.restore();
             }
-        });
+        };
     }
 
-    // Inicializar Gráfica de Dona (Consultorio verde vs IA Gemini azul)
-    let donutChart = null;
-    const donutCtx = document.getElementById('origenCitasChart');
-    if (donutCtx) {
-        donutChart = new Chart(donutCtx, {
-            type: 'doughnut',
-            data: {
-                labels: ['Consultorio (Recepción)', 'IA Gemini (WhatsApp)'],
-                datasets: [{
-                    data: [0, 0],
-                    backgroundColor: ['#10b981', '#2563eb'],
-                    borderWidth: 2,
-                    borderColor: '#ffffff',
-                    hoverOffset: 4
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                cutout: '68%',
-                plugins: {
-                    legend: { display: false },
-                    dashCenterText: { total: 0 }
+    function resizeGroupCharts(group) {
+        requestAnimationFrame(() => {
+            (chartInstances[group] || []).forEach(ch => {
+                if (ch && typeof ch.resize === 'function') {
+                    ch.resize();
                 }
-            },
-            plugins: [centerTextPlugin]
+            });
         });
     }
 
-    function renderDoctorChips(payload) {
-        if (!doctorChipsEl) return;
-        const list = Array.isArray(payload.doctors_breakdown) ? payload.doctors_breakdown : [];
-        if (list.length <= 1) {
-            doctorChipsEl.style.display = 'none';
-            doctorChipsEl.innerHTML = '';
-            return;
-        }
+    @if($showCitas)
+    // =========================================================
+    // GRÁFICAS DE CITAS
+    // =========================================================
+    (function initCitasCharts() {
+        const initialData = @json($initialChart);
 
-        const totalAll = Number(payload.doctors_breakdown_total || 0);
-        const isAllActive = !state.doctorId;
-
-        let html = '<button type="button" class="wp-doc-chip' + (isAllActive ? ' active' : '') + '" data-doctor-id="" title="Ver todos">' +
-            '<span>Todos</span>' +
-            '<span class="wp-doc-chip-count">' + totalAll.toLocaleString('es-MX') + '</span>' +
-        '</button>';
-
-        list.forEach(d => {
-            const isActive = String(state.doctorId) === String(d.id);
-            html += '<button type="button" class="wp-doc-chip' + (isActive ? ' active' : '') + '" data-doctor-id="' + d.id + '" title="' + escapeHtml(d.name) + '">' +
-                '<span>' + escapeHtml(d.siglas) + '</span>' +
-                '<span class="wp-doc-chip-count">' + Number(d.total || 0).toLocaleString('es-MX') + '</span>' +
-            '</button>';
-        });
-
-        doctorChipsEl.innerHTML = html;
-        doctorChipsEl.style.display = 'flex';
-    }
-
-    function renderBarSummary(payload) {
-        const summary = payload.summary || {
-            asistio: (payload.asistio || []).reduce((a, b) => a + Number(b || 0), 0),
-            pendiente: (payload.pendiente || []).reduce((a, b) => a + Number(b || 0), 0),
-            no_asistio: (payload.no_asistio || []).reduce((a, b) => a + Number(b || 0), 0),
-            canceladas: (payload.canceladas || []).reduce((a, b) => a + Number(b || 0), 0)
+        const state = {
+            period: initialData.period || '6m',
+            month: initialData.month || currentMonth,
+            year: Number(initialData.year || currentYear),
+            offset7d: 0,
+            offset6m: 0,
+            doctorId: @json($defaultDoctorId ? (string) $defaultDoctorId : ''),
+            tipoCita: '1',
+            stacked: false,
+            keys: initialData.keys || [],
+            canDrillDown: !!initialData.can_drill_down
         };
 
-        const asistio = Number(summary.asistio || 0);
-        const pendiente = Number(summary.pendiente || 0);
-        const noAsistio = Number(summary.no_asistio || 0);
-        const canceladas = Number(summary.canceladas || 0);
-        const total = Number(summary.total ?? (asistio + pendiente + noAsistio + canceladas));
+        const barTitleEl = document.getElementById('dashBarTitle');
+        const barSubtitleEl = document.getElementById('dashBarSubtitle');
+        const barSummaryPillEl = document.getElementById('dashBarSummaryPill');
+        const barSummaryCardsEl = document.getElementById('dashBarSummaryCards');
+        const doctorChipsEl = document.getElementById('dashDoctorChips');
+        const rangeLabelEl = document.getElementById('dashRangeLabel');
+        const barLoaderEl = document.getElementById('dashBarLoader');
+        const origenLoaderEl = document.getElementById('dashOrigenLoader');
+        const origenPeriodLabelEl = document.getElementById('dashOrigenPeriodLabel');
+        const origenEmptyEl = document.getElementById('dashOrigenEmpty');
+        const origenLegendEl = document.getElementById('dashOrigenLegend');
+        const stackBtnEl = document.getElementById('dashToggleStacked');
+        const stackLabelEl = document.getElementById('dashStackLabel');
+        const doctorSelectEl = document.getElementById('dashFilterDoctor');
+        const tipoSelectEl = document.getElementById('dashFilterTipo');
+        const tabButtons = document.querySelectorAll('#dashPeriodTabs .wp-seg-btn');
 
-        if (barSummaryPillEl) {
-            barSummaryPillEl.innerHTML =
-                '<span>Total: <strong class="text-dark">' + total.toLocaleString('es-MX') + '</strong></span>';
-        }
-
-        if (!barSummaryCardsEl) return;
-
-        const cards = [
-            { idx: 0, label: 'Asistió', value: asistio, color: '#10b981' },
-            { idx: 1, label: 'Pendiente', value: pendiente, color: '#3b82f6' },
-            { idx: 2, label: 'No asistió', value: noAsistio, color: '#f59e0b' },
-            { idx: 3, label: 'Canceladas', value: canceladas, color: '#ef4444' }
-        ];
-
-        barSummaryCardsEl.innerHTML = cards.map(c => {
-            const pct = total > 0 ? Math.round((c.value / total) * 100) : 0;
-            const hiddenClass = (barChart && !barChart.isDatasetVisible(c.idx)) ? ' is-hidden' : '';
-            return '<button type="button" class="wp-bar-stat-card' + hiddenClass + '" data-dataset-idx="' + c.idx + '" style="border-left-color: ' + c.color + ';" title="Clic para mostrar u ocultar en la gráfica">' +
-                '<div style="min-width: 0;">' +
-                    '<div class="wp-bar-stat-label">' +
-                        '<span class="wp-bar-stat-dot" style="background:' + c.color + ';"></span>' +
-                        '<span class="text-truncate">' + c.label + '</span>' +
-                    '</div>' +
-                    '<div class="wp-bar-stat-val">' + c.value.toLocaleString('es-MX') + '</div>' +
-                '</div>' +
-                '<span class="wp-bar-stat-pct">' + pct + '%</span>' +
-            '</button>';
-        }).join('');
-    }
-
-    function renderOrigenLegend(origen) {
-        if (!origenLegendEl) return;
-        const items = [
-            { label: 'Consultorio (Recepción)', value: Number(origen.consultorio || 0), color: '#10b981' },
-            { label: 'IA Gemini (WhatsApp)', value: Number(origen.gemini || 0), color: '#2563eb' }
-        ];
-        const total = items.reduce((a, b) => a + b.value, 0);
-
-        origenLegendEl.innerHTML = items.map(it => {
-            const pct = total > 0 ? Math.round((it.value / total) * 100) : 0;
-            return '<div class="wp-origen-row">' +
-                '<div class="d-flex align-items-center" style="min-width: 0;">' +
-                    '<span class="wp-origen-dot" style="background:' + it.color + ';"></span>' +
-                    '<span class="text-truncate font-weight-bold text-dark">' + it.label + '</span>' +
-                '</div>' +
-                '<div class="text-nowrap ml-2">' +
-                    '<strong class="text-dark">' + it.value.toLocaleString('es-MX') + '</strong>' +
-                    '<span class="text-muted ml-1">(' + pct + '%)</span>' +
-                '</div>' +
-            '</div>';
-        }).join('');
-    }
-
-    function applyChartData(payload) {
-        state.keys = payload.keys || [];
-        state.canDrillDown = !!payload.can_drill_down;
-        if (payload.month) state.month = payload.month;
-        if (payload.year) state.year = Number(payload.year);
-
-        if (barTitleEl) barTitleEl.textContent = payload.title || '';
-        if (barSubtitleEl) barSubtitleEl.textContent = payload.subtitle || '';
-        if (origenPeriodLabelEl) origenPeriodLabelEl.textContent = payload.origen_period_label || '';
-        if (rangeLabelEl && payload.nav_label) rangeLabelEl.textContent = payload.nav_label;
-
-        if (barChart) {
-            barChart.data.labels = payload.labels || [];
-            barChart.data.datasets[0].data = payload.asistio || [];
-            barChart.data.datasets[1].data = payload.pendiente || [];
-            barChart.data.datasets[2].data = payload.no_asistio || [];
-            barChart.data.datasets[3].data = payload.canceladas || [];
-            barChart.options.scales.x.stacked = state.stacked;
-            barChart.options.scales.y.stacked = state.stacked;
-            barChart.update();
-        }
-
-        renderDoctorChips(payload);
-        renderBarSummary(payload);
-
-        const origen = payload.origen || { consultorio: 0, gemini: 0 };
-        const totalOrigen = Number(origen.consultorio || 0) + Number(origen.gemini || 0);
-
-        if (donutChart) {
-            donutChart.data.datasets[0].data = [
-                Number(origen.consultorio || 0),
-                Number(origen.gemini || 0)
-            ];
-            donutChart.options.plugins.dashCenterText.total = totalOrigen;
-            donutChart.update();
-        }
-
-        if (donutCtx && origenEmptyEl) {
-            donutCtx.style.opacity = totalOrigen > 0 ? '1' : '0';
-            origenEmptyEl.style.display = totalOrigen > 0 ? 'none' : 'flex';
-        }
-
-        renderOrigenLegend(origen);
-        updateTabsUI();
-    }
-
-    let loaderTimer = null;
-    function setLoading(isLoading) {
-        clearTimeout(loaderTimer);
-        if (isLoading) {
-            loaderTimer = setTimeout(() => {
-                if (barLoaderEl) barLoaderEl.classList.add('visible');
-                if (origenLoaderEl) origenLoaderEl.classList.add('visible');
-            }, 140);
-        } else {
-            if (barLoaderEl) barLoaderEl.classList.remove('visible');
-            if (origenLoaderEl) origenLoaderEl.classList.remove('visible');
-        }
-    }
-
-    function fetchChartData() {
-        updateTabsUI();
-        setLoading(true);
-
-        const activeOffset = state.period === '7d'
-            ? state.offset7d
-            : (state.period === '6m' ? state.offset6m : 0);
-
-        const params = new URLSearchParams({
-            period: state.period,
-            month: state.month,
-            year: String(state.year),
-            offset: String(activeOffset)
-        });
-        if (state.doctorId) params.append('doctor_id', state.doctorId);
-        if (state.tipoCita) params.append('tipocita', state.tipoCita);
-
-        fetch(chartEndpoint + '?' + params.toString(), {
-            headers: {
-                'X-Requested-With': 'XMLHttpRequest',
-                'Accept': 'application/json'
+        function updateStackButtonUI() {
+            if (!stackBtnEl) return;
+            stackBtnEl.classList.toggle('active', state.stacked);
+            if (stackLabelEl) {
+                stackLabelEl.textContent = state.stacked ? 'Apiladas' : 'Agrupadas';
             }
-        })
-            .then(res => res.json())
-            .then(json => {
-                if (json && json.status && json.data) {
-                    applyChartData(json.data);
+        }
+
+        function updateTabsUI() {
+            tabButtons.forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.period === state.period);
+            });
+            updateStackButtonUI();
+        }
+
+        let barChart = null;
+        const barCtx = document.getElementById('citasPorMesChart');
+        if (barCtx) {
+            barChart = new Chart(barCtx, {
+                type: 'bar',
+                data: {
+                    labels: [],
+                    datasets: [
+                        { label: 'Asistió', data: [], backgroundColor: '#10b981', borderRadius: 5, maxBarThickness: 26 },
+                        { label: 'Pendiente', data: [], backgroundColor: '#3b82f6', borderRadius: 5, maxBarThickness: 26 },
+                        { label: 'No asistió', data: [], backgroundColor: '#f59e0b', borderRadius: 5, maxBarThickness: 26 },
+                        { label: 'Canceladas', data: [], backgroundColor: '#ef4444', borderRadius: 5, maxBarThickness: 26 }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
+                    onHover(event, elements) {
+                        event.native.target.style.cursor = (state.canDrillDown && elements.length > 0) ? 'pointer' : 'default';
+                    },
+                    onClick(event, elements) {
+                        if (!state.canDrillDown || !elements.length) return;
+                        const idx = elements[0].index;
+                        const clickedMonth = state.keys[idx];
+                        if (clickedMonth && /^\d{4}-\d{2}$/.test(clickedMonth)) {
+                            state.period = 'month';
+                            state.month = clickedMonth;
+                            fetchChartData();
+                        }
+                    },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            padding: 10,
+                            cornerRadius: 10,
+                            callbacks: {
+                                footer(items) {
+                                    const total = items.reduce((acc, it) => acc + (it.parsed.y || 0), 0);
+                                    const asistio = items.find(i => i.datasetIndex === 0)?.parsed?.y || 0;
+                                    const noAsistio = items.find(i => i.datasetIndex === 2)?.parsed?.y || 0;
+                                    const transcurridas = asistio + noAsistio;
+                                    const pct = transcurridas > 0 ? Math.round((asistio / transcurridas) * 100) : 0;
+                                    let text = 'Total: ' + total;
+                                    if (transcurridas > 0) {
+                                        text += ' · Asistencia: ' + pct + '%';
+                                    }
+                                    return text;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: { stacked: false, grid: { display: false }, ticks: { font: { size: 11 } } },
+                        y: { stacked: false, beginAtZero: true, ticks: { precision: 0, font: { size: 11 } } }
+                    }
+                }
+            });
+            chartInstances.citas.push(barChart);
+        }
+
+        let donutChart = null;
+        const donutCtx = document.getElementById('origenCitasChart');
+        if (donutCtx) {
+            donutChart = new Chart(donutCtx, {
+                type: 'doughnut',
+                data: {
+                    labels: ['Consultorio (Recepción)', 'IA Gemini (WhatsApp)'],
+                    datasets: [{
+                        data: [0, 0],
+                        backgroundColor: ['#10b981', '#2563eb'],
+                        borderWidth: 2,
+                        borderColor: '#ffffff',
+                        hoverOffset: 4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    cutout: '68%',
+                    plugins: {
+                        legend: { display: false },
+                        dashCenterText: { total: 0 }
+                    }
+                },
+                plugins: [createCenterTextPlugin('CITAS')]
+            });
+            chartInstances.citas.push(donutChart);
+        }
+
+        function renderDoctorChips(payload) {
+            if (!doctorChipsEl) return;
+            const list = Array.isArray(payload.doctors_breakdown) ? payload.doctors_breakdown : [];
+            if (list.length <= 1) {
+                doctorChipsEl.style.display = 'none';
+                doctorChipsEl.innerHTML = '';
+                return;
+            }
+
+            const totalAll = Number(payload.doctors_breakdown_total || 0);
+            const isAllActive = !state.doctorId;
+
+            let html = '<button type="button" class="wp-doc-chip' + (isAllActive ? ' active' : '') + '" data-doctor-id="" title="Ver todos">' +
+                '<span>Todos</span>' +
+                '<span class="wp-doc-chip-count">' + totalAll.toLocaleString('es-MX') + '</span>' +
+            '</button>';
+
+            list.forEach(d => {
+                const isActive = String(state.doctorId) === String(d.id);
+                html += '<button type="button" class="wp-doc-chip' + (isActive ? ' active' : '') + '" data-doctor-id="' + d.id + '" title="' + escapeHtml(d.name) + '">' +
+                    '<span>' + escapeHtml(d.siglas) + '</span>' +
+                    '<span class="wp-doc-chip-count">' + Number(d.total || 0).toLocaleString('es-MX') + '</span>' +
+                '</button>';
+            });
+
+            doctorChipsEl.innerHTML = html;
+            doctorChipsEl.style.display = 'flex';
+        }
+
+        function renderBarSummary(payload) {
+            const summary = payload.summary || {
+                asistio: (payload.asistio || []).reduce((a, b) => a + Number(b || 0), 0),
+                pendiente: (payload.pendiente || []).reduce((a, b) => a + Number(b || 0), 0),
+                no_asistio: (payload.no_asistio || []).reduce((a, b) => a + Number(b || 0), 0),
+                canceladas: (payload.canceladas || []).reduce((a, b) => a + Number(b || 0), 0)
+            };
+
+            const asistio = Number(summary.asistio || 0);
+            const pendiente = Number(summary.pendiente || 0);
+            const noAsistio = Number(summary.no_asistio || 0);
+            const canceladas = Number(summary.canceladas || 0);
+            const total = Number(summary.total ?? (asistio + pendiente + noAsistio + canceladas));
+
+            if (barSummaryPillEl) {
+                barSummaryPillEl.innerHTML = '<span>Total: <strong class="text-dark">' + total.toLocaleString('es-MX') + '</strong></span>';
+            }
+
+            if (!barSummaryCardsEl) return;
+
+            const cards = [
+                { idx: 0, label: 'Asistió', value: asistio, color: '#10b981' },
+                { idx: 1, label: 'Pendiente', value: pendiente, color: '#3b82f6' },
+                { idx: 2, label: 'No asistió', value: noAsistio, color: '#f59e0b' },
+                { idx: 3, label: 'Canceladas', value: canceladas, color: '#ef4444' }
+            ];
+
+            barSummaryCardsEl.innerHTML = cards.map(c => {
+                const pct = total > 0 ? Math.round((c.value / total) * 100) : 0;
+                const hiddenClass = (barChart && !barChart.isDatasetVisible(c.idx)) ? ' is-hidden' : '';
+                return '<button type="button" class="wp-bar-stat-card' + hiddenClass + '" data-dataset-idx="' + c.idx + '" style="border-left-color: ' + c.color + ';" title="Clic para mostrar u ocultar en la gráfica">' +
+                    '<div style="min-width: 0;">' +
+                        '<div class="wp-bar-stat-label">' +
+                            '<span class="wp-bar-stat-dot" style="background:' + c.color + ';"></span>' +
+                            '<span class="text-truncate">' + c.label + '</span>' +
+                        '</div>' +
+                        '<div class="wp-bar-stat-val">' + c.value.toLocaleString('es-MX') + '</div>' +
+                    '</div>' +
+                    '<span class="wp-bar-stat-pct">' + pct + '%</span>' +
+                '</button>';
+            }).join('');
+        }
+
+        function renderOrigenLegend(origen) {
+            if (!origenLegendEl) return;
+            const items = [
+                { label: 'Consultorio (Recepción)', value: Number(origen.consultorio || 0), color: '#10b981' },
+                { label: 'IA Gemini (WhatsApp)', value: Number(origen.gemini || 0), color: '#2563eb' }
+            ];
+            const total = items.reduce((a, b) => a + b.value, 0);
+
+            origenLegendEl.innerHTML = items.map(it => {
+                const pct = total > 0 ? Math.round((it.value / total) * 100) : 0;
+                return '<div class="wp-origen-row">' +
+                    '<div class="d-flex align-items-center" style="min-width: 0;">' +
+                        '<span class="wp-origen-dot" style="background:' + it.color + ';"></span>' +
+                        '<span class="text-truncate font-weight-bold text-dark">' + it.label + '</span>' +
+                    '</div>' +
+                    '<div class="text-nowrap ml-2">' +
+                        '<strong class="text-dark">' + it.value.toLocaleString('es-MX') + '</strong>' +
+                        '<span class="text-muted ml-1">(' + pct + '%)</span>' +
+                    '</div>' +
+                '</div>';
+            }).join('');
+        }
+
+        function applyChartData(payload) {
+            state.keys = payload.keys || [];
+            state.canDrillDown = !!payload.can_drill_down;
+            if (payload.month) state.month = payload.month;
+            if (payload.year) state.year = Number(payload.year);
+
+            if (barTitleEl) barTitleEl.textContent = payload.title || '';
+            if (barSubtitleEl) barSubtitleEl.textContent = payload.subtitle || '';
+            if (origenPeriodLabelEl) origenPeriodLabelEl.textContent = payload.origen_period_label || '';
+            if (rangeLabelEl && payload.nav_label) rangeLabelEl.textContent = payload.nav_label;
+
+            if (barChart) {
+                barChart.data.labels = payload.labels || [];
+                barChart.data.datasets[0].data = payload.asistio || [];
+                barChart.data.datasets[1].data = payload.pendiente || [];
+                barChart.data.datasets[2].data = payload.no_asistio || [];
+                barChart.data.datasets[3].data = payload.canceladas || [];
+                barChart.options.scales.x.stacked = state.stacked;
+                barChart.options.scales.y.stacked = state.stacked;
+                barChart.update();
+            }
+
+            renderDoctorChips(payload);
+            renderBarSummary(payload);
+
+            const origen = payload.origen || { consultorio: 0, gemini: 0 };
+            const totalOrigen = Number(origen.consultorio || 0) + Number(origen.gemini || 0);
+
+            if (donutChart) {
+                donutChart.data.datasets[0].data = [
+                    Number(origen.consultorio || 0),
+                    Number(origen.gemini || 0)
+                ];
+                donutChart.options.plugins.dashCenterText.total = totalOrigen;
+                donutChart.update();
+            }
+
+            if (donutCtx && origenEmptyEl) {
+                donutCtx.style.opacity = totalOrigen > 0 ? '1' : '0';
+                origenEmptyEl.style.display = totalOrigen > 0 ? 'none' : 'flex';
+            }
+
+            renderOrigenLegend(origen);
+            updateTabsUI();
+        }
+
+        let loaderTimer = null;
+        function setLoading(isLoading) {
+            clearTimeout(loaderTimer);
+            if (isLoading) {
+                loaderTimer = setTimeout(() => {
+                    if (barLoaderEl) barLoaderEl.classList.add('visible');
+                    if (origenLoaderEl) origenLoaderEl.classList.add('visible');
+                }, 140);
+            } else {
+                if (barLoaderEl) barLoaderEl.classList.remove('visible');
+                if (origenLoaderEl) origenLoaderEl.classList.remove('visible');
+            }
+        }
+
+        function fetchChartData() {
+            updateTabsUI();
+            setLoading(true);
+
+            const activeOffset = state.period === '7d'
+                ? state.offset7d
+                : (state.period === '6m' ? state.offset6m : 0);
+
+            const params = new URLSearchParams({
+                scope: 'citas',
+                period: state.period,
+                month: state.month,
+                year: String(state.year),
+                offset: String(activeOffset)
+            });
+            if (state.doctorId) params.append('doctor_id', state.doctorId);
+            if (state.tipoCita) params.append('tipocita', state.tipoCita);
+
+            fetch(chartEndpoint + '?' + params.toString(), {
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'Accept': 'application/json'
                 }
             })
-            .catch(err => console.error('Error cargando gráfica:', err))
-            .finally(() => setLoading(false));
-    }
-
-    function stepRange(delta) {
-        if (state.period === '7d') {
-            state.offset7d += delta;
-        } else if (state.period === 'month') {
-            state.month = shiftMonth(state.month, delta);
-        } else if (state.period === '6m') {
-            state.offset6m += delta;
-        } else if (state.period === '12m') {
-            state.year += delta;
+                .then(res => res.json())
+                .then(json => {
+                    if (json && json.status && json.data) {
+                        applyChartData(json.data);
+                    }
+                })
+                .catch(err => console.error('Error cargando gráfica de citas:', err))
+                .finally(() => setLoading(false));
         }
-        fetchChartData();
-    }
 
-    // Eventos UI
-    if (doctorChipsEl) {
-        doctorChipsEl.addEventListener('click', function (e) {
-            const chip = e.target.closest('.wp-doc-chip');
-            if (!chip) return;
-            const clickedId = String(chip.dataset.doctorId || '');
-            state.doctorId = (clickedId !== '' && state.doctorId === clickedId) ? '' : clickedId;
-            if (doctorSelectEl) {
-                doctorSelectEl.value = state.doctorId;
+        function stepRange(delta) {
+            if (state.period === '7d') {
+                state.offset7d += delta;
+            } else if (state.period === 'month') {
+                state.month = shiftMonth(state.month, delta);
+            } else if (state.period === '6m') {
+                state.offset6m += delta;
+            } else if (state.period === '12m') {
+                state.year += delta;
             }
             fetchChartData();
-        });
-    }
+        }
 
-    if (barSummaryCardsEl) {
-        barSummaryCardsEl.addEventListener('click', function (e) {
-            const card = e.target.closest('.wp-bar-stat-card');
-            if (!card || !barChart) return;
-            const idx = parseInt(card.dataset.datasetIdx, 10);
-            if (isNaN(idx)) return;
-            const nextVisible = !barChart.isDatasetVisible(idx);
-            barChart.setDatasetVisibility(idx, nextVisible);
-            card.classList.toggle('is-hidden', !nextVisible);
-            barChart.update();
-        });
-    }
+        if (doctorChipsEl) {
+            doctorChipsEl.addEventListener('click', function (e) {
+                const chip = e.target.closest('.wp-doc-chip');
+                if (!chip) return;
+                const clickedId = String(chip.dataset.doctorId || '');
+                state.doctorId = (clickedId !== '' && state.doctorId === clickedId) ? '' : clickedId;
+                if (doctorSelectEl) doctorSelectEl.value = state.doctorId;
+                fetchChartData();
+            });
+        }
 
-    tabButtons.forEach(btn => {
-        btn.addEventListener('click', function () {
-            const nextPeriod = this.dataset.period;
-            if (nextPeriod === state.period) return;
-            state.period = nextPeriod;
-            fetchChartData();
-        });
-    });
+        if (barSummaryCardsEl) {
+            barSummaryCardsEl.addEventListener('click', function (e) {
+                const card = e.target.closest('.wp-bar-stat-card');
+                if (!card || !barChart) return;
+                const idx = parseInt(card.dataset.datasetIdx, 10);
+                if (isNaN(idx)) return;
+                const nextVisible = !barChart.isDatasetVisible(idx);
+                barChart.setDatasetVisibility(idx, nextVisible);
+                card.classList.toggle('is-hidden', !nextVisible);
+                barChart.update();
+            });
+        }
 
-    const prevRangeBtn = document.getElementById('dashPrevRange');
-    const nextRangeBtn = document.getElementById('dashNextRange');
-    if (prevRangeBtn) {
-        prevRangeBtn.addEventListener('click', function () {
-            stepRange(-1);
+        tabButtons.forEach(btn => {
+            btn.addEventListener('click', function () {
+                const nextPeriod = this.dataset.period;
+                if (nextPeriod === state.period) return;
+                state.period = nextPeriod;
+                fetchChartData();
+            });
         });
-    }
-    if (nextRangeBtn) {
-        nextRangeBtn.addEventListener('click', function () {
-            stepRange(1);
-        });
-    }
-    if (rangeLabelEl) {
-        rangeLabelEl.addEventListener('click', function () {
+
+        document.getElementById('dashPrevRange')?.addEventListener('click', () => stepRange(-1));
+        document.getElementById('dashNextRange')?.addEventListener('click', () => stepRange(1));
+        rangeLabelEl?.addEventListener('click', function () {
             let changed = false;
-            if (state.period === '7d' && state.offset7d !== 0) {
-                state.offset7d = 0;
-                changed = true;
-            } else if (state.period === 'month' && state.month !== currentMonth) {
-                state.month = currentMonth;
-                changed = true;
-            } else if (state.period === '6m' && state.offset6m !== 0) {
-                state.offset6m = 0;
-                changed = true;
-            } else if (state.period === '12m' && state.year !== currentYear) {
-                state.year = currentYear;
-                changed = true;
-            }
+            if (state.period === '7d' && state.offset7d !== 0) { state.offset7d = 0; changed = true; }
+            else if (state.period === 'month' && state.month !== currentMonth) { state.month = currentMonth; changed = true; }
+            else if (state.period === '6m' && state.offset6m !== 0) { state.offset6m = 0; changed = true; }
+            else if (state.period === '12m' && state.year !== currentYear) { state.year = currentYear; changed = true; }
             if (changed) fetchChartData();
         });
-    }
 
-    if (doctorSelectEl) {
-        doctorSelectEl.addEventListener('change', function () {
+        doctorSelectEl?.addEventListener('change', function () {
             state.doctorId = this.value;
             fetchChartData();
         });
-    }
 
-    if (tipoSelectEl) {
-        tipoSelectEl.addEventListener('change', function () {
+        tipoSelectEl?.addEventListener('change', function () {
             state.tipoCita = this.value;
             fetchChartData();
         });
-    }
 
-    if (stackBtnEl) {
-        stackBtnEl.addEventListener('click', function () {
+        stackBtnEl?.addEventListener('click', function () {
             state.stacked = !state.stacked;
             updateStackButtonUI();
             if (barChart) {
@@ -1416,10 +2143,606 @@ document.addEventListener('DOMContentLoaded', function () {
                 barChart.update();
             }
         });
-    }
 
-    // Render inicial sin petición AJAX extra
-    applyChartData(initialData);
+        applyChartData(initialData);
+    })();
+    @endif
+
+    @if($showCampaigns)
+    // =========================================================
+    // GRÁFICAS DE CAMPAÑAS
+    // =========================================================
+    (function initCampaignCharts() {
+        const initialData = @json($initialCampaignChart);
+
+        const state = {
+            period: initialData.period || '6m',
+            month: initialData.month || currentMonth,
+            year: Number(initialData.year || currentYear),
+            offset7d: 0,
+            offset6m: 0,
+            campaignTypeId: '',
+            stacked: false,
+            keys: initialData.keys || [],
+            canDrillDown: !!initialData.can_drill_down
+        };
+
+        const barTitleEl = document.getElementById('campBarTitle');
+        const barSubtitleEl = document.getElementById('campBarSubtitle');
+        const barSummaryPillEl = document.getElementById('campBarSummaryPill');
+        const barSummaryCardsEl = document.getElementById('campBarSummaryCards');
+        const rangeLabelEl = document.getElementById('campRangeLabel');
+        const barLoaderEl = document.getElementById('campBarLoader');
+        const donutLoaderEl = document.getElementById('campDonutLoader');
+        const donutPeriodLabelEl = document.getElementById('campDonutPeriodLabel');
+        const donutEmptyEl = document.getElementById('campDonutEmpty');
+        const donutLegendEl = document.getElementById('campDonutLegend');
+        const stackBtnEl = document.getElementById('campToggleStacked');
+        const stackLabelEl = document.getElementById('campStackLabel');
+        const typeSelectEl = document.getElementById('campFilterType');
+        const tabButtons = document.querySelectorAll('#campPeriodTabs .wp-seg-btn');
+
+        function updateStackButtonUI() {
+            if (!stackBtnEl) return;
+            stackBtnEl.classList.toggle('active', state.stacked);
+            if (stackLabelEl) {
+                stackLabelEl.textContent = state.stacked ? 'Apiladas' : 'Agrupadas';
+            }
+        }
+
+        function updateTabsUI() {
+            tabButtons.forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.period === state.period);
+            });
+            updateStackButtonUI();
+        }
+
+        let barChart = null;
+        const barCtx = document.getElementById('campMensajesChart');
+        if (barCtx) {
+            barChart = new Chart(barCtx, {
+                type: 'bar',
+                data: {
+                    labels: [],
+                    datasets: [
+                        { label: 'Enviados / Entregados', data: [], backgroundColor: '#3b82f6', borderRadius: 5, maxBarThickness: 26 },
+                        { label: 'Leídos', data: [], backgroundColor: '#10b981', borderRadius: 5, maxBarThickness: 26 },
+                        { label: 'Contestados', data: [], backgroundColor: '#8b5cf6', borderRadius: 5, maxBarThickness: 26 },
+                        { label: 'Con error', data: [], backgroundColor: '#ef4444', borderRadius: 5, maxBarThickness: 26 }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
+                    onHover(event, elements) {
+                        event.native.target.style.cursor = (state.canDrillDown && elements.length > 0) ? 'pointer' : 'default';
+                    },
+                    onClick(event, elements) {
+                        if (!state.canDrillDown || !elements.length) return;
+                        const idx = elements[0].index;
+                        const clickedMonth = state.keys[idx];
+                        if (clickedMonth && /^\d{4}-\d{2}$/.test(clickedMonth)) {
+                            state.period = 'month';
+                            state.month = clickedMonth;
+                            fetchChartData();
+                        }
+                    },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            padding: 10,
+                            cornerRadius: 10,
+                            callbacks: {
+                                footer(items) {
+                                    const total = items.reduce((acc, it) => acc + (it.parsed.y || 0), 0);
+                                    const leidos = items.find(i => i.datasetIndex === 1)?.parsed?.y || 0;
+                                    const contestados = items.find(i => i.datasetIndex === 2)?.parsed?.y || 0;
+                                    const pct = total > 0 ? Math.round(((leidos + contestados) / total) * 100) : 0;
+                                    let text = 'Total: ' + total.toLocaleString('es-MX');
+                                    if (total > 0) {
+                                        text += ' · Lectura: ' + pct + '%';
+                                    }
+                                    return text;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: { stacked: false, grid: { display: false }, ticks: { font: { size: 11 } } },
+                        y: { stacked: false, beginAtZero: true, ticks: { precision: 0, font: { size: 11 } } }
+                    }
+                }
+            });
+            chartInstances.campaigns.push(barChart);
+        }
+
+        let donutChart = null;
+        const donutCtx = document.getElementById('campEstatusDonutChart');
+        if (donutCtx) {
+            donutChart = new Chart(donutCtx, {
+                type: 'doughnut',
+                data: {
+                    labels: ['Enviados / Entregados', 'Leídos', 'Contestados', 'Con error', 'En cola'],
+                    datasets: [{
+                        data: [0, 0, 0, 0, 0],
+                        backgroundColor: ['#3b82f6', '#10b981', '#8b5cf6', '#ef4444', '#f59e0b'],
+                        borderWidth: 2,
+                        borderColor: '#ffffff',
+                        hoverOffset: 4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    cutout: '68%',
+                    plugins: {
+                        legend: { display: false },
+                        dashCenterText: { total: 0 }
+                    }
+                },
+                plugins: [createCenterTextPlugin('MENSAJES')]
+            });
+            chartInstances.campaigns.push(donutChart);
+        }
+
+        function renderBarSummary(payload) {
+            const summary = payload.summary || {};
+            const enviados = Number(summary.enviados || 0);
+            const leidos = Number(summary.leidos || 0);
+            const contestados = Number(summary.contestados || 0);
+            const errores = Number(summary.errores || 0);
+            const total = Number(summary.total ?? (enviados + leidos + contestados + errores));
+
+            if (barSummaryPillEl) {
+                barSummaryPillEl.innerHTML = '<span>Total: <strong class="text-dark">' + total.toLocaleString('es-MX') + '</strong></span>';
+            }
+
+            if (!barSummaryCardsEl) return;
+
+            const cards = [
+                { idx: 0, label: 'Enviados', value: enviados, color: '#3b82f6' },
+                { idx: 1, label: 'Leídos', value: leidos, color: '#10b981' },
+                { idx: 2, label: 'Contestados', value: contestados, color: '#8b5cf6' },
+                { idx: 3, label: 'Con error', value: errores, color: '#ef4444' }
+            ];
+
+            barSummaryCardsEl.innerHTML = cards.map(c => {
+                const pct = total > 0 ? Math.round((c.value / total) * 100) : 0;
+                const hiddenClass = (barChart && !barChart.isDatasetVisible(c.idx)) ? ' is-hidden' : '';
+                return '<button type="button" class="wp-bar-stat-card' + hiddenClass + '" data-dataset-idx="' + c.idx + '" style="border-left-color: ' + c.color + ';" title="Clic para mostrar u ocultar en la gráfica">' +
+                    '<div style="min-width: 0;">' +
+                        '<div class="wp-bar-stat-label">' +
+                            '<span class="wp-bar-stat-dot" style="background:' + c.color + ';"></span>' +
+                            '<span class="text-truncate">' + c.label + '</span>' +
+                        '</div>' +
+                        '<div class="wp-bar-stat-val">' + c.value.toLocaleString('es-MX') + '</div>' +
+                    '</div>' +
+                    '<span class="wp-bar-stat-pct">' + pct + '%</span>' +
+                '</button>';
+            }).join('');
+        }
+
+        function renderDonutLegend(donut) {
+            if (!donutLegendEl) return;
+            const items = [
+                { label: 'Enviados / Entregados', value: Number(donut.enviados || 0), color: '#3b82f6' },
+                { label: 'Leídos', value: Number(donut.leidos || 0), color: '#10b981' },
+                { label: 'Contestados', value: Number(donut.contestados || 0), color: '#8b5cf6' },
+                { label: 'Con error', value: Number(donut.errores || 0), color: '#ef4444' },
+                { label: 'En cola / Pendientes', value: Number(donut.pendientes || 0), color: '#f59e0b' }
+            ];
+            const total = items.reduce((a, b) => a + b.value, 0);
+
+            donutLegendEl.innerHTML = items.map(it => {
+                const pct = total > 0 ? Math.round((it.value / total) * 100) : 0;
+                return '<div class="wp-origen-row">' +
+                    '<div class="d-flex align-items-center" style="min-width: 0;">' +
+                        '<span class="wp-origen-dot" style="background:' + it.color + ';"></span>' +
+                        '<span class="text-truncate font-weight-bold text-dark">' + it.label + '</span>' +
+                    '</div>' +
+                    '<div class="text-nowrap ml-2">' +
+                        '<strong class="text-dark">' + it.value.toLocaleString('es-MX') + '</strong>' +
+                        '<span class="text-muted ml-1">(' + pct + '%)</span>' +
+                    '</div>' +
+                '</div>';
+            }).join('');
+        }
+
+        function applyChartData(payload) {
+            state.keys = payload.keys || [];
+            state.canDrillDown = !!payload.can_drill_down;
+            if (payload.month) state.month = payload.month;
+            if (payload.year) state.year = Number(payload.year);
+
+            if (barTitleEl) barTitleEl.textContent = payload.title || '';
+            if (barSubtitleEl) barSubtitleEl.textContent = payload.subtitle || '';
+            if (donutPeriodLabelEl) donutPeriodLabelEl.textContent = payload.donut_period_label || '';
+            if (rangeLabelEl && payload.nav_label) rangeLabelEl.textContent = payload.nav_label;
+
+            if (barChart) {
+                barChart.data.labels = payload.labels || [];
+                barChart.data.datasets[0].data = payload.enviados || [];
+                barChart.data.datasets[1].data = payload.leidos || [];
+                barChart.data.datasets[2].data = payload.contestados || [];
+                barChart.data.datasets[3].data = payload.errores || [];
+                barChart.options.scales.x.stacked = state.stacked;
+                barChart.options.scales.y.stacked = state.stacked;
+                barChart.update();
+            }
+
+            renderBarSummary(payload);
+
+            const donut = payload.donut || { enviados: 0, leidos: 0, contestados: 0, errores: 0, pendientes: 0 };
+            const totalDonut = Number(donut.enviados || 0)
+                + Number(donut.leidos || 0)
+                + Number(donut.contestados || 0)
+                + Number(donut.errores || 0)
+                + Number(donut.pendientes || 0);
+
+            if (donutChart) {
+                donutChart.data.datasets[0].data = [
+                    Number(donut.enviados || 0),
+                    Number(donut.leidos || 0),
+                    Number(donut.contestados || 0),
+                    Number(donut.errores || 0),
+                    Number(donut.pendientes || 0)
+                ];
+                donutChart.options.plugins.dashCenterText.total = totalDonut;
+                donutChart.update();
+            }
+
+            if (donutCtx && donutEmptyEl) {
+                donutCtx.style.opacity = totalDonut > 0 ? '1' : '0';
+                donutEmptyEl.style.display = totalDonut > 0 ? 'none' : 'flex';
+            }
+
+            renderDonutLegend(donut);
+            updateTabsUI();
+        }
+
+        let loaderTimer = null;
+        function setLoading(isLoading) {
+            clearTimeout(loaderTimer);
+            if (isLoading) {
+                loaderTimer = setTimeout(() => {
+                    if (barLoaderEl) barLoaderEl.classList.add('visible');
+                    if (donutLoaderEl) donutLoaderEl.classList.add('visible');
+                }, 140);
+            } else {
+                if (barLoaderEl) barLoaderEl.classList.remove('visible');
+                if (donutLoaderEl) donutLoaderEl.classList.remove('visible');
+            }
+        }
+
+        function fetchChartData() {
+            updateTabsUI();
+            setLoading(true);
+
+            const activeOffset = state.period === '7d'
+                ? state.offset7d
+                : (state.period === '6m' ? state.offset6m : 0);
+
+            const params = new URLSearchParams({
+                scope: 'campaigns',
+                period: state.period,
+                month: state.month,
+                year: String(state.year),
+                offset: String(activeOffset)
+            });
+            if (state.campaignTypeId) params.append('campaign_type_id', state.campaignTypeId);
+
+            fetch(chartEndpoint + '?' + params.toString(), {
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'Accept': 'application/json'
+                }
+            })
+                .then(res => res.json())
+                .then(json => {
+                    if (json && json.status && json.data) {
+                        applyChartData(json.data);
+                    }
+                })
+                .catch(err => console.error('Error cargando gráfica de campañas:', err))
+                .finally(() => setLoading(false));
+        }
+
+        function stepRange(delta) {
+            if (state.period === '7d') {
+                state.offset7d += delta;
+            } else if (state.period === 'month') {
+                state.month = shiftMonth(state.month, delta);
+            } else if (state.period === '6m') {
+                state.offset6m += delta;
+            } else if (state.period === '12m') {
+                state.year += delta;
+            }
+            fetchChartData();
+        }
+
+        if (barSummaryCardsEl) {
+            barSummaryCardsEl.addEventListener('click', function (e) {
+                const card = e.target.closest('.wp-bar-stat-card');
+                if (!card || !barChart) return;
+                const idx = parseInt(card.dataset.datasetIdx, 10);
+                if (isNaN(idx)) return;
+                const nextVisible = !barChart.isDatasetVisible(idx);
+                barChart.setDatasetVisibility(idx, nextVisible);
+                card.classList.toggle('is-hidden', !nextVisible);
+                barChart.update();
+            });
+        }
+
+        tabButtons.forEach(btn => {
+            btn.addEventListener('click', function () {
+                const nextPeriod = this.dataset.period;
+                if (nextPeriod === state.period) return;
+                state.period = nextPeriod;
+                fetchChartData();
+            });
+        });
+
+        document.getElementById('campPrevRange')?.addEventListener('click', () => stepRange(-1));
+        document.getElementById('campNextRange')?.addEventListener('click', () => stepRange(1));
+        rangeLabelEl?.addEventListener('click', function () {
+            let changed = false;
+            if (state.period === '7d' && state.offset7d !== 0) { state.offset7d = 0; changed = true; }
+            else if (state.period === 'month' && state.month !== currentMonth) { state.month = currentMonth; changed = true; }
+            else if (state.period === '6m' && state.offset6m !== 0) { state.offset6m = 0; changed = true; }
+            else if (state.period === '12m' && state.year !== currentYear) { state.year = currentYear; changed = true; }
+            if (changed) fetchChartData();
+        });
+
+        typeSelectEl?.addEventListener('change', function () {
+            state.campaignTypeId = this.value;
+            fetchChartData();
+        });
+
+        stackBtnEl?.addEventListener('click', function () {
+            state.stacked = !state.stacked;
+            updateStackButtonUI();
+            if (barChart) {
+                barChart.options.scales.x.stacked = state.stacked;
+                barChart.options.scales.y.stacked = state.stacked;
+                barChart.update();
+            }
+        });
+
+        applyChartData(initialData);
+    })();
+
+    // =========================================================
+    // REPORTE MÚLTIPLE DE CAMPAÑAS (ÚLTIMAS 10 + DESPLEGABLE ANTERIORES)
+    // =========================================================
+    (function initMultiCampaignReport() {
+        const form = document.getElementById('dashMultiReportForm');
+        const hiddenContainer = document.getElementById('dashMultiHiddenInputs');
+        const countEl = document.getElementById('dashSelectedCampCount');
+        const selectAllCheckbox = document.getElementById('dashSelectAllRecentCamps');
+        const rowCheckboxes = document.querySelectorAll('.dash-camp-checkbox');
+        const olderSelect = document.getElementById('dashOlderCampSelect');
+        const addOlderBtn = document.getElementById('dashAddOlderCampBtn');
+        const olderChipsContainer = document.getElementById('dashOlderCampChips');
+
+        if (!form || !hiddenContainer) return;
+
+        const selectedOlder = new Map();
+
+        function getSelectedIds() {
+            const ids = new Set();
+            rowCheckboxes.forEach(cb => {
+                if (cb.checked) {
+                    ids.add(String(cb.value));
+                }
+            });
+            selectedOlder.forEach((_, id) => ids.add(String(id)));
+            return Array.from(ids);
+        }
+
+        function renderOlderChips() {
+            if (!olderChipsContainer) return;
+            if (selectedOlder.size === 0) {
+                olderChipsContainer.style.display = 'none';
+                olderChipsContainer.innerHTML = '';
+                return;
+            }
+
+            let html = '';
+            selectedOlder.forEach((label, id) => {
+                html += '<span class="wp-older-chip">' +
+                    '<span>' + escapeHtml(label) + '</span>' +
+                    '<button type="button" data-remove-older="' + escapeHtml(id) + '" title="Quitar campaña">&times;</button>' +
+                '</span>';
+            });
+            olderChipsContainer.innerHTML = html;
+            olderChipsContainer.style.display = 'flex';
+        }
+
+        function syncSelectionUI() {
+            const ids = getSelectedIds();
+            if (countEl) {
+                countEl.textContent = String(ids.length);
+            }
+
+            if (selectAllCheckbox) {
+                const uniqueRecentIds = new Set();
+                const checkedRecentIds = new Set();
+                rowCheckboxes.forEach(cb => {
+                    uniqueRecentIds.add(String(cb.value));
+                    if (cb.checked) checkedRecentIds.add(String(cb.value));
+                });
+                selectAllCheckbox.checked = uniqueRecentIds.size > 0 && checkedRecentIds.size === uniqueRecentIds.size;
+                selectAllCheckbox.indeterminate = checkedRecentIds.size > 0 && checkedRecentIds.size < uniqueRecentIds.size;
+            }
+        }
+
+        rowCheckboxes.forEach(cb => {
+            cb.addEventListener('change', function () {
+                const val = String(this.value);
+                const checked = this.checked;
+                // Mantener sincronizados los checkboxes de vista PC y móvil
+                rowCheckboxes.forEach(other => {
+                    if (String(other.value) === val) {
+                        other.checked = checked;
+                    }
+                });
+                syncSelectionUI();
+            });
+        });
+
+        selectAllCheckbox?.addEventListener('change', function () {
+            const checked = this.checked;
+            rowCheckboxes.forEach(cb => {
+                cb.checked = checked;
+            });
+            syncSelectionUI();
+        });
+
+        addOlderBtn?.addEventListener('click', function () {
+            if (!olderSelect || !olderSelect.value) return;
+            const id = String(olderSelect.value);
+            const opt = olderSelect.options[olderSelect.selectedIndex];
+            const label = opt ? (opt.dataset.name || opt.textContent.trim()) : ('Campaña #' + id);
+
+            selectedOlder.set(id, label);
+            olderSelect.value = '';
+            renderOlderChips();
+            syncSelectionUI();
+        });
+
+        olderChipsContainer?.addEventListener('click', function (e) {
+            const btn = e.target.closest('[data-remove-older]');
+            if (!btn) return;
+            const id = String(btn.dataset.removeOlder);
+            selectedOlder.delete(id);
+            renderOlderChips();
+            syncSelectionUI();
+        });
+
+        form.addEventListener('submit', function (e) {
+            const ids = getSelectedIds();
+            if (ids.length === 0) {
+                e.preventDefault();
+                if (typeof Swal !== 'undefined') {
+                    Swal.fire({
+                        icon: 'warning',
+                        title: 'Sin campañas seleccionadas',
+                        text: 'Selecciona al menos una campaña de la tabla o del desplegable de campañas anteriores.'
+                    });
+                } else {
+                    alert('Selecciona al menos una campaña para descargar el reporte múltiple.');
+                }
+                return;
+            }
+
+            hiddenContainer.innerHTML = '';
+            ids.forEach(id => {
+                const input = document.createElement('input');
+                input.type = 'hidden';
+                input.name = 'campaigns[]';
+                input.value = id;
+                hiddenContainer.appendChild(input);
+            });
+        });
+
+        syncSelectionUI();
+    })();
+    @endif
+
+    @if($bothActive)
+    // =========================================================
+    // CONTROL DE ACORDEONES + SELECTOR RÁPIDO (SOLO SI AMBOS ESTÁN ACTIVOS)
+    // =========================================================
+    (function initModuleAccordions() {
+        const storageKey = 'wpbox_dash_panel_state_v2';
+        const toggleCitas = document.getElementById('wpAccToggleCitas');
+        const bodyCitas = document.getElementById('wpAccBodyCitas');
+        const labelCitas = document.getElementById('wpAccLabelCitas');
+
+        const toggleCamp = document.getElementById('wpAccToggleCampaigns');
+        const bodyCamp = document.getElementById('wpAccBodyCampaigns');
+        const labelCamp = document.getElementById('wpAccLabelCampaigns');
+
+        const viewButtons = document.querySelectorAll('#wpModuleViewTabs .wp-seg-btn');
+
+        const panelState = { citas: true, campaigns: true };
+
+        try {
+            const saved = JSON.parse(localStorage.getItem(storageKey) || 'null');
+            if (saved && typeof saved.citas === 'boolean' && typeof saved.campaigns === 'boolean') {
+                panelState.citas = saved.citas;
+                panelState.campaigns = saved.campaigns;
+            }
+        } catch (e) {}
+
+        function saveState() {
+            try {
+                localStorage.setItem(storageKey, JSON.stringify(panelState));
+            } catch (e) {}
+        }
+
+        function syncUI() {
+            if (toggleCitas && bodyCitas) {
+                toggleCitas.classList.toggle('is-collapsed', !panelState.citas);
+                bodyCitas.classList.toggle('is-collapsed', !panelState.citas);
+                toggleCitas.setAttribute('aria-expanded', String(panelState.citas));
+                if (labelCitas) labelCitas.textContent = panelState.citas ? 'Ocultar' : 'Mostrar';
+            }
+            if (toggleCamp && bodyCamp) {
+                toggleCamp.classList.toggle('is-collapsed', !panelState.campaigns);
+                bodyCamp.classList.toggle('is-collapsed', !panelState.campaigns);
+                toggleCamp.setAttribute('aria-expanded', String(panelState.campaigns));
+                if (labelCamp) labelCamp.textContent = panelState.campaigns ? 'Ocultar' : 'Mostrar';
+            }
+
+            let activeView = '';
+            if (panelState.citas && panelState.campaigns) activeView = 'both';
+            else if (panelState.citas && !panelState.campaigns) activeView = 'citas';
+            else if (!panelState.citas && panelState.campaigns) activeView = 'campaigns';
+
+            viewButtons.forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.view === activeView);
+            });
+
+            if (panelState.citas) resizeGroupCharts('citas');
+            if (panelState.campaigns) resizeGroupCharts('campaigns');
+        }
+
+        toggleCitas?.addEventListener('click', function () {
+            panelState.citas = !panelState.citas;
+            saveState();
+            syncUI();
+        });
+
+        toggleCamp?.addEventListener('click', function () {
+            panelState.campaigns = !panelState.campaigns;
+            saveState();
+            syncUI();
+        });
+
+        viewButtons.forEach(btn => {
+            btn.addEventListener('click', function () {
+                const view = this.dataset.view;
+                if (view === 'both') {
+                    panelState.citas = true;
+                    panelState.campaigns = true;
+                } else if (view === 'citas') {
+                    panelState.citas = true;
+                    panelState.campaigns = false;
+                } else if (view === 'campaigns') {
+                    panelState.citas = false;
+                    panelState.campaigns = true;
+                }
+                saveState();
+                syncUI();
+            });
+        });
+
+        syncUI();
+    })();
+    @endif
 });
 </script>
+@endif
 @endhasrole

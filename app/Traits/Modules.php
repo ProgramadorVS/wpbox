@@ -17,9 +17,8 @@ trait Modules
         foreach (Module::all() as $key => $module) {
             if (is_array($module->get($fieldsType)) && ($allowedPluginsPerPlan == null || in_array($module->get('alias'), $allowedPluginsPerPlan))) {
                 $insertThisModuleVendorFields = true;
-                //If Module is payment method, check if admin has approved usage
+                // If Module is payment method, check if admin has approved usage
                 if ($module->get('isPaymentModule')) {
-                    //check if admin has approved usage
                     if (! config($module->get('alias').'.useVendor')) {
                         $insertThisModuleVendorFields = false;
                     }
@@ -51,7 +50,7 @@ trait Modules
                 $field['value'] = '';
             }
 
-            if (in_array($field['key'], ['module_flows_enabled', 'module_campaigns_enabled'], true)) {
+            if (in_array($field['key'], ['module_flows_enabled', 'module_campaigns_enabled', 'module_citas_enabled'], true)) {
                 $field['value'] = in_array(strtolower(trim((string) $field['value'])), ['1', 'true', 'yes', 'on'], true);
             }
 
@@ -75,7 +74,6 @@ trait Modules
     public function setMultipleConfig($repo, $request, $fields)
     {
         if ($request->has('custom')) {
-            //Now loop to find and upload image
             for ($i = 0; $i < count($fields); $i++) {
                 if ($fields[$i]['ftype'] == 'image') {
                     if (isset($request->custom[$fields[$i]['key']])) {

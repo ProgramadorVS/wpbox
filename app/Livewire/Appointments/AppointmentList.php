@@ -9,7 +9,7 @@ use Livewire\WithPagination;
 use App\Models\Doctor;
 
 class AppointmentList extends Component
-{ 
+{
     use WithPagination;
     protected $paginationTheme = 'bootstrap';
 
@@ -145,19 +145,19 @@ class AppointmentList extends Component
             ->orderBy('fecha', 'asc')
             ->orderBy('hora', 'asc');
 
-        $data['appointments'] = $query->paginate(10);
+        $data['appointments'] = $query->paginate(config('settings.paginate', 20));
 
         $filteredQuery = clone $query;
         $data['appointmentCount'] = $filteredQuery->count();
         $data['appointmentScheduledCount'] = $filteredQuery->clone()->where('status_id', 1)->count();
         $data['appointmentConfirmCount'] = $filteredQuery->clone()->where('status_id', 2)->count();
         $data['appointmentCanceledCount'] = $filteredQuery->clone()->where('status_id', 3)->count();
-        
+
         $data['doctors'] = Doctor::orderBy('name')->get();
 
         $user = auth()->user();
         $company = $user ? $user->company : null;
-     
+
         $data['companyLabels'] = [
             'label_contact_name_full' => $company->getConfig('label_contact_name_full', 'NOMBRE DEL PACIENTE'),
             'label_contact_name_singular' => $company->getConfig('label_contact_name_singular', 'PACIENTE'),
@@ -166,7 +166,7 @@ class AppointmentList extends Component
             'label_responsable_name_singular' => $company->getConfig('label_responsable_name_singular', 'DOCTOR'),
             'label_responsable_name_plural' => $company->getConfig('label_responsable_name_plural', 'DOCTORES'),
         ];
- 
+
         return view('livewire.appointments.appointment-list', $data);
     }
 }

@@ -43,11 +43,9 @@ Route::middleware(['web', 'auth', 'impersonate'])->group(function () {
 
     // Módulos clínicos / citas / calendario
     Route::middleware('agent.menu:citas')->group(function () {
-
-Route::get('/doctores', function () {
+        Route::get('/doctores', function () {
             return view('appointments.doctores');
         })->name('doctores.index');
-
 
         Route::get('/doctor-servicios', function () {
             return view('appointments.doctor-servicios');
@@ -64,9 +62,9 @@ Route::get('/doctores', function () {
         Route::get('appointments', [App\Http\Controllers\AppointmentsController::class, 'index'])->name('appointments.index');
         Route::get('appointments/create', [App\Http\Controllers\AppointmentsController::class, 'create'])->name('appointments.create');
         Route::get('appointments/{appointment}/edit', [App\Http\Controllers\AppointmentsController::class, 'edit'])->name('appointments.edit');
-    });
 
-    Route::get('/campanias', [ConfigCampaniaController::class, 'index'])->name('campanias.index');
+        Route::get('/campanias', [ConfigCampaniaController::class, 'index'])->name('campanias.index');
+    });
 
     // Administración
     Route::name('admin.')->group(function () {

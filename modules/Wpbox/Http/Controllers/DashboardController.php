@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\PersonalAccessToken;
 use Modules\Contacts\Models\Contact;
+use Modules\Wpbox\Models\CampaignType;
 
 class DashboardController extends Controller
 {
@@ -100,13 +101,20 @@ class DashboardController extends Controller
     }
 
     /**
-     * Endpoint AJAX para actualizar las gráficas del dashboard sin recargar la página.
+     * Endpoint AJAX para actualizar las gráficas del dashboard (Citas o Campañas) sin recargar la página.
      */
     public function chartData(Request $request)
     {
         $company = $this->getCompany();
-        if (! $company) {
+        $user = auth()->user();
+
+        if (! $company || ! $user) {
             return response()->json(['status' => false, 'errMsg' => 'Compañía no encontrada'], 403);
+        }
+
+        $scope = (string) $request->query('scope', 'citas');
+        if (! in_array($scope, ['citas', 'campaigns'], true)) {
+            $scope = 'citas';
         }
 
         $period = (string) $request->query('period', '6m');
@@ -123,6 +131,24 @@ class DashboardController extends Controller
         $year = $request->filled('year') ? (int) $request->query('year') : (int) Carbon::now()->year;
         if ($year < 2015 || $year > 2100) {
             $year = (int) Carbon::now()->year;
+        }
+
+        if ($scope === 'campaigns') {
+            if (! $company->hasCampaignsEnabled()) {
+                return response()->json(['status' => false, 'errMsg' => 'Módulo de campañas no habilitado'], 403);
+            }
+
+            $campaignTypeId = $request->filled('campaign_type_id') ? (int) $request->query('campaign_type_id') : null;
+            $payload = $this->buildCampaignChartPayload($company->id, $period, $month, $campaignTypeId, $offset, $year);
+
+            return response()->json([
+                'status' => true,
+                'data' => $payload,
+            ]);
+        }
+
+        if (! $company->hasCitasEnabled()) {
+            return response()->json(['status' => false, 'errMsg' => 'Módulo de citas no habilitado'], 403);
         }
 
         $doctorId = $request->filled('doctor_id') ? (int) $request->query('doctor_id') : null;
@@ -170,6 +196,7 @@ class DashboardController extends Controller
             } elseif (in_array($tipoCita, ['1', '2', '3', '4'], true)) {
                 $query->where('tipocita', (int) $tipoCita);
             }
+
             return $query;
         };
 
@@ -177,6 +204,7 @@ class DashboardController extends Controller
             if ($doctorId) {
                 $query->where('doctor_id', $doctorId);
             }
+
             return $applyTipoFilter($query);
         };
 
@@ -199,14 +227,14 @@ class DashboardController extends Controller
             $startDate = $endDate->copy()->subDays(6)->startOfDay();
 
             if ($startDate->format('Y-m') === $endDate->format('Y-m')) {
-                $navLabel = $startDate->format('d') . ' - ' . $endDate->format('d') . ' ' . $mesesES[(int) $endDate->format('n')] . ' ' . $endDate->format('Y');
+                $navLabel = $startDate->format('d').' - '.$endDate->format('d').' '.$mesesES[(int) $endDate->format('n')].' '.$endDate->format('Y');
             } elseif ($startDate->format('Y') === $endDate->format('Y')) {
-                $navLabel = $startDate->format('d') . ' ' . $mesesES[(int) $startDate->format('n')] . ' - ' . $endDate->format('d') . ' ' . $mesesES[(int) $endDate->format('n')] . ' ' . $endDate->format('Y');
+                $navLabel = $startDate->format('d').' '.$mesesES[(int) $startDate->format('n')].' - '.$endDate->format('d').' '.$mesesES[(int) $endDate->format('n')].' '.$endDate->format('Y');
             } else {
-                $navLabel = $startDate->format('d') . ' ' . $mesesES[(int) $startDate->format('n')] . ' ' . $startDate->format('Y') . ' - ' . $endDate->format('d') . ' ' . $mesesES[(int) $endDate->format('n')] . ' ' . $endDate->format('Y');
+                $navLabel = $startDate->format('d').' '.$mesesES[(int) $startDate->format('n')].' '.$startDate->format('Y').' - '.$endDate->format('d').' '.$mesesES[(int) $endDate->format('n')].' '.$endDate->format('Y');
             }
 
-            $title = $offset === 0 ? 'Citas de los Últimos 7 Días' : 'Citas (Semana: ' . $navLabel . ')';
+            $title = $offset === 0 ? 'Citas de los Últimos 7 Días' : 'Citas (Semana: '.$navLabel.')';
             $subtitle = 'Desglose diario de asistencia, pendientes, inasistencias y cancelaciones';
             $origenPeriodLabel = $offset === 0 ? 'Últimos 7 días' : $navLabel;
 
@@ -232,7 +260,7 @@ class DashboardController extends Controller
             for ($i = 6; $i >= 0; $i--) {
                 $d = $endDate->copy()->subDays($i);
                 $ymd = $d->format('Y-m-d');
-                $labels[] = $diasES[(int) $d->dayOfWeek] . ' ' . $d->format('d');
+                $labels[] = $diasES[(int) $d->dayOfWeek].' '.$d->format('d');
                 $keys[] = $ymd;
                 $row = $rows->get($ymd);
                 $asistio[] = $row ? (int) $row->asistio : 0;
@@ -250,10 +278,10 @@ class DashboardController extends Controller
 
             $startDate = $targetMonth->copy()->startOfMonth();
             $endDate = $targetMonth->copy()->endOfMonth();
-            $monthLabel = $mesesFullES[(int) $targetMonth->format('n')] . ' ' . $targetMonth->format('Y');
+            $monthLabel = $mesesFullES[(int) $targetMonth->format('n')].' '.$targetMonth->format('Y');
 
             $navLabel = $monthLabel;
-            $title = 'Citas por Día (' . $monthLabel . ')';
+            $title = 'Citas por Día ('.$monthLabel.')';
             $subtitle = 'Desglose diario de asistencia, pendientes, inasistencias y cancelaciones';
             $origenPeriodLabel = $monthLabel;
 
@@ -293,10 +321,10 @@ class DashboardController extends Controller
             $startDate = Carbon::create($targetYear, 1, 1)->startOfDay();
             $endDate = Carbon::create($targetYear, 12, 31)->endOfDay();
 
-            $navLabel = 'Año ' . $targetYear;
-            $title = 'Citas por Mes (Año ' . $targetYear . ')';
+            $navLabel = 'Año '.$targetYear;
+            $title = 'Citas por Mes (Año '.$targetYear.')';
             $subtitle = 'Haz clic en cualquier mes para ver su desglose por día';
-            $origenPeriodLabel = 'Año ' . $targetYear;
+            $origenPeriodLabel = 'Año '.$targetYear;
 
             $rows = $applyFilters(
                 DB::table('citas')
@@ -335,12 +363,12 @@ class DashboardController extends Controller
             $endDate = $endMonth->copy()->endOfMonth();
 
             if ($startDate->format('Y') === $endDate->format('Y')) {
-                $navLabel = $mesesES[(int) $startDate->format('n')] . ' - ' . $mesesES[(int) $endDate->format('n')] . ' ' . $endDate->format('Y');
+                $navLabel = $mesesES[(int) $startDate->format('n')].' - '.$mesesES[(int) $endDate->format('n')].' '.$endDate->format('Y');
             } else {
-                $navLabel = $mesesES[(int) $startDate->format('n')] . ' ' . $startDate->format('Y') . ' - ' . $mesesES[(int) $endDate->format('n')] . ' ' . $endDate->format('Y');
+                $navLabel = $mesesES[(int) $startDate->format('n')].' '.$startDate->format('Y').' - '.$mesesES[(int) $endDate->format('n')].' '.$endDate->format('Y');
             }
 
-            $title = $offset === 0 ? 'Citas por Mes (Últimos 6 meses)' : 'Citas por Mes (' . $navLabel . ')';
+            $title = $offset === 0 ? 'Citas por Mes (Últimos 6 meses)' : 'Citas por Mes ('.$navLabel.')';
             $subtitle = 'Haz clic en cualquier mes para ver su desglose por día';
             $origenPeriodLabel = $offset === 0 ? 'Últimos 6 meses' : $navLabel;
 
@@ -366,7 +394,7 @@ class DashboardController extends Controller
             for ($i = 5; $i >= 0; $i--) {
                 $m = $endMonth->copy()->subMonths($i);
                 $ym = $m->format('Y-m');
-                $labels[] = $mesesES[(int) $m->format('n')] . ' ' . $m->format('Y');
+                $labels[] = $mesesES[(int) $m->format('n')].' '.$m->format('Y');
                 $keys[] = $ym;
                 $row = $rows->get($ym);
                 $asistio[] = $row ? (int) $row->asistio : 0;
@@ -424,7 +452,7 @@ class DashboardController extends Controller
                 $siglas = trim((string) ($doc->siglas ?? ''));
                 if ($siglas === '') {
                     $parts = preg_split('/\s+/', trim((string) $doc->name));
-                    $siglas = strtoupper(substr($parts[0] ?? 'D', 0, 1) . substr($parts[1] ?? '', 0, 1));
+                    $siglas = strtoupper(substr($parts[0] ?? 'D', 0, 1).substr($parts[1] ?? '', 0, 1));
                 }
 
                 $doctorsBreakdown[] = [
@@ -473,12 +501,297 @@ class DashboardController extends Controller
         ];
     }
 
+    /**
+     * Construye el payload de gráficas de mensajes enviados por campaña (Barras + Dona por estatus).
+     */
+    private function buildCampaignChartPayload(
+        int $companyId,
+        string $period = '6m',
+        ?string $month = null,
+        ?int $campaignTypeId = null,
+        int $offset = 0,
+        ?int $year = null
+    ): array {
+        $now = Carbon::now();
+        $targetYear = $year ?: (int) $now->year;
+
+        $mesesES = [
+            1 => 'Ene', 2 => 'Feb', 3 => 'Mar', 4 => 'Abr',
+            5 => 'May', 6 => 'Jun', 7 => 'Jul', 8 => 'Ago',
+            9 => 'Sep', 10 => 'Oct', 11 => 'Nov', 12 => 'Dic',
+        ];
+        $mesesFullES = [
+            1 => 'Enero', 2 => 'Febrero', 3 => 'Marzo', 4 => 'Abril',
+            5 => 'Mayo', 6 => 'Junio', 7 => 'Julio', 8 => 'Agosto',
+            9 => 'Septiembre', 10 => 'Octubre', 11 => 'Noviembre', 12 => 'Diciembre',
+        ];
+        $diasES = [
+            0 => 'Dom', 1 => 'Lun', 2 => 'Mar', 3 => 'Mié',
+            4 => 'Jue', 5 => 'Vie', 6 => 'Sáb',
+        ];
+
+        $baseQuery = function (Carbon $startDate, Carbon $endDate) use ($companyId, $campaignTypeId) {
+            $q = DB::table('messages as m')
+                ->join('wa_campaings as c', 'c.id', '=', 'm.campaign_id')
+                ->where('m.company_id', $companyId)
+                ->where('m.is_campign_messages', 1)
+                ->where('c.company_id', $companyId)
+                ->whereNull('c.contact_id')
+                ->where('c.is_bot', 0)
+                ->where('c.is_api', 0)
+                ->where(function ($sub) {
+                    $sub->whereNull('c.is_simple')->orWhere('c.is_simple', '!=', 1);
+                })
+                ->whereBetween(
+                    DB::raw('COALESCE(m.mandado_at, m.created_at)'),
+                    [$startDate->format('Y-m-d 00:00:00'), $endDate->format('Y-m-d 23:59:59')]
+                );
+
+            if ($campaignTypeId) {
+                $q->where('c.idtipocampaña', $campaignTypeId);
+            }
+
+            return $q;
+        };
+
+        $labels = [];
+        $keys = [];
+        $enviados = [];
+        $leidos = [];
+        $contestados = [];
+        $errores = [];
+        $pendientesTotal = 0;
+        $isDaily = false;
+        $canDrillDown = false;
+        $title = '';
+        $subtitle = '';
+        $donutPeriodLabel = '';
+        $navLabel = '';
+
+        if ($period === '7d') {
+            $isDaily = true;
+            $endDate = $now->copy()->addDays($offset * 7)->endOfDay();
+            $startDate = $endDate->copy()->subDays(6)->startOfDay();
+
+            if ($startDate->format('Y-m') === $endDate->format('Y-m')) {
+                $navLabel = $startDate->format('d').' - '.$endDate->format('d').' '.$mesesES[(int) $endDate->format('n')].' '.$endDate->format('Y');
+            } elseif ($startDate->format('Y') === $endDate->format('Y')) {
+                $navLabel = $startDate->format('d').' '.$mesesES[(int) $startDate->format('n')].' - '.$endDate->format('d').' '.$mesesES[(int) $endDate->format('n')].' '.$endDate->format('Y');
+            } else {
+                $navLabel = $startDate->format('d').' '.$mesesES[(int) $startDate->format('n')].' '.$startDate->format('Y').' - '.$endDate->format('d').' '.$mesesES[(int) $endDate->format('n')].' '.$endDate->format('Y');
+            }
+
+            $title = $offset === 0 ? 'Mensajes de Campaña (Últimos 7 Días)' : 'Mensajes de Campaña ('.$navLabel.')';
+            $subtitle = 'Desglose diario de entregados, leídos, contestados y errores';
+            $donutPeriodLabel = $offset === 0 ? 'Últimos 7 días' : $navLabel;
+
+            $rows = $baseQuery($startDate, $endDate)
+                ->select(
+                    DB::raw("DATE_FORMAT(COALESCE(m.mandado_at, m.created_at), '%Y-%m-%d') as ymd"),
+                    DB::raw('SUM(CASE WHEN m.status IN (2, 3) THEN 1 ELSE 0 END) as enviados'),
+                    DB::raw('SUM(CASE WHEN m.status = 4 THEN 1 ELSE 0 END) as leidos'),
+                    DB::raw('SUM(CASE WHEN m.status = 6 THEN 1 ELSE 0 END) as contestados'),
+                    DB::raw('SUM(CASE WHEN m.status = 5 THEN 1 ELSE 0 END) as errores'),
+                    DB::raw('SUM(CASE WHEN m.status IN (0, 1) THEN 1 ELSE 0 END) as pendientes')
+                )
+                ->groupBy('ymd')
+                ->orderBy('ymd', 'asc')
+                ->get()
+                ->keyBy('ymd');
+
+            for ($i = 6; $i >= 0; $i--) {
+                $d = $endDate->copy()->subDays($i);
+                $ymd = $d->format('Y-m-d');
+                $labels[] = $diasES[(int) $d->dayOfWeek].' '.$d->format('d');
+                $keys[] = $ymd;
+                $row = $rows->get($ymd);
+                $enviados[] = $row ? (int) $row->enviados : 0;
+                $leidos[] = $row ? (int) $row->leidos : 0;
+                $contestados[] = $row ? (int) $row->contestados : 0;
+                $errores[] = $row ? (int) $row->errores : 0;
+                $pendientesTotal += $row ? (int) $row->pendientes : 0;
+            }
+        } elseif ($period === 'month') {
+            $isDaily = true;
+            try {
+                $targetMonth = Carbon::createFromFormat('Y-m', $month ?: $now->format('Y-m'))->startOfMonth();
+            } catch (\Throwable $e) {
+                $targetMonth = $now->copy()->startOfMonth();
+            }
+
+            $startDate = $targetMonth->copy()->startOfMonth();
+            $endDate = $targetMonth->copy()->endOfMonth();
+            $monthLabel = $mesesFullES[(int) $targetMonth->format('n')].' '.$targetMonth->format('Y');
+
+            $navLabel = $monthLabel;
+            $title = 'Mensajes de Campaña por Día ('.$monthLabel.')';
+            $subtitle = 'Desglose diario de entregados, leídos, contestados y errores';
+            $donutPeriodLabel = $monthLabel;
+
+            $rows = $baseQuery($startDate, $endDate)
+                ->select(
+                    DB::raw("DATE_FORMAT(COALESCE(m.mandado_at, m.created_at), '%Y-%m-%d') as ymd"),
+                    DB::raw('SUM(CASE WHEN m.status IN (2, 3) THEN 1 ELSE 0 END) as enviados'),
+                    DB::raw('SUM(CASE WHEN m.status = 4 THEN 1 ELSE 0 END) as leidos'),
+                    DB::raw('SUM(CASE WHEN m.status = 6 THEN 1 ELSE 0 END) as contestados'),
+                    DB::raw('SUM(CASE WHEN m.status = 5 THEN 1 ELSE 0 END) as errores'),
+                    DB::raw('SUM(CASE WHEN m.status IN (0, 1) THEN 1 ELSE 0 END) as pendientes')
+                )
+                ->groupBy('ymd')
+                ->orderBy('ymd', 'asc')
+                ->get()
+                ->keyBy('ymd');
+
+            $daysInMonth = $targetMonth->daysInMonth;
+            for ($day = 1; $day <= $daysInMonth; $day++) {
+                $d = $targetMonth->copy()->day($day);
+                $ymd = $d->format('Y-m-d');
+                $labels[] = str_pad((string) $day, 2, '0', STR_PAD_LEFT);
+                $keys[] = $ymd;
+                $row = $rows->get($ymd);
+                $enviados[] = $row ? (int) $row->enviados : 0;
+                $leidos[] = $row ? (int) $row->leidos : 0;
+                $contestados[] = $row ? (int) $row->contestados : 0;
+                $errores[] = $row ? (int) $row->errores : 0;
+                $pendientesTotal += $row ? (int) $row->pendientes : 0;
+            }
+        } elseif ($period === '12m') {
+            $canDrillDown = true;
+            $startDate = Carbon::create($targetYear, 1, 1)->startOfDay();
+            $endDate = Carbon::create($targetYear, 12, 31)->endOfDay();
+
+            $navLabel = 'Año '.$targetYear;
+            $title = 'Mensajes de Campaña por Mes (Año '.$targetYear.')';
+            $subtitle = 'Haz clic en cualquier mes para ver su desglose por día';
+            $donutPeriodLabel = 'Año '.$targetYear;
+
+            $rows = $baseQuery($startDate, $endDate)
+                ->select(
+                    DB::raw("DATE_FORMAT(COALESCE(m.mandado_at, m.created_at), '%Y-%m') as ym"),
+                    DB::raw('SUM(CASE WHEN m.status IN (2, 3) THEN 1 ELSE 0 END) as enviados'),
+                    DB::raw('SUM(CASE WHEN m.status = 4 THEN 1 ELSE 0 END) as leidos'),
+                    DB::raw('SUM(CASE WHEN m.status = 6 THEN 1 ELSE 0 END) as contestados'),
+                    DB::raw('SUM(CASE WHEN m.status = 5 THEN 1 ELSE 0 END) as errores'),
+                    DB::raw('SUM(CASE WHEN m.status IN (0, 1) THEN 1 ELSE 0 END) as pendientes')
+                )
+                ->groupBy('ym')
+                ->orderBy('ym', 'asc')
+                ->get()
+                ->keyBy('ym');
+
+            for ($mNum = 1; $mNum <= 12; $mNum++) {
+                $ym = sprintf('%04d-%02d', $targetYear, $mNum);
+                $labels[] = $mesesES[$mNum];
+                $keys[] = $ym;
+                $row = $rows->get($ym);
+                $enviados[] = $row ? (int) $row->enviados : 0;
+                $leidos[] = $row ? (int) $row->leidos : 0;
+                $contestados[] = $row ? (int) $row->contestados : 0;
+                $errores[] = $row ? (int) $row->errores : 0;
+                $pendientesTotal += $row ? (int) $row->pendientes : 0;
+            }
+        } else {
+            $canDrillDown = true;
+            $endMonth = $now->copy()->startOfMonth()->addMonths($offset * 6);
+            $startDate = $endMonth->copy()->subMonths(5)->startOfMonth();
+            $endDate = $endMonth->copy()->endOfMonth();
+
+            if ($startDate->format('Y') === $endDate->format('Y')) {
+                $navLabel = $mesesES[(int) $startDate->format('n')].' - '.$mesesES[(int) $endDate->format('n')].' '.$endDate->format('Y');
+            } else {
+                $navLabel = $mesesES[(int) $startDate->format('n')].' '.$startDate->format('Y').' - '.$mesesES[(int) $endDate->format('n')].' '.$endDate->format('Y');
+            }
+
+            $title = $offset === 0 ? 'Mensajes de Campaña (Últimos 6 meses)' : 'Mensajes de Campaña ('.$navLabel.')';
+            $subtitle = 'Haz clic en cualquier mes para ver su desglose por día';
+            $donutPeriodLabel = $offset === 0 ? 'Últimos 6 meses' : $navLabel;
+
+            $rows = $baseQuery($startDate, $endDate)
+                ->select(
+                    DB::raw("DATE_FORMAT(COALESCE(m.mandado_at, m.created_at), '%Y-%m') as ym"),
+                    DB::raw('SUM(CASE WHEN m.status IN (2, 3) THEN 1 ELSE 0 END) as enviados'),
+                    DB::raw('SUM(CASE WHEN m.status = 4 THEN 1 ELSE 0 END) as leidos'),
+                    DB::raw('SUM(CASE WHEN m.status = 6 THEN 1 ELSE 0 END) as contestados'),
+                    DB::raw('SUM(CASE WHEN m.status = 5 THEN 1 ELSE 0 END) as errores'),
+                    DB::raw('SUM(CASE WHEN m.status IN (0, 1) THEN 1 ELSE 0 END) as pendientes')
+                )
+                ->groupBy('ym')
+                ->orderBy('ym', 'asc')
+                ->get()
+                ->keyBy('ym');
+
+            for ($i = 5; $i >= 0; $i--) {
+                $m = $endMonth->copy()->subMonths($i);
+                $ym = $m->format('Y-m');
+                $labels[] = $mesesES[(int) $m->format('n')].' '.$m->format('Y');
+                $keys[] = $ym;
+                $row = $rows->get($ym);
+                $enviados[] = $row ? (int) $row->enviados : 0;
+                $leidos[] = $row ? (int) $row->leidos : 0;
+                $contestados[] = $row ? (int) $row->contestados : 0;
+                $errores[] = $row ? (int) $row->errores : 0;
+                $pendientesTotal += $row ? (int) $row->pendientes : 0;
+            }
+        }
+
+        $totalEnviados = array_sum($enviados);
+        $totalLeidos = array_sum($leidos);
+        $totalContestados = array_sum($contestados);
+        $totalErrores = array_sum($errores);
+        $totalDespachados = $totalEnviados + $totalLeidos + $totalContestados + $totalErrores;
+
+        return [
+            'period' => $period,
+            'month' => $month ?: $now->format('Y-m'),
+            'offset' => $offset,
+            'year' => $targetYear,
+            'nav_label' => $navLabel,
+            'is_daily' => $isDaily,
+            'can_drill_down' => $canDrillDown,
+            'title' => $title,
+            'subtitle' => $subtitle,
+            'donut_period_label' => $donutPeriodLabel,
+            'labels' => $labels,
+            'keys' => $keys,
+            'enviados' => $enviados,
+            'leidos' => $leidos,
+            'contestados' => $contestados,
+            'errores' => $errores,
+            'summary' => [
+                'enviados' => $totalEnviados,
+                'leidos' => $totalLeidos,
+                'contestados' => $totalContestados,
+                'errores' => $totalErrores,
+                'pendientes' => $pendientesTotal,
+                'total' => $totalDespachados,
+                'lectura_pct' => $totalDespachados > 0 ? round((($totalLeidos + $totalContestados) / $totalDespachados) * 100) : 0,
+            ],
+            'donut' => [
+                'enviados' => $totalEnviados,
+                'leidos' => $totalLeidos,
+                'contestados' => $totalContestados,
+                'errores' => $totalErrores,
+                'pendientes' => $pendientesTotal,
+            ],
+        ];
+    }
+
     public function asCompany()
     {
         $company = $this->getCompany();
+        $user = auth()->user();
 
         ConfChanger::switchLanguage($company);
         ConfChanger::switchCurrency($company);
+
+        // Visibilidad de dashboards depende únicamente de los módulos activos de la compañía
+        $showCitas = $company->hasCitasEnabled();
+        $showCampaigns = $company->hasCampaignsEnabled();
+
+        // Acceso a menús/pantallas operativas depende de los permisos del usuario
+        $canAccessCitasMenu = $showCitas && $user->hasAgentMenuAccess('citas');
+        $canAccessCampaignsMenu = $showCampaigns && $user->hasAgentMenuAccess('campaigns');
+        $canAccessContacts = $user->hasAgentMenuAccess('contacts');
 
         $now = Carbon::now();
         $today = $now->toDateString();
@@ -522,7 +835,7 @@ class DashboardController extends Controller
         ];
         $botInfo = $botModes[$botModeKey] ?? $botModes['auto'];
 
-        $onlyAssigned = auth()->user()->hasRole('staff') && $company->getConfig('agent_assigned_only', 'false') != 'false';
+        $onlyAssigned = $user->hasRole('staff') && $company->getConfig('agent_assigned_only', 'false') != 'false';
         $unreadQuery = DB::table('contacts')
             ->where('company_id', $company->id)
             ->where('has_chat', 1)
@@ -546,143 +859,335 @@ class DashboardController extends Controller
             ? round((($contactsThisMonth - $contactsPrevMonth) / $contactsPrevMonth) * 100)
             : ($contactsThisMonth > 0 ? 100 : 0);
 
-        // 3. Citas de Hoy (excluyendo borradas y canceladas)
-        $citasHoyBase = DB::table('citas')
-            ->where('company_id', $company->id)
-            ->where('borrado', 0)
-            ->whereDate('fecha', $today);
+        // Valores base por defecto (se llenan únicamente si el módulo está activo)
+        $citasHoyTotal = 0;
+        $citasHoyConfirmadas = 0;
+        $citasHoyAsistieron = 0;
+        $consultasMesTotal = 0;
+        $consultasMesAsistio = 0;
+        $consultasMesPendientes = 0;
+        $consultasMesNoAsistio = 0;
+        $consultasMesCanceladas = 0;
+        $consultasTrend = 0;
+        $vacunasMesTotal = 0;
+        $vacunasMesAsistio = 0;
+        $vacunasMesPendientes = 0;
+        $vacunasMesNoAsistio = 0;
+        $vacunasMesCanceladas = 0;
+        $vacunasTrend = 0;
+        $doctors = collect();
+        $defaultDoctorId = null;
+        $initialChart = [];
+        $todayAppointments = [];
 
-        $citasHoyTotal = (clone $citasHoyBase)->where('status_id', '!=', 3)->count();
-        $citasHoyConfirmadas = (clone $citasHoyBase)->where('status_id', 2)->count();
-        $citasHoyAsistieron = (clone $citasHoyBase)->where('status_id', '!=', 3)->where('asiste', 1)->count();
+        if ($showCitas) {
+            // 3. Citas de Hoy (excluyendo borradas y canceladas)
+            $citasHoyBase = DB::table('citas')
+                ->where('company_id', $company->id)
+                ->where('borrado', 0)
+                ->whereDate('fecha', $today);
 
-        // 4. Consultas (tipocita = 1) y Vacunas (tipocita > 1) del Mes Actual + tendencia vs mes anterior
-        $mesStatsRows = DB::table('citas')
-            ->select(
-                DB::raw('CASE WHEN tipocita = 1 THEN 1 ELSE 2 END as grupo'),
-                DB::raw('COUNT(*) as total'),
-                DB::raw('SUM(CASE WHEN status_id != 3 AND asiste = 1 THEN 1 ELSE 0 END) as asistio'),
-                DB::raw('SUM(CASE WHEN status_id != 3 AND asiste = 0 AND TIMESTAMP(fecha, hora) > ? THEN 1 ELSE 0 END) as pendientes'),
-                DB::raw('SUM(CASE WHEN status_id != 3 AND asiste = 0 AND TIMESTAMP(fecha, hora) <= ? THEN 1 ELSE 0 END) as no_asistio'),
-                DB::raw('SUM(CASE WHEN status_id = 3 THEN 1 ELSE 0 END) as canceladas')
-            )
-            ->addBinding([$nowDateTime, $nowDateTime], 'select')
-            ->where('company_id', $company->id)
-            ->where('borrado', 0)
-            ->whereBetween('fecha', [$startOfMonth->toDateString(), $endOfMonth->toDateString()])
-            ->groupBy(DB::raw('CASE WHEN tipocita = 1 THEN 1 ELSE 2 END'))
-            ->get()
-            ->keyBy('grupo');
+            $citasHoyTotal = (clone $citasHoyBase)->where('status_id', '!=', 3)->count();
+            $citasHoyConfirmadas = (clone $citasHoyBase)->where('status_id', 2)->count();
+            $citasHoyAsistieron = (clone $citasHoyBase)->where('status_id', '!=', 3)->where('asiste', 1)->count();
 
-        $prevMesTotals = DB::table('citas')
-            ->select(
-                DB::raw('CASE WHEN tipocita = 1 THEN 1 ELSE 2 END as grupo'),
-                DB::raw('COUNT(*) as total')
-            )
-            ->where('company_id', $company->id)
-            ->where('borrado', 0)
-            ->whereBetween('fecha', [$startOfPrevMonth->toDateString(), $endOfPrevMonth->toDateString()])
-            ->groupBy(DB::raw('CASE WHEN tipocita = 1 THEN 1 ELSE 2 END'))
-            ->pluck('total', 'grupo')
-            ->toArray();
+            // 4. Consultas (tipocita = 1) y Vacunas (tipocita > 1) del Mes Actual + tendencia vs mes anterior
+            $mesStatsRows = DB::table('citas')
+                ->select(
+                    DB::raw('CASE WHEN tipocita = 1 THEN 1 ELSE 2 END as grupo'),
+                    DB::raw('COUNT(*) as total'),
+                    DB::raw('SUM(CASE WHEN status_id != 3 AND asiste = 1 THEN 1 ELSE 0 END) as asistio'),
+                    DB::raw('SUM(CASE WHEN status_id != 3 AND asiste = 0 AND TIMESTAMP(fecha, hora) > ? THEN 1 ELSE 0 END) as pendientes'),
+                    DB::raw('SUM(CASE WHEN status_id != 3 AND asiste = 0 AND TIMESTAMP(fecha, hora) <= ? THEN 1 ELSE 0 END) as no_asistio'),
+                    DB::raw('SUM(CASE WHEN status_id = 3 THEN 1 ELSE 0 END) as canceladas')
+                )
+                ->addBinding([$nowDateTime, $nowDateTime], 'select')
+                ->where('company_id', $company->id)
+                ->where('borrado', 0)
+                ->whereBetween('fecha', [$startOfMonth->toDateString(), $endOfMonth->toDateString()])
+                ->groupBy(DB::raw('CASE WHEN tipocita = 1 THEN 1 ELSE 2 END'))
+                ->get()
+                ->keyBy('grupo');
 
-        $consultasRow = $mesStatsRows->get(1);
-        $consultasMesTotal = $consultasRow ? (int) $consultasRow->total : 0;
-        $consultasMesAsistio = $consultasRow ? (int) $consultasRow->asistio : 0;
-        $consultasMesPendientes = $consultasRow ? (int) $consultasRow->pendientes : 0;
-        $consultasMesNoAsistio = $consultasRow ? (int) $consultasRow->no_asistio : 0;
-        $consultasMesCanceladas = $consultasRow ? (int) $consultasRow->canceladas : 0;
-        $consultasPrevTotal = (int) ($prevMesTotals[1] ?? 0);
-        $consultasTrend = $consultasPrevTotal > 0
-            ? round((($consultasMesTotal - $consultasPrevTotal) / $consultasPrevTotal) * 100)
-            : ($consultasMesTotal > 0 ? 100 : 0);
+            $prevMesTotals = DB::table('citas')
+                ->select(
+                    DB::raw('CASE WHEN tipocita = 1 THEN 1 ELSE 2 END as grupo'),
+                    DB::raw('COUNT(*) as total')
+                )
+                ->where('company_id', $company->id)
+                ->where('borrado', 0)
+                ->whereBetween('fecha', [$startOfPrevMonth->toDateString(), $endOfPrevMonth->toDateString()])
+                ->groupBy(DB::raw('CASE WHEN tipocita = 1 THEN 1 ELSE 2 END'))
+                ->pluck('total', 'grupo')
+                ->toArray();
 
-        $vacunasRow = $mesStatsRows->get(2);
-        $vacunasMesTotal = $vacunasRow ? (int) $vacunasRow->total : 0;
-        $vacunasMesAsistio = $vacunasRow ? (int) $vacunasRow->asistio : 0;
-        $vacunasMesPendientes = $vacunasRow ? (int) $vacunasRow->pendientes : 0;
-        $vacunasMesNoAsistio = $vacunasRow ? (int) $vacunasRow->no_asistio : 0;
-        $vacunasMesCanceladas = $vacunasRow ? (int) $vacunasRow->canceladas : 0;
-        $vacunasPrevTotal = (int) ($prevMesTotals[2] ?? 0);
-        $vacunasTrend = $vacunasPrevTotal > 0
-            ? round((($vacunasMesTotal - $vacunasPrevTotal) / $vacunasPrevTotal) * 100)
-            : ($vacunasMesTotal > 0 ? 100 : 0);
+            $consultasRow = $mesStatsRows->get(1);
+            $consultasMesTotal = $consultasRow ? (int) $consultasRow->total : 0;
+            $consultasMesAsistio = $consultasRow ? (int) $consultasRow->asistio : 0;
+            $consultasMesPendientes = $consultasRow ? (int) $consultasRow->pendientes : 0;
+            $consultasMesNoAsistio = $consultasRow ? (int) $consultasRow->no_asistio : 0;
+            $consultasMesCanceladas = $consultasRow ? (int) $consultasRow->canceladas : 0;
+            $consultasPrevTotal = (int) ($prevMesTotals[1] ?? 0);
+            $consultasTrend = $consultasPrevTotal > 0
+                ? round((($consultasMesTotal - $consultasPrevTotal) / $consultasPrevTotal) * 100)
+                : ($consultasMesTotal > 0 ? 100 : 0);
 
-        // 5. Doctores activos para filtro interactivo y mapa completo para agenda de hoy
-        $doctors = Doctor::where('company_id', $company->id)
-            ->where('activo', 1)
-            ->orderBy('name', 'asc')
-            ->get(['id', 'name', 'siglas']);
+            $vacunasRow = $mesStatsRows->get(2);
+            $vacunasMesTotal = $vacunasRow ? (int) $vacunasRow->total : 0;
+            $vacunasMesAsistio = $vacunasRow ? (int) $vacunasRow->asistio : 0;
+            $vacunasMesPendientes = $vacunasRow ? (int) $vacunasRow->pendientes : 0;
+            $vacunasMesNoAsistio = $vacunasRow ? (int) $vacunasRow->no_asistio : 0;
+            $vacunasMesCanceladas = $vacunasRow ? (int) $vacunasRow->canceladas : 0;
+            $vacunasPrevTotal = (int) ($prevMesTotals[2] ?? 0);
+            $vacunasTrend = $vacunasPrevTotal > 0
+                ? round((($vacunasMesTotal - $vacunasPrevTotal) / $vacunasPrevTotal) * 100)
+                : ($vacunasMesTotal > 0 ? 100 : 0);
 
-        $doctorsMap = Doctor::where('company_id', $company->id)
-            ->pluck('name', 'id')
-            ->toArray();
+            // 5. Doctores activos para filtro interactivo y mapa completo para agenda de hoy
+            $doctors = Doctor::where('company_id', $company->id)
+                ->where('activo', 1)
+                ->orderBy('name', 'asc')
+                ->get(['id', 'name', 'siglas']);
 
-        $defaultDoctorId = $doctors->count() === 1 ? (int) $doctors->first()->id : null;
+            $doctorsMap = Doctor::where('company_id', $company->id)
+                ->pluck('name', 'id')
+                ->toArray();
 
-        // 6. Gráfica Inicial (Últimos 6 meses + Consulta Normal por defecto)
-        $initialChart = $this->buildChartPayload($company->id, '6m', $now->format('Y-m'), $defaultDoctorId, '1', 0, (int) $now->year);
+            $defaultDoctorId = $doctors->count() === 1 ? (int) $doctors->first()->id : null;
 
-        // 7. Agenda operativa de hoy (máx 15 citas ordenadas por hora)
-        $tipoCitaLabels = [
-            1 => 'NORMAL',
-            2 => 'VACUNA ALERGOIDE',
-            3 => 'VACUNA ACUOSA',
-            4 => 'VACUNA ORAL',
-        ];
-        $statusLabels = [
-            1 => 'Agendada',
-            2 => 'Confirmada',
-            3 => 'Cancelada',
-        ];
+            // 6. Gráfica Inicial de Citas (Últimos 6 meses + Consulta Normal por defecto)
+            $initialChart = $this->buildChartPayload($company->id, '6m', $now->format('Y-m'), $defaultDoctorId, '1', 0, (int) $now->year);
 
-        $todayAppointmentsRaw = DB::table('citas')
-            ->leftJoin('contacts', 'contacts.id', '=', 'citas.contact_id')
-            ->select(
-                'citas.id',
-                'citas.contact_id',
-                'citas.doctor_id',
-                'citas.hora',
-                'citas.horafin',
-                'citas.tipocita',
-                'citas.status_id',
-                'citas.asiste',
-                'citas.note',
-                'contacts.name as contact_name',
-                'contacts.phone as contact_phone',
-                'contacts.expediente as contact_expediente'
-            )
-            ->where('citas.company_id', $company->id)
-            ->where('citas.borrado', 0)
-            ->whereDate('citas.fecha', $today)
-            ->orderByRaw('CASE WHEN citas.status_id = 3 THEN 1 ELSE 0 END ASC')
-            ->orderBy('citas.hora', 'asc')
-            ->limit(15)
-            ->get();
-
-        $todayAppointments = $todayAppointmentsRaw->map(function ($ap) use ($doctorsMap, $tipoCitaLabels, $statusLabels) {
-            $tipoId = (int) ($ap->tipocita ?? 1);
-            $horaIni = $ap->hora ? substr((string) $ap->hora, 0, 5) : '';
-            $horaFin = $ap->horafin ? substr((string) $ap->horafin, 0, 5) : '';
-            $horaTexto = $tipoId > 1 ? 'Todo el día' : trim($horaIni . ($horaFin ? ' - ' . $horaFin : ''));
-
-            return [
-                'id' => (int) $ap->id,
-                'contact_id' => $ap->contact_id ? (int) $ap->contact_id : null,
-                'contact_name' => mb_strtoupper(trim((string) ($ap->contact_name ?: 'Sin paciente')), 'UTF-8'),
-                'expediente' => $ap->contact_expediente ?: '',
-                'doctor_name' => $ap->doctor_id && isset($doctorsMap[$ap->doctor_id]) ? $doctorsMap[$ap->doctor_id] : 'Sin asignar',
-                'hora' => $horaTexto ?: '--:--',
-                'tipo_id' => $tipoId,
-                'tipo' => $tipoCitaLabels[$tipoId] ?? 'NORMAL',
-                'status_id' => (int) ($ap->status_id ?? 1),
-                'status' => $statusLabels[(int) ($ap->status_id ?? 1)] ?? 'Agendada',
-                'asiste' => (int) ($ap->asiste ?? 0),
-                'note' => trim((string) ($ap->note ?? '')),
+            // 7. Agenda operativa de hoy (máx 15 citas ordenadas por hora)
+            $tipoCitaLabels = [
+                1 => 'NORMAL',
+                2 => 'VACUNA ALERGOIDE',
+                3 => 'VACUNA ACUOSA',
+                4 => 'VACUNA ORAL',
             ];
-        })->values()->all();
+            $statusLabels = [
+                1 => 'Agendada',
+                2 => 'Confirmada',
+                3 => 'Cancelada',
+            ];
+
+            $todayAppointmentsRaw = DB::table('citas')
+                ->leftJoin('contacts', 'contacts.id', '=', 'citas.contact_id')
+                ->select(
+                    'citas.id',
+                    'citas.contact_id',
+                    'citas.doctor_id',
+                    'citas.hora',
+                    'citas.horafin',
+                    'citas.tipocita',
+                    'citas.status_id',
+                    'citas.asiste',
+                    'citas.note',
+                    'contacts.name as contact_name',
+                    'contacts.phone as contact_phone',
+                    'contacts.expediente as contact_expediente'
+                )
+                ->where('citas.company_id', $company->id)
+                ->where('citas.borrado', 0)
+                ->whereDate('citas.fecha', $today)
+                ->orderByRaw('CASE WHEN citas.status_id = 3 THEN 1 ELSE 0 END ASC')
+                ->orderBy('citas.hora', 'asc')
+                ->limit(15)
+                ->get();
+
+            $todayAppointments = $todayAppointmentsRaw->map(function ($ap) use ($doctorsMap, $tipoCitaLabels, $statusLabels) {
+                $tipoId = (int) ($ap->tipocita ?? 1);
+                $horaIni = $ap->hora ? substr((string) $ap->hora, 0, 5) : '';
+                $horaFin = $ap->horafin ? substr((string) $ap->horafin, 0, 5) : '';
+                $horaTexto = $tipoId > 1 ? 'Todo el día' : trim($horaIni.($horaFin ? ' - '.$horaFin : ''));
+
+                return [
+                    'id' => (int) $ap->id,
+                    'contact_id' => $ap->contact_id ? (int) $ap->contact_id : null,
+                    'contact_name' => mb_strtoupper(trim((string) ($ap->contact_name ?: 'Sin paciente')), 'UTF-8'),
+                    'expediente' => $ap->contact_expediente ?: '',
+                    'doctor_name' => $ap->doctor_id && isset($doctorsMap[$ap->doctor_id]) ? $doctorsMap[$ap->doctor_id] : 'Sin asignar',
+                    'hora' => $horaTexto ?: '--:--',
+                    'tipo_id' => $tipoId,
+                    'tipo' => $tipoCitaLabels[$tipoId] ?? 'NORMAL',
+                    'status_id' => (int) ($ap->status_id ?? 1),
+                    'status' => $statusLabels[(int) ($ap->status_id ?? 1)] ?? 'Agendada',
+                    'asiste' => (int) ($ap->asiste ?? 0),
+                    'note' => trim((string) ($ap->note ?? '')),
+                ];
+            })->values()->all();
+        }
+
+        // 8. Métricas, Gráficas, Últimas 10 Campañas y Catálogo de Campañas Anteriores
+        $campaignsStats = [
+            'campaigns_mes_total' => 0,
+            'campaigns_total' => 0,
+            'campaigns_activas' => 0,
+            'campaigns_trend' => 0,
+            'msgs_mes_total' => 0,
+            'msgs_mes_enviados' => 0,
+            'msgs_mes_leidos' => 0,
+            'msgs_mes_contestados' => 0,
+            'msgs_mes_errores' => 0,
+            'msgs_mes_pendientes' => 0,
+            'msgs_trend' => 0,
+            'lectura_pct' => 0,
+            'respuesta_pct' => 0,
+        ];
+        $campaignTypes = [];
+        $initialCampaignChart = [];
+        $recentCampaigns = [];
+        $olderCampaigns = [];
+
+        if ($showCampaigns) {
+            $campaignsBase = DB::table('wa_campaings')
+                ->where('company_id', $company->id)
+                ->whereNull('contact_id')
+                ->where('is_bot', 0)
+                ->where('is_api', 0)
+                ->where(function ($sub) {
+                    $sub->whereNull('is_simple')->orWhere('is_simple', '!=', 1);
+                });
+
+            $campaignsTotal = (clone $campaignsBase)->count();
+            $campaignsMesTotal = (clone $campaignsBase)
+                ->whereBetween('created_at', [$startOfMonth, $endOfMonth])
+                ->count();
+            $campaignsPrevTotal = (clone $campaignsBase)
+                ->whereBetween('created_at', [$startOfPrevMonth, $endOfPrevMonth])
+                ->count();
+            $campaignsTrend = $campaignsPrevTotal > 0
+                ? round((($campaignsMesTotal - $campaignsPrevTotal) / $campaignsPrevTotal) * 100)
+                : ($campaignsMesTotal > 0 ? 100 : 0);
+
+            $campaignsActivas = (clone $campaignsBase)
+                ->where(function ($sub) {
+                    $sub->where('cron', 1)->orWhere('sending_to', '>', 0);
+                })
+                ->count();
+
+            $msgBaseQuery = function (Carbon $from, Carbon $to) use ($company) {
+                return DB::table('messages as m')
+                    ->join('wa_campaings as c', 'c.id', '=', 'm.campaign_id')
+                    ->where('m.company_id', $company->id)
+                    ->where('m.is_campign_messages', 1)
+                    ->where('c.company_id', $company->id)
+                    ->whereNull('c.contact_id')
+                    ->where('c.is_bot', 0)
+                    ->where('c.is_api', 0)
+                    ->where(function ($sub) {
+                        $sub->whereNull('c.is_simple')->orWhere('c.is_simple', '!=', 1);
+                    })
+                    ->whereBetween(
+                        DB::raw('COALESCE(m.mandado_at, m.created_at)'),
+                        [$from->format('Y-m-d 00:00:00'), $to->format('Y-m-d 23:59:59')]
+                    );
+            };
+
+            $msgMesRow = $msgBaseQuery($startOfMonth, $endOfMonth)
+                ->select(
+                    DB::raw('SUM(CASE WHEN m.status IN (2, 3) THEN 1 ELSE 0 END) as enviados'),
+                    DB::raw('SUM(CASE WHEN m.status = 4 THEN 1 ELSE 0 END) as leidos'),
+                    DB::raw('SUM(CASE WHEN m.status = 6 THEN 1 ELSE 0 END) as contestados'),
+                    DB::raw('SUM(CASE WHEN m.status = 5 THEN 1 ELSE 0 END) as errores'),
+                    DB::raw('SUM(CASE WHEN m.status IN (0, 1) THEN 1 ELSE 0 END) as pendientes')
+                )
+                ->first();
+
+            $msgsMesEnviados = (int) ($msgMesRow->enviados ?? 0);
+            $msgsMesLeidos = (int) ($msgMesRow->leidos ?? 0);
+            $msgsMesContestados = (int) ($msgMesRow->contestados ?? 0);
+            $msgsMesErrores = (int) ($msgMesRow->errores ?? 0);
+            $msgsMesPendientes = (int) ($msgMesRow->pendientes ?? 0);
+            $msgsMesTotal = $msgsMesEnviados + $msgsMesLeidos + $msgsMesContestados + $msgsMesErrores;
+
+            $msgsPrevTotal = (int) $msgBaseQuery($startOfPrevMonth, $endOfPrevMonth)
+                ->whereIn('m.status', [2, 3, 4, 5, 6])
+                ->count();
+
+            $msgsTrend = $msgsPrevTotal > 0
+                ? round((($msgsMesTotal - $msgsPrevTotal) / $msgsPrevTotal) * 100)
+                : ($msgsMesTotal > 0 ? 100 : 0);
+
+            $lecturaPct = $msgsMesTotal > 0 ? round((($msgsMesLeidos + $msgsMesContestados) / $msgsMesTotal) * 100) : 0;
+            $respuestaPct = $msgsMesTotal > 0 ? round(($msgsMesContestados / $msgsMesTotal) * 100) : 0;
+
+            $campaignsStats = [
+                'campaigns_mes_total' => $campaignsMesTotal,
+                'campaigns_total' => $campaignsTotal,
+                'campaigns_activas' => $campaignsActivas,
+                'campaigns_trend' => $campaignsTrend,
+                'msgs_mes_total' => $msgsMesTotal,
+                'msgs_mes_enviados' => $msgsMesEnviados,
+                'msgs_mes_leidos' => $msgsMesLeidos,
+                'msgs_mes_contestados' => $msgsMesContestados,
+                'msgs_mes_errores' => $msgsMesErrores,
+                'msgs_mes_pendientes' => $msgsMesPendientes,
+                'msgs_trend' => $msgsTrend,
+                'lectura_pct' => $lecturaPct,
+                'respuesta_pct' => $respuestaPct,
+            ];
+
+            $campaignTypes = CampaignType::orderBy('name', 'asc')
+                ->get(['id', 'name'])
+                ->toArray();
+
+            $initialCampaignChart = $this->buildCampaignChartPayload($company->id, '6m', $now->format('Y-m'), null, 0, (int) $now->year);
+
+            $allCampaignsRaw = DB::table('wa_campaings as c')
+                ->leftJoin('wa_campaings_tipo as t', 't.id', '=', 'c.idtipocampaña')
+                ->select(
+                    'c.id',
+                    'c.name',
+                    'c.created_at',
+                    'c.send_to',
+                    'c.sended_to',
+                    'c.delivered_to',
+                    'c.read_by',
+                    'c.contestado_por',
+                    'c.con_error',
+                    'c.sending_to',
+                    'c.cron',
+                    't.name as type_name'
+                )
+                ->where('c.company_id', $company->id)
+                ->whereNull('c.contact_id')
+                ->where('c.is_bot', 0)
+                ->where('c.is_api', 0)
+                ->where(function ($sub) {
+                    $sub->whereNull('c.is_simple')->orWhere('c.is_simple', '!=', 1);
+                })
+                ->orderByDesc('c.created_at')
+                ->orderByDesc('c.id')
+                ->get();
+
+            $mapCampaignRow = function ($c) {
+                return [
+                    'id' => (int) $c->id,
+                    'name' => trim((string) ($c->name ?: 'Sin nombre')),
+                    'type_name' => trim((string) ($c->type_name ?: 'General')),
+                    'created_at' => $c->created_at ? Carbon::parse($c->created_at)->format('d/m/Y h:i A') : '--',
+                    'created_date' => $c->created_at ? Carbon::parse($c->created_at)->format('d/m/Y') : '--',
+                    'send_to' => (int) ($c->send_to ?? 0),
+                    'sended_to' => (int) ($c->sended_to ?? 0),
+                    'read_by' => (int) ($c->read_by ?? 0),
+                    'contestado_por' => (int) ($c->contestado_por ?? 0),
+                    'con_error' => (int) ($c->con_error ?? 0),
+                    'sending_to' => (int) ($c->sending_to ?? 0),
+                    'cron' => (int) ($c->cron ?? 0),
+                ];
+            };
+
+            $recentCampaigns = $allCampaignsRaw->take(10)->map($mapCampaignRow)->values()->all();
+            $olderCampaigns = $allCampaignsRaw->skip(10)->map($mapCampaignRow)->values()->all();
+        }
 
         return [
+            'show_citas' => $showCitas,
+            'show_campaigns' => $showCampaigns,
+            'can_access_citas_menu' => $canAccessCitasMenu,
+            'can_access_campaigns_menu' => $canAccessCampaignsMenu,
+            'can_access_contacts' => $canAccessContacts,
             'bot_mode' => $botInfo,
             'unread_chats' => $unreadChatsCount,
             'contact_label' => $contactLabelPlural,
@@ -710,6 +1215,11 @@ class DashboardController extends Controller
             'default_doctor_id' => $defaultDoctorId,
             'initial_chart' => $initialChart,
             'today_appointments' => $todayAppointments,
+            'campaigns_stats' => $campaignsStats,
+            'campaign_types' => $campaignTypes,
+            'initial_campaign_chart' => $initialCampaignChart,
+            'recent_campaigns' => $recentCampaigns,
+            'older_campaigns' => $olderCampaigns,
             'current_month' => $now->format('Y-m'),
             'current_year' => (int) $now->year,
         ];

@@ -444,7 +444,7 @@ class Doctores extends Component
         $inactivosCount = $totalCount - $activosCount;
 
         return view('livewire.appointments.doctores', [
-            'doctores' => $query->orderBy('activo', 'desc')->orderBy('name', 'asc')->paginate(10),
+            'doctores' => $query->orderBy('activo', 'desc')->orderBy('name', 'asc')->paginate(config('settings.paginate', 20)),
             'canManage' => $this->canManage,
             'totalCount' => $totalCount,
             'activosCount' => $activosCount,

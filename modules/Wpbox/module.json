@@ -92,6 +92,22 @@
             "admin_only": true
         },
         {
+            "title": "Habilitar módulo de Citas",
+            "key": "module_citas_enabled",
+            "ftype": "bool",
+            "value": false,
+            "admin_only": true
+        },
+        {
+            "separator": "Configuración General",
+            "title": "Registros por página en tablas (Paginación - mínimo 5, máximo 200)",
+            "key": "company_paginate",
+            "ftype": "input",
+            "type": "number",
+            "value": "20",
+            "icon": "📄"
+        },
+        {
             "separator": "Configuración de Chat",
             "title": "Números de teléfono bloqueados (lista negra)",
             "key": "black_listed_phone_numbers",

@@ -184,7 +184,7 @@ class LogsTable extends Component
         $logs = $query
             ->orderByDesc('last_activity')
             ->orderByDesc('id')
-            ->paginate(20);
+            ->paginate(config('settings.paginate', 20));
 
         // Mapa rápido de compañía por usuario para mostrar badge en vista Admin
         $companyNamesByUserId = [];

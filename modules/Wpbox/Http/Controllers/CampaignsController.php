@@ -770,6 +770,15 @@ class CampaignsController extends Controller
 
     public function report(Campaign $campaign)
     {
+        $company = $this->getCompany();
+        if (! $company || ! $company->hasCampaignsEnabled()) {
+            abort(403, 'El módulo de campañas no está habilitado para esta compañía.');
+        }
+
+        if ((int) $campaign->company_id !== (int) $company->id) {
+            abort(403, 'No tienes acceso a esta campaña.');
+        }
+
         if (Auth::check()) {
             DB::table('logs')->insert([
                 'user_id' => Auth::id(),
@@ -795,6 +804,11 @@ class CampaignsController extends Controller
         $rows = [];
 
         foreach ($campaign->messages as $message) {
+            $contact = $message->contact;
+            if (! $contact) {
+                continue;
+            }
+
             switch ($message->status) {
                 case 0:
                     $status = 'PENDIENTE DE MANDAR';
@@ -820,8 +834,6 @@ class CampaignsController extends Controller
                 default:
                     $status = 'Desconocido';
             }
-
-            $contact = $message->contact;
 
             $row = [
                 $campaign->name,
@@ -868,12 +880,32 @@ class CampaignsController extends Controller
 
     public function reportMulti(Request $request)
     {
+        $company = $this->getCompany();
+        if (! $company || ! $company->hasCampaignsEnabled()) {
+            abort(403, 'El módulo de campañas no está habilitado para esta compañía.');
+        }
+
         $campaignIds = $request->input('campaigns', []);
-        if (empty($campaignIds)) {
+        if (! is_array($campaignIds) || empty($campaignIds)) {
             return back()->with('error', 'Selecciona al menos una campaña.');
         }
 
-        $campaigns = Campaign::with(['messages.contact', 'messages'])->whereIn('id', $campaignIds)->get();
+        $campaigns = Campaign::with(['messages.contact', 'messages'])
+            ->where('company_id', $company->id)
+            ->whereIn('id', $campaignIds)
+            ->get();
+
+        if ($campaigns->isEmpty()) {
+            return back()->with('error', 'No se encontraron campañas válidas para exportar.');
+        }
+
+        if (Auth::check()) {
+            DB::table('logs')->insert([
+                'user_id' => Auth::id(),
+                'ip_address' => request()->ip(),
+                'actividad' => 'descarga_reporte_multiple_campañas_' . $campaigns->pluck('id')->implode('_'),
+            ]);
+        }
 
         $headers = [
             'Campaña', 'Expediente', 'Nombre', 'Telefono', 'Status',
