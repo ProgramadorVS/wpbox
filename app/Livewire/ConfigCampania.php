@@ -2,15 +2,18 @@
 
 namespace App\Livewire;
 
+use Illuminate\Support\Facades\Log;
 use Livewire\Component;
 use Modules\Wpbox\Models\Campaign;
 use Modules\Wpbox\Models\Template;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 
 class ConfigCampania extends Component
 {
-    // Propiedades públicas para Campañas
+    // Pestaña activa: 'asignacion' | 'mensajes'
+    public $activeTab = 'asignacion';
+    public $search = '';
+
+    // Propiedades públicas para asignación de Mensajes de Cita
     public $selectedAgendaCampaign = null;
     public $selectedRecordatorioCampaign = null;
     public $selectedAgendaVacunaCampaign = null;
@@ -18,9 +21,6 @@ class ConfigCampania extends Component
     public $selectedCancelacionCampaign = null;
     public $selectedConfirmaCampaign = null;
     public $selectedCancelacionVacunaCampaign = null;
-
-    // Propiedad pública para la PLANTILLA directa de contacto (wa_templates)
-    public $selectedContactoTemplate = null;
 
     // Valores originales cargados en mount
     public $originalAgendaCampaign = null;
@@ -30,28 +30,118 @@ class ConfigCampania extends Component
     public $originalCancelacionCampaign = null;
     public $originalConfirmaCampaign = null;
     public $originalCancelacionVacunaCampaign = null;
-    public $originalContactoTemplate = null;
 
-    // Propiedades para mantener los valores anteriores en caso de error
+    // Estado de errores al guardar asignaciones
     public $previousValues = [];
     public $errorFields = [];
 
-    protected function getFieldMapping($field)
-    {
-        $mappings = [
-            'cita_agenda'          => ['property' => 'selectedAgendaCampaign', 'type' => 'agenda'],
-            'cita_recuerda'        => ['property' => 'selectedRecordatorioCampaign', 'type' => 'recordatorio'],
-            'cita_agenda_vacuna'   => ['property' => 'selectedAgendaVacunaCampaign', 'type' => 'agenda_vacuna'],
-            'cita_recuerda_vacuna' => ['property' => 'selectedRecordatorioVacunaCampaign', 'type' => 'recordatorio_vacuna'],
-            'cita_cancela'         => ['property' => 'selectedCancelacionCampaign', 'type' => 'cancelación'],
-            'cita_ok'              => ['property' => 'selectedConfirmaCampaign', 'type' => 'confirmación'],
-            'cita_cancela_vacuna'  => ['property' => 'selectedCancelacionVacunaCampaign', 'type' => 'cancelación_vacuna'],
-        ];
+    // Modal de edición de nombre de Mensaje de Cita
+    public $showEditModal = false;
+    public $editingId = null;
+    public $editingName = '';
+    public $editingTemplateLabel = '';
+    public $editingTemplateCategory = [];
+    public $editingBodyPreview = '';
 
-        return $mappings[$field] ?? null;
+    protected function getEventDefinitions(): array
+    {
+        return [
+            'cita_agenda' => [
+                'property' => 'selectedAgendaCampaign',
+                'label' => 'Cita Agenda',
+                'desc' => 'Se envía al agendar una consulta normal.',
+                'group' => 'normal',
+                'icon' => 'bi-calendar-plus',
+            ],
+            'cita_recuerda' => [
+                'property' => 'selectedRecordatorioCampaign',
+                'label' => 'Cita Recordatorio',
+                'desc' => 'Recordatorio automático previo a la consulta.',
+                'group' => 'normal',
+                'icon' => 'bi-bell',
+            ],
+            'cita_cancela' => [
+                'property' => 'selectedCancelacionCampaign',
+                'label' => 'Cita Cancelación',
+                'desc' => 'Aviso automático al cancelar una consulta.',
+                'group' => 'normal',
+                'icon' => 'bi-calendar-x',
+            ],
+            'cita_ok' => [
+                'property' => 'selectedConfirmaCampaign',
+                'label' => 'Cita Confirmación',
+                'desc' => 'Mensaje enviado al confirmar la asistencia.',
+                'group' => 'normal',
+                'icon' => 'bi-check2-circle',
+            ],
+            'cita_agenda_vacuna' => [
+                'property' => 'selectedAgendaVacunaCampaign',
+                'label' => 'Cita Vacuna Agenda',
+                'desc' => 'Se envía al agendar aplicación de vacuna.',
+                'group' => 'vacuna',
+                'icon' => 'bi-shield-plus',
+            ],
+            'cita_recuerda_vacuna' => [
+                'property' => 'selectedRecordatorioVacunaCampaign',
+                'label' => 'Cita Vacuna Recordatorio',
+                'desc' => 'Recordatorio automático previo a la vacuna.',
+                'group' => 'vacuna',
+                'icon' => 'bi-alarm',
+            ],
+            'cita_cancela_vacuna' => [
+                'property' => 'selectedCancelacionVacunaCampaign',
+                'label' => 'Cita Vacuna Cancelación',
+                'desc' => 'Aviso automático al cancelar una cita de vacuna.',
+                'group' => 'vacuna',
+                'icon' => 'bi-shield-x',
+            ],
+        ];
+    }
+
+    private function formatTemplateCategory(?string $category): array
+    {
+        $catUpper = strtoupper(trim((string) $category));
+
+        if ($catUpper === 'UTILITY') {
+            return [
+                'label' => 'UTILIDAD',
+                'class' => 'mc-cat-utility',
+                'icon' => 'bi-tools',
+            ];
+        }
+
+        if ($catUpper === 'MARKETING') {
+            return [
+                'label' => 'MARKETING',
+                'class' => 'mc-cat-marketing',
+                'icon' => 'bi-megaphone',
+            ];
+        }
+
+        if ($catUpper === 'AUTHENTICATION') {
+            return [
+                'label' => 'AUTENTICACIÓN',
+                'class' => 'mc-cat-auth',
+                'icon' => 'bi-shield-lock',
+            ];
+        }
+
+        return [
+            'label' => $catUpper !== '' ? $catUpper : 'SIN CATEGORÍA',
+            'class' => 'mc-cat-other',
+            'icon' => 'bi-tag',
+        ];
     }
 
     public function mount()
+    {
+        $tab = (string) request()->query('tab', 'asignacion');
+        $this->activeTab = in_array($tab, ['asignacion', 'mensajes'], true) ? $tab : 'asignacion';
+
+        $this->loadCurrentAssignments();
+    }
+
+    private function loadCurrentAssignments(): void
     {
         $this->originalAgendaCampaign = $this->selectedAgendaCampaign = Campaign::where('cita_agenda', 1)->value('id');
         $this->originalRecordatorioCampaign = $this->selectedRecordatorioCampaign = Campaign::where('cita_recuerda', 1)->value('id');
@@ -60,132 +150,83 @@ class ConfigCampania extends Component
         $this->originalCancelacionCampaign = $this->selectedCancelacionCampaign = Campaign::where('cita_cancela', 1)->value('id');
         $this->originalConfirmaCampaign = $this->selectedConfirmaCampaign = Campaign::where('cita_ok', 1)->value('id');
         $this->originalCancelacionVacunaCampaign = $this->selectedCancelacionVacunaCampaign = Campaign::where('cita_cancela_vacuna', 1)->value('id');
-
-        // Cargar la plantilla activa desde wa_templates
-        $this->originalContactoTemplate = $this->selectedContactoTemplate = Template::where('plantilla_contacto', 1)->value('id');
     }
 
-    public function getCampaignStatus($field)
+    public function setTab(string $tab): void
     {
-        return Campaign::where($field, 1)->exists() ? 'ACTIVO' : 'INACTIVO';
-    }
-
-    public function getCampaignStatusClass($field)
-    {
-        return Campaign::where($field, 1)->exists() ? 'bg-success' : 'bg-secondary';
-    }
-
-    public function getSelectedCampaignName($campaignId)
-    {
-        if (!$campaignId) return 'Seleccione Campaña';
-        return Campaign::find($campaignId)?->name ?? 'Seleccione Campaña';
-    }
-
-    // Métodos equivalentes para Plantillas (wa_templates)
-    public function getTemplateStatus($field)
-    {
-        return Template::where($field, 1)->exists() ? 'ACTIVO' : 'INACTIVO';
-    }
-
-    public function getTemplateStatusClass($field)
-    {
-        return Template::where($field, 1)->exists() ? 'bg-success' : 'bg-secondary';
-    }
-
-    public function getSelectedTemplateName($templateId)
-    {
-        if (!$templateId) return 'Seleccione Plantilla';
-        return Template::find($templateId)?->name ?? 'Seleccione Plantilla';
+        if (in_array($tab, ['asignacion', 'mensajes'], true)) {
+            $this->activeTab = $tab;
+        }
     }
 
     public function saveAll()
     {
-        if ($this->selectedAgendaCampaign !== $this->originalAgendaCampaign) {
-            $this->saveCampaignConfig('agenda', $this->selectedAgendaCampaign, 'cita_agenda');
+        $changed = false;
+
+        if ($this->selectedAgendaCampaign != $this->originalAgendaCampaign) {
+            $this->saveEventConfig($this->selectedAgendaCampaign, 'cita_agenda');
             $this->originalAgendaCampaign = $this->selectedAgendaCampaign;
+            $changed = true;
         }
-        if ($this->selectedRecordatorioCampaign !== $this->originalRecordatorioCampaign) {
-            $this->saveCampaignConfig('recordatorio', $this->selectedRecordatorioCampaign, 'cita_recuerda');
+        if ($this->selectedRecordatorioCampaign != $this->originalRecordatorioCampaign) {
+            $this->saveEventConfig($this->selectedRecordatorioCampaign, 'cita_recuerda');
             $this->originalRecordatorioCampaign = $this->selectedRecordatorioCampaign;
+            $changed = true;
         }
-        if ($this->selectedAgendaVacunaCampaign !== $this->originalAgendaVacunaCampaign) {
-            $this->saveCampaignConfig('agenda_vacuna', $this->selectedAgendaVacunaCampaign, 'cita_agenda_vacuna');
+        if ($this->selectedAgendaVacunaCampaign != $this->originalAgendaVacunaCampaign) {
+            $this->saveEventConfig($this->selectedAgendaVacunaCampaign, 'cita_agenda_vacuna');
             $this->originalAgendaVacunaCampaign = $this->selectedAgendaVacunaCampaign;
+            $changed = true;
         }
-        if ($this->selectedRecordatorioVacunaCampaign !== $this->originalRecordatorioVacunaCampaign) {
-            $this->saveCampaignConfig('recordatorio_vacuna', $this->selectedRecordatorioVacunaCampaign, 'cita_recuerda_vacuna');
+        if ($this->selectedRecordatorioVacunaCampaign != $this->originalRecordatorioVacunaCampaign) {
+            $this->saveEventConfig($this->selectedRecordatorioVacunaCampaign, 'cita_recuerda_vacuna');
             $this->originalRecordatorioVacunaCampaign = $this->selectedRecordatorioVacunaCampaign;
+            $changed = true;
         }
-        if ($this->selectedCancelacionCampaign !== $this->originalCancelacionCampaign) {
-            $this->saveCampaignConfig('cancelación', $this->selectedCancelacionCampaign, 'cita_cancela');
+        if ($this->selectedCancelacionCampaign != $this->originalCancelacionCampaign) {
+            $this->saveEventConfig($this->selectedCancelacionCampaign, 'cita_cancela');
             $this->originalCancelacionCampaign = $this->selectedCancelacionCampaign;
+            $changed = true;
         }
-        if ($this->selectedConfirmaCampaign !== $this->originalConfirmaCampaign) {
-            $this->saveCampaignConfig('confirmación', $this->selectedConfirmaCampaign, 'cita_ok');
+        if ($this->selectedConfirmaCampaign != $this->originalConfirmaCampaign) {
+            $this->saveEventConfig($this->selectedConfirmaCampaign, 'cita_ok');
             $this->originalConfirmaCampaign = $this->selectedConfirmaCampaign;
+            $changed = true;
         }
-        if ($this->selectedCancelacionVacunaCampaign !== $this->originalCancelacionVacunaCampaign) {
-            $this->saveCampaignConfig('cancelación_vacuna', $this->selectedCancelacionVacunaCampaign, 'cita_cancela_vacuna');
+        if ($this->selectedCancelacionVacunaCampaign != $this->originalCancelacionVacunaCampaign) {
+            $this->saveEventConfig($this->selectedCancelacionVacunaCampaign, 'cita_cancela_vacuna');
             $this->originalCancelacionVacunaCampaign = $this->selectedCancelacionVacunaCampaign;
+            $changed = true;
         }
 
-        // Guardar Plantilla de Contacto directa
-        if ($this->selectedContactoTemplate !== $this->originalContactoTemplate) {
-            $this->saveTemplateContactoConfig($this->selectedContactoTemplate);
-            $this->originalContactoTemplate = $this->selectedContactoTemplate;
-        }
-    }
-
-    private function saveTemplateContactoConfig($templateId)
-    {
-        try {
-            if (!$templateId) {
-                Template::where('plantilla_contacto', 1)->update(['plantilla_contacto' => 0]);
-                session()->flash('success', "Plantilla de contacto desactivada exitosamente");
-                $this->errorFields = array_diff($this->errorFields, ['plantilla_contacto']);
-                return;
-            }
-
-            $template = Template::where('id', $templateId)
-                ->where('status', 'APPROVED')
-                ->first();
-
-            if (!$template) {
-                $this->errorFields[] = 'plantilla_contacto';
-                session()->flash('error', "La plantilla seleccionada no existe o no está aprobada");
-                return;
-            }
-
-            // Desactivar cualquier otra plantilla que tuviera el flag
-            Template::where('plantilla_contacto', 1)->where('id', '!=', $templateId)->update(['plantilla_contacto' => 0]);
-
-            // Activar la plantilla seleccionada
-            $template->update(['plantilla_contacto' => 1]);
-            session()->flash('success', "Plantilla de contacto para el chat actualizada exitosamente");
-            $this->errorFields = array_diff($this->errorFields, ['plantilla_contacto']);
-
-        } catch (\Exception $e) {
-            $this->errorFields[] = 'plantilla_contacto';
-            session()->flash('error', "Error al guardar la plantilla de contacto: " . $e->getMessage());
+        if (! $changed && empty($this->errorFields)) {
+            session()->flash('success', 'No se detectaron cambios pendientes por guardar.');
+        } elseif (empty($this->errorFields)) {
+            session()->flash('success', 'Configuración de mensajes de cita guardada correctamente.');
         }
     }
 
-    private function saveCampaignConfig($type, $campaignId, $field)
+    private function saveEventConfig($campaignId, string $field): void
     {
+        $defs = $this->getEventDefinitions();
+        $meta = $defs[$field] ?? null;
+
+        if (! $meta) {
+            Log::error("Error en saveEventConfig: campo {$field} no encontrado.");
+            session()->flash('error', 'Error interno de configuración.');
+
+            return;
+        }
+
+        $propertyName = $meta['property'];
+        $label = $meta['label'];
+        $this->previousValues[$field] = $this->{$propertyName};
+
         try {
-            $mapping = $this->getFieldMapping($field);
-            if (!$mapping) {
-                Log::error("Error en saveCampaignConfig: Mapping no encontrado para el campo {$field}");
-                throw new \Exception("Error de configuración del sistema");
-            }
-
-            $propertyName = $mapping['property'];
-            $this->previousValues[$field] = $this->{$propertyName};
-
-            if (!$campaignId) {
+            if (empty($campaignId)) {
                 Campaign::where($field, 1)->update([$field => 0]);
-                session()->flash('success', "Campaña de {$type} desactivada exitosamente");
                 $this->errorFields = array_diff($this->errorFields, [$field]);
+
                 return;
             }
 
@@ -193,34 +234,30 @@ class ConfigCampania extends Component
                 ->where('is_simple', 1)
                 ->first();
 
-            if (!$campaign) {
-                $this->handleError($field, "La campaña seleccionada no existe o no es del tipo correcto");
+            if (! $campaign) {
+                $this->handleError($field, "El mensaje seleccionado para {$label} no existe o no es válido.");
+
                 return;
             }
 
             Campaign::where($field, 1)->where('id', '!=', $campaignId)->update([$field => 0]);
-
             $campaign->update([$field => 1]);
-            session()->flash('success', "Campaña de {$type} actualizada exitosamente");
-            $this->errorFields = array_diff($this->errorFields, [$field]);
 
-        } catch (\Exception $e) {
+            $this->errorFields = array_diff($this->errorFields, [$field]);
+        } catch (\Throwable $e) {
             $this->handleError($field, $e);
         }
     }
 
-    private function handleError($field, $error)
+    private function handleError(string $field, $error): void
     {
-        $mapping = $this->getFieldMapping($field);
+        $defs = $this->getEventDefinitions();
+        $meta = $defs[$field] ?? null;
 
-        if (!$mapping) {
-            Log::error("Error en handleError: Mapping no encontrado para el campo {$field}");
-            session()->flash('error', "Error interno del sistema");
-            return;
+        if ($meta) {
+            $propertyName = $meta['property'];
+            $this->{$propertyName} = $this->previousValues[$field] ?? null;
         }
-
-        $propertyName = $mapping['property'];
-        $this->{$propertyName} = $this->previousValues[$field] ?? null;
 
         $this->errorFields[] = $field;
         $this->errorFields = array_unique($this->errorFields);
@@ -229,46 +266,218 @@ class ConfigCampania extends Component
         session()->flash('error', $errorMessage);
     }
 
-    private function getReadableErrorMessage($error)
+    private function getReadableErrorMessage($error): string
     {
         if (is_string($error)) {
             if (str_contains($error, 'No se puede activar la misma campaña')) {
-                return "No se puede usar la misma campaña para múltiples funciones";
+                return 'No se puede asignar el mismo mensaje de cita a múltiples eventos a la vez.';
             }
-            return $error;
-        }
 
-        if (config('app.debug') && method_exists($error, 'getMessage')) {
-            return $error->getMessage();
+            return $error;
         }
 
         if ($error instanceof \Illuminate\Database\QueryException) {
             if (str_contains($error->getMessage(), 'Duplicate entry')) {
-                return "Ya existe una campaña configurada para este tipo";
+                return 'Ya existe un mensaje configurado para este evento.';
             }
             if (str_contains($error->getMessage(), 'Foreign key')) {
-                return "La campaña seleccionada no existe o fue eliminada";
+                return 'El mensaje seleccionado ya no existe.';
             }
-            return "Error al actualizar la base de datos";
         }
 
-        return "Ocurrió un error inesperado";
+        if (config('app.debug') && is_object($error) && method_exists($error, 'getMessage')) {
+            return $error->getMessage();
+        }
+
+        return 'Ocurrió un error al actualizar la configuración.';
+    }
+
+    public function openEditModal(int $id): void
+    {
+        $campaign = Campaign::where('id', $id)->where('is_simple', 1)->first();
+        if (! $campaign) {
+            session()->flash('error', 'No se encontró el mensaje de cita.');
+
+            return;
+        }
+
+        $tpl = $campaign->template_id
+            ? Template::withoutGlobalScopes()->find($campaign->template_id)
+            : null;
+
+        $this->editingId = $campaign->id;
+        $this->editingName = (string) $campaign->name;
+        $this->editingTemplateLabel = $tpl ? ($tpl->name.' ('.$tpl->language.')') : 'Plantilla no disponible';
+        $this->editingTemplateCategory = $this->formatTemplateCategory($tpl?->category);
+        $this->editingBodyPreview = $this->extractBodyPreview($tpl?->components);
+        $this->showEditModal = true;
+    }
+
+    public function closeEditModal(): void
+    {
+        $this->showEditModal = false;
+        $this->editingId = null;
+        $this->editingName = '';
+        $this->editingTemplateLabel = '';
+        $this->editingTemplateCategory = [];
+        $this->editingBodyPreview = '';
+        $this->resetValidation();
+    }
+
+    public function updateMessage(): void
+    {
+        $this->validate([
+            'editingName' => 'required|string|min:2|max:190',
+        ], [
+            'editingName.required' => 'El nombre del mensaje de cita es obligatorio.',
+            'editingName.min' => 'El nombre debe tener al menos 2 caracteres.',
+        ]);
+
+        $campaign = Campaign::where('id', $this->editingId)->where('is_simple', 1)->first();
+        if (! $campaign) {
+            session()->flash('error', 'No se encontró el mensaje de cita a actualizar.');
+            $this->closeEditModal();
+
+            return;
+        }
+
+        $campaign->name = trim($this->editingName);
+        $campaign->save();
+
+        $this->closeEditModal();
+        session()->flash('success', 'Nombre del mensaje de cita actualizado correctamente.');
+    }
+
+    public function deleteMessage(int $id): void
+    {
+        $campaign = Campaign::where('id', $id)->where('is_simple', 1)->first();
+        if (! $campaign) {
+            session()->flash('error', 'El mensaje de cita ya no existe.');
+
+            return;
+        }
+
+        $assignedLabels = $this->getAssignedEventLabels($campaign);
+        if (! empty($assignedLabels)) {
+            session()->flash(
+                'error',
+                'No se puede eliminar "'.$campaign->name.'" porque está asignado a: '.implode(', ', $assignedLabels).'. Desasígnalo primero en la pestaña "Asignación por Evento".'
+            );
+
+            return;
+        }
+
+        try {
+            $name = $campaign->name;
+            $campaign->delete();
+            $this->loadCurrentAssignments();
+            session()->flash('success', 'Mensaje de cita "'.$name.'" eliminado correctamente.');
+        } catch (\Throwable $e) {
+            Log::error('Error eliminando Mensaje de Cita ID '.$id.': '.$e->getMessage());
+            session()->flash('error', 'No se pudo eliminar el mensaje porque tiene registros históricos asociados.');
+        }
+    }
+
+    private function getAssignedEventLabels($campaign): array
+    {
+        $labels = [];
+        foreach ($this->getEventDefinitions() as $column => $meta) {
+            if ((int) ($campaign->{$column} ?? 0) === 1) {
+                $labels[] = $meta['label'];
+            }
+        }
+
+        return $labels;
+    }
+
+    private function extractBodyPreview($rawComponents): string
+    {
+        if (empty($rawComponents)) {
+            return '';
+        }
+
+        $comps = is_string($rawComponents) ? json_decode($rawComponents, true) : $rawComponents;
+        if (! is_array($comps)) {
+            return '';
+        }
+
+        foreach ($comps as $c) {
+            if (strtoupper((string) ($c['type'] ?? '')) === 'BODY') {
+                return trim((string) ($c['text'] ?? ''));
+            }
+        }
+
+        return '';
     }
 
     public function render()
     {
-        $campaigns = Campaign::where('is_simple', 1)
+        $allSimpleMessages = Campaign::where('is_simple', 1)
             ->orderBy('name', 'asc')
             ->get();
 
-        // Traer todas las plantillas aprobadas de wa_templates (como prueba_hola, hello_world, etc.)
-        $templates = Template::where('status', 'APPROVED')
-            ->orderBy('name', 'asc')
-            ->get();
+        $templateIds = $allSimpleMessages->pluck('template_id')->filter()->unique()->values()->all();
+        $templatesMap = ! empty($templateIds)
+            ? Template::withoutGlobalScopes()
+                ->whereIn('id', $templateIds)
+                ->get(['id', 'name', 'language', 'status', 'category', 'components'])
+                ->keyBy('id')
+            : collect();
+
+        $searchTerm = mb_strtolower(trim((string) $this->search), 'UTF-8');
+
+        $messagesList = $allSimpleMessages->map(function ($msg) use ($templatesMap) {
+            $tpl = $msg->template_id ? $templatesMap->get($msg->template_id) : null;
+            $assigned = $this->getAssignedEventLabels($msg);
+            $catInfo = $this->formatTemplateCategory($tpl?->category);
+
+            return [
+                'id' => (int) $msg->id,
+                'name' => (string) $msg->name,
+                'template_name' => $tpl ? (string) $tpl->name : 'Sin plantilla',
+                'template_lang' => $tpl ? (string) $tpl->language : '',
+                'template_status' => $tpl ? strtoupper((string) $tpl->status) : '',
+                'template_category_label' => $catInfo['label'],
+                'template_category_class' => $catInfo['class'],
+                'template_category_icon' => $catInfo['icon'],
+                'body_preview' => $this->extractBodyPreview($tpl?->components),
+                'assigned_labels' => $assigned,
+                'is_assigned' => count($assigned) > 0,
+                'created_at' => $msg->created_at ? $msg->created_at->format('d/m/Y') : '--',
+            ];
+        });
+
+        $messagesById = $messagesList->keyBy('id')->toArray();
+
+        $filteredMessages = $searchTerm !== ''
+            ? $messagesList->filter(function ($row) use ($searchTerm) {
+                return str_contains(mb_strtolower($row['name'], 'UTF-8'), $searchTerm)
+                    || str_contains(mb_strtolower($row['template_name'], 'UTF-8'), $searchTerm)
+                    || str_contains(mb_strtolower($row['template_category_label'], 'UTF-8'), $searchTerm)
+                    || str_contains(mb_strtolower($row['body_preview'], 'UTF-8'), $searchTerm);
+            })->values()
+            : $messagesList->values();
+
+        $eventDefs = $this->getEventDefinitions();
+        $activeEventsCount = 0;
+        foreach ($eventDefs as $col => $meta) {
+            if (! empty($this->{$meta['property']})) {
+                $activeEventsCount++;
+            }
+        }
+
+        $unassignedMessagesCount = $messagesList->where('is_assigned', false)->count();
 
         return view('livewire.config-campania', [
-            'campaigns' => $campaigns,
-            'templates' => $templates,
+            'campaigns' => $allSimpleMessages,
+            'messagesById' => $messagesById,
+            'messagesList' => $filteredMessages,
+            'totalMessagesCount' => $allSimpleMessages->count(),
+            'activeEventsCount' => $activeEventsCount,
+            'totalEventsCount' => count($eventDefs),
+            'unassignedMessagesCount' => $unassignedMessagesCount,
+            'normalEvents' => array_filter($eventDefs, fn ($d) => $d['group'] === 'normal'),
+            'vacunaEvents' => array_filter($eventDefs, fn ($d) => $d['group'] === 'vacuna'),
         ]);
     }
 }

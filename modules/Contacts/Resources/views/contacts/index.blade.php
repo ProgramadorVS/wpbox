@@ -75,7 +75,7 @@
     .ct-search-wrap {
         position: relative;
         flex: 1;
-        min-width: 220px;
+        min-width: 200px;
     }
 
     .ct-search-input {
@@ -194,6 +194,18 @@
         background-color: #f8fafc;
     }
 
+    /* Fila completa rojo bajito para contactos inactivos */
+    .ct-table tbody tr.ct-row-inactive,
+    .ct-table tbody tr.ct-row-inactive td {
+        background-color: #fef2f2 !important;
+        border-bottom-color: #fecaca !important;
+    }
+
+    .ct-table tbody tr.ct-row-inactive:hover,
+    .ct-table tbody tr.ct-row-inactive:hover td {
+        background-color: #fee2e2 !important;
+    }
+
     .ct-table tbody td {
         padding: 11px 14px;
         vertical-align: middle;
@@ -213,6 +225,10 @@
         align-items: center;
         justify-content: center;
         flex-shrink: 0;
+    }
+
+    .ct-avatar.inactive {
+        background: linear-gradient(135deg, #dc2626 0%, #ef4444 100%);
     }
 
     .ct-name-link {
@@ -237,12 +253,28 @@
         background: #f1f5f9;
         color: #475569;
         margin-top: 2px;
+        margin-right: 4px;
     }
 
     .ct-exp-badge.primera-vez {
         background: #fefce8;
         color: #854d0e;
         border: 1px solid #fde047;
+    }
+
+    .ct-status-badge {
+        display: inline-block;
+        padding: 2px 8px;
+        border-radius: 6px;
+        font-size: 0.68rem;
+        font-weight: 700;
+        margin-top: 2px;
+    }
+
+    .ct-status-badge.inactive {
+        background: #fee2e2;
+        color: #991b1b;
+        border: 1px solid #fca5a5;
     }
 
     .ct-group-chip {
@@ -287,6 +319,8 @@
     .ct-icon-btn.view:hover { background: #eff6ff; border-color: #bfdbfe; color: #2563eb; }
     .ct-icon-btn.chat:hover { background: #ecfdf5; border-color: #a7f3d0; color: #059669; }
     .ct-icon-btn.edit:hover { background: #fefce8; border-color: #fde047; color: #b45309; }
+    .ct-icon-btn.toggle-off:hover { background: #fff7ed; border-color: #fed7aa; color: #c2410c; }
+    .ct-icon-btn.toggle-on:hover { background: #ecfdf5; border-color: #a7f3d0; color: #059669; }
     .ct-icon-btn.del:hover { background: #fef2f2; border-color: #fecaca; color: #dc2626; }
 
     /* Lista Táctil Móvil estilo App Nativa */
@@ -310,12 +344,21 @@
         -webkit-tap-highlight-color: rgba(0, 168, 132, 0.12);
     }
 
+    .ct-mobile-item.inactive {
+        background-color: #fef2f2 !important;
+        border-bottom-color: #fecaca !important;
+    }
+
     .ct-mobile-item:last-child {
         border-bottom: none;
     }
 
     .ct-mobile-item:active {
         background: #f1f5f9;
+    }
+
+    .ct-mobile-item.inactive:active {
+        background-color: #fee2e2 !important;
     }
 
     .ct-mobile-title {
@@ -550,12 +593,10 @@
         flex-shrink: 0;
     }
 
-    /* Asegurar que SweetAlert2 quede siempre por encima de la ficha */
     .swal2-container {
         z-index: 2000 !important;
     }
 
-    /* Ajustes Móvil (< 768px) */
     @media (max-width: 767.98px) {
         .ct-filter-card {
             padding: 12px;
@@ -606,10 +647,21 @@
     $canOpenChat = !auth()->user()->hasRole('client') && auth()->user()->hasAgentMenuAccess('chat');
     $syncExternal = !empty($setup['sync_external_contacts']);
     $agentEnable = ($setup['agent_enable'] ?? 'false') == 'true';
+    $estadoActual = $setup['estado_actual'] ?? 'activos';
     $contactLabelSingular = $setup['companyLabels']['contact_singular'] ?? 'Paciente';
     $responsableLabel = $setup['companyLabels']['responsable_singular'] ?? 'Doctor';
     $contactsJsonMap = [];
 @endphp
+
+@if($errors->any())
+    <div class="alert alert-danger alert-dismissible fade show" role="alert">
+        <i class="bi bi-exclamation-triangle-fill mr-1"></i>
+        {{ $errors->first() }}
+        <button type="button" class="close" data-dismiss="alert" aria-label="Close">
+            <span aria-hidden="true">&times;</span>
+        </button>
+    </div>
+@endif
 
 <!-- Modales de Acciones Masivas -->
 <div class="modal fade" id="move-to-group-modal" tabindex="-1" role="dialog" aria-labelledby="moveToGroupModalLabel" aria-hidden="true">
@@ -735,10 +787,10 @@
     </div>
 </div>
 
-<!-- Barra de Búsqueda y Filtros (Siempre visible en PC y Móvil) -->
+<!-- Barra de Búsqueda y Filtros -->
 <form method="GET" action="{{ route('contacts.index') }}" id="contacts-filter-form" class="ct-filter-card">
     <div class="row align-items-end">
-        <div class="col-12 col-md-5 mb-2 mb-md-0">
+        <div class="col-12 col-md-4 mb-2 mb-md-0">
             <label for="contacts-search-q" class="text-xs font-weight-bold text-uppercase text-muted mb-1 d-block">
                 Buscar {{ $contactLabelSingular }} (Nombre, Expediente o Teléfono)
             </label>
@@ -759,7 +811,18 @@
             </div>
         </div>
 
-        <div class="col-12 {{ $agentEnable ? 'col-md-3' : 'col-md-4' }} mb-2 mb-md-0">
+        <div class="col-6 col-md-2 mb-2 mb-md-0">
+            <label for="filter-estado" class="text-xs font-weight-bold text-uppercase text-muted mb-1 d-block">
+                Estado
+            </label>
+            <select name="estado" id="filter-estado" class="form-control ct-filter-select">
+                <option value="activos" {{ $estadoActual === 'activos' ? 'selected' : '' }}>Activos</option>
+                <option value="inactivos" {{ $estadoActual === 'inactivos' ? 'selected' : '' }}>Inactivos</option>
+                <option value="todos" {{ $estadoActual === 'todos' ? 'selected' : '' }}>Todos</option>
+            </select>
+        </div>
+
+        <div class="col-6 {{ $agentEnable ? 'col-md-2' : 'col-md-3' }} mb-2 mb-md-0">
             <label for="filter-group" class="text-xs font-weight-bold text-uppercase text-muted mb-1 d-block">
                 {{ __('Groups') }}
             </label>
@@ -808,7 +871,7 @@
     </div>
 </form>
 
-<!-- Barra de Acciones Masivas (visible al seleccionar checkboxes en PC) -->
+<!-- Barra de Acciones Masivas -->
 <div class="ct-bulk-bar" id="bulk-action-button">
     <span id="selected-count" class="font-weight-bold text-dark" style="font-size: 0.85rem;"></span>
     <div class="btn-group">
@@ -882,10 +945,12 @@
 
             $isPrimeraVez = strtoupper(trim((string) $item->expediente)) === 'PRIMERA VEZ' || (int) ($item->esprimeravez ?? 0) === 1;
             $canEditDelete = !$syncExternal || $isPrimeraVez;
+            $isInactive = (int) ($item->borrado ?? 0) === 1;
 
             $contactsJsonMap[$item->id] = [
                 'id' => $item->id,
                 'name' => $item->name,
+                'borrado' => $isInactive ? 1 : 0,
                 'expediente' => $item->expediente ?: 'Sin expediente',
                 'phone_full' => (string) $item->phone,
                 'phone' => $phone10,
@@ -900,6 +965,7 @@
                 'chat_url' => $canOpenChat ? route('chat.index', ['contact_id' => $item->id]) : null,
                 'edit_url' => $canEditDelete ? route('contacts.edit', ['contact' => $item->id]) : null,
                 'delete_url' => $canEditDelete ? route('contacts.delete', ['contact' => $item->id]) : null,
+                'toggle_status_url' => route('contacts.toggleStatus', ['contact' => $item->id]),
             ];
         }
     @endphp
@@ -936,18 +1002,22 @@
                             $citasCount = count($item->appointments);
                             $isPrimeraVez = strtoupper(trim((string) $item->expediente)) === 'PRIMERA VEZ' || (int) ($item->esprimeravez ?? 0) === 1;
                             $canEditDelete = !$syncExternal || $isPrimeraVez;
+                            $isInactive = (int) ($item->borrado ?? 0) === 1;
 
-                            echo '<tr>';
+                            echo '<tr class="' . ($isInactive ? 'ct-row-inactive' : '') . '" style="' . ($isInactive ? 'background-color: #fef2f2;' : '') . '">';
                             echo '<td class="text-center"><input type="checkbox" class="select-item" value="' . e($item->id) . '"></td>';
                             echo '<td class="text-center text-muted font-weight-bold">' . $num . '</td>';
 
                             echo '<td>';
                             echo '<div class="d-flex align-items-center" style="gap: 10px;">';
-                            echo '<span class="ct-avatar">' . e($initials) . '</span>';
+                            echo '<span class="ct-avatar ' . ($isInactive ? 'inactive' : '') . '">' . e($initials) . '</span>';
                             echo '<div>';
                             echo '<a href="#" class="ct-name-link js-open-contact-detail" data-contact-id="' . e($item->id) . '">' . e($item->name) . '</a>';
                             if (!empty($item->expediente)) {
                                 echo '<span class="ct-exp-badge ' . ($isPrimeraVez ? 'primera-vez' : '') . '">Exp: ' . e($item->expediente) . '</span>';
+                            }
+                            if ($isInactive) {
+                                echo '<span class="ct-status-badge inactive">INACTIVO</span>';
                             }
                             echo '</div>';
                             echo '</div>';
@@ -958,7 +1028,7 @@
                             echo '<td>';
                             if (count($item->groups) > 0) {
                                 foreach ($item->groups as $group) {
-                                    echo '<a href="' . route('contacts.index', ['group' => $group->id]) . '" class="ct-group-chip">' . e($group->name) . '</a>';
+                                    echo '<a href="' . route('contacts.index', ['group' => $group->id, 'estado' => $estadoActual]) . '" class="ct-group-chip">' . e($group->name) . '</a>';
                                 }
                             } else {
                                 echo '<span class="text-muted text-xs">Sin grupo</span>';
@@ -985,6 +1055,15 @@
 
                             if ($canEditDelete) {
                                 echo '<a href="' . route('contacts.edit', ['contact' => $item->id]) . '" class="ct-icon-btn edit mr-1" title="Editar"><i class="bi bi-pencil"></i></a>';
+                            }
+
+                            if ($isInactive) {
+                                echo '<a href="#" class="ct-icon-btn toggle-on mr-1 toggle-status-registro" data-id="' . e($item->id) . '" data-borrado="1" data-url="' . route('contacts.toggleStatus', ['contact' => $item->id]) . '" title="Reactivar contacto"><i class="bi bi-person-check"></i></a>';
+                            } else {
+                                echo '<a href="#" class="ct-icon-btn toggle-off mr-1 toggle-status-registro" data-id="' . e($item->id) . '" data-borrado="0" data-url="' . route('contacts.toggleStatus', ['contact' => $item->id]) . '" title="Inactivar contacto"><i class="bi bi-person-slash"></i></a>';
+                            }
+
+                            if ($canEditDelete) {
                                 echo '<a href="#" class="ct-icon-btn del eliminar-registro" data-id="' . e($item->id) . '" data-url="' . route('contacts.delete', ['contact' => $item->id]) . '" title="Eliminar"><i class="bi bi-trash"></i></a>';
                             }
                             echo '</td>';
@@ -1005,10 +1084,15 @@
                 $num = $pageOffset + $rowIndex;
                 $phone10 = strlen((string) $item->phone) > 3 ? substr((string) $item->phone, 3) : (string) $item->phone;
                 $citasCount = count($item->appointments);
+                $isInactive = (int) ($item->borrado ?? 0) === 1;
 
-                echo '<div class="ct-mobile-item js-open-contact-detail" data-contact-id="' . e($item->id) . '">';
+                echo '<div class="ct-mobile-item ' . ($isInactive ? 'inactive' : '') . ' js-open-contact-detail" style="' . ($isInactive ? 'background-color: #fef2f2;' : '') . '" data-contact-id="' . e($item->id) . '">';
                 echo '<div style="min-width: 0; flex: 1;">';
-                echo '<div class="ct-mobile-title">' . $num . '.- ' . e($item->name) . '</div>';
+                echo '<div class="ct-mobile-title">' . $num . '.- ' . e($item->name);
+                if ($isInactive) {
+                    echo ' <span class="ct-status-badge inactive">INACTIVO</span>';
+                }
+                echo '</div>';
                 echo '<div class="ct-mobile-meta">';
                 if (!empty($item->expediente)) {
                     echo '<span><i class="bi bi-folder2"></i> ' . e($item->expediente) . '</span>';
@@ -1034,7 +1118,7 @@
         <h4 class="mt-2 mb-1">{{ __('crud.no_items', ['items' => $setup['item_names'] ?? 'contactos']) }}</h4>
         @if($setup['parameters'])
             <a href="{{ route('contacts.index') }}" class="ct-btn ct-btn-soft mt-2">
-                <i class="bi bi-arrow-counterclockwise"></i> Ver todos los contactos
+                <i class="bi bi-arrow-counterclockwise"></i> Ver contactos activos
             </a>
         @endif
     </div>
@@ -1054,11 +1138,15 @@
         </div>
 
         <div class="ct-detail-body">
-            <!-- Tarjeta de Datos Principales -->
             <div class="ct-info-panel">
                 <div class="ct-field-block">
                     <div class="ct-field-label">Nombre del {{ $contactLabelSingular }}</div>
                     <div class="ct-field-value font-weight-bold" id="ctDetailName"></div>
+                </div>
+
+                <div class="ct-field-block">
+                    <div class="ct-field-label">Estado</div>
+                    <div class="ct-field-value" id="ctDetailStatus"></div>
                 </div>
 
                 <div class="ct-field-block">
@@ -1101,9 +1189,8 @@
                 <div id="ctDetailCustomFields"></div>
             </div>
 
-            <!-- Historial de Citas en Acordeón (+ / -) -->
             <div class="ct-section-title">
-                <span>Consultas / Citas</span>
+                <span>Citas</span>
                 <span class="badge badge-success" id="ctDetailCitasCount">0</span>
             </div>
             <div id="ctDetailAppointments"></div>

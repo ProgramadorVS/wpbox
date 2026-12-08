@@ -27,8 +27,10 @@
             class="wa-tool-btn"
             @click="sendDefaultContactTemplate"
             :disabled="sendingTemplate"
-            title="Tiempo expirado: Enviar plantilla de saludo para reabrir conversación"
-            style="font-size: 1.15rem;"
+            :title="hasContactTemplate ? 'Tiempo expirado: Enviar plantilla de saludo para reabrir conversación' : 'Requiere configurar plantilla de primera conversación'"
+            :style="hasContactTemplate
+                ? 'font-size: 1.15rem;'
+                : 'font-size: 1.15rem; background-color: #fee2e2; border: 1px solid #ef4444; color: #dc2626; border-radius: 50%;'"
         >
             <span v-if="!sendingTemplate">👋</span>
             <span v-else>⏳</span>

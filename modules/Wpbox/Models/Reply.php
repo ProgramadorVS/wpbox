@@ -2,283 +2,200 @@
 
 namespace Modules\Wpbox\Models;
 
-use Illuminate\Database\Eloquent\Model;
 use App\Scopes\CompanyScope;
-use Illuminate\Support\Facades\Log;
+use Illuminate\Database\Eloquent\Model;
 
 class Reply extends Model
 {
-   // use SoftDeletes;
-    
     protected $table = 'replies';
     public $guarded = [];
 
+    private function normalizeText(?string $value): string
+    {
+        $clean = preg_replace('/\s+/u', ' ', trim((string) $value));
 
-public function shouldWeUseIt($receivedMessage, Contact $contact)
-{
-    // Check if enabled_bot is false and return false if so
-    if (!$contact->enabled_bot) {
+        return mb_strtolower($clean, 'UTF-8');
+    }
+
+    private function saveCampaignResponse(Contact $contact, string $originalMessage): void
+    {
+        $mensajeCampania = Message::withoutGlobalScopes()
+            ->where('company_id', $contact->company_id)
+            ->where('contact_id', $contact->id)
+            ->where('is_campign_messages', 1)
+            ->where('is_message_by_contact', 0)
+            ->orderByDesc('id')
+            ->first();
+
+        if (! $mensajeCampania) {
+            return;
+        }
+
+        $mensajeCampania->respuesta = trim($originalMessage);
+        $mensajeCampania->status = 6; // Contestado
+        $mensajeCampania->save();
+
+        if ($mensajeCampania->campaign_id) {
+            $contestadoPor = Message::withoutGlobalScopes()
+                ->where('campaign_id', $mensajeCampania->campaign_id)
+                ->where('is_campign_messages', 1)
+                ->where('status', 6)
+                ->distinct('contact_id')
+                ->count('contact_id');
+
+            Campaign::withoutGlobalScopes()
+                ->where('id', $mensajeCampania->campaign_id)
+                ->update(['contestado_por' => $contestadoPor]);
+        }
+    }
+
+    private function replaceVariables(?string $content, Contact $contact): string
+    {
+        if ($content === null || trim($content) === '') {
+            return '';
+        }
+
+        $text = $content;
+        $pattern = '/{{\s*([^}]+)\s*}}/';
+        preg_match_all($pattern, $text, $matches);
+
+        foreach ($matches[1] as $variable) {
+            if ($variable === 'name') {
+                $val = (string) $contact->name;
+            } elseif ($variable === 'phone') {
+                $val = (string) $contact->phone;
+            } else {
+                $field = $contact->fields->where('name', $variable)->first();
+                $val = $field ? (string) ($field->pivot->value ?? '') : '';
+            }
+
+            $text = str_replace('{{'.$variable.'}}', $val, $text);
+        }
+
+        return $text;
+    }
+
+    public function shouldWeUseIt($receivedMessage, Contact $contact)
+    {
+        if (! $contact->enabled_bot) {
+            return false;
+        }
+
+        if ((int) ($this->active ?? 1) !== 1) {
+            return false;
+        }
+
+        $originalReceived = trim((string) $receivedMessage);
+        $normalizedReceived = $this->normalizeText($originalReceived);
+        $shouldWeUseIt = false;
+
+        $today = now()->toDateString();
+        $messagesToday = $contact->messages()
+            ->whereDate('created_at', $today)
+            ->where('is_message_by_contact', 1)
+            ->get();
+        $existsToday = $messagesToday->count() > 1;
+
+        // 1: quick reply | 2: exact match (con comas) | 3: contains (con comas)
+        // 4: exact match + guarda respuesta (frase completa, sin dividir por comas) | 5: bienvenida
+        if ((int) $this->type === 5 && ! $existsToday) {
+            $shouldWeUseIt = true;
+        } elseif ((int) $this->type === 4) {
+            $normalizedTrigger = $this->normalizeText($this->trigger);
+            if ($normalizedTrigger !== '' && $normalizedReceived === $normalizedTrigger) {
+                $shouldWeUseIt = true;
+                $this->saveCampaignResponse($contact, $originalReceived);
+            }
+        } else {
+            $rawTriggers = strpos((string) $this->trigger, ',') !== false
+                ? explode(',', (string) $this->trigger)
+                : [(string) $this->trigger];
+
+            foreach ($rawTriggers as $rawTrigger) {
+                $normalizedTrigger = $this->normalizeText($rawTrigger);
+                if ($normalizedTrigger === '') {
+                    continue;
+                }
+
+                if ((int) $this->type === 2 && $normalizedReceived === $normalizedTrigger) {
+                    $shouldWeUseIt = true;
+                    break;
+                }
+
+                if ((int) $this->type === 3 && mb_stripos($normalizedReceived, $normalizedTrigger, 0, 'UTF-8') !== false) {
+                    $shouldWeUseIt = true;
+                    break;
+                }
+            }
+        }
+
+        if ($shouldWeUseIt === true) {
+            $this->increment('used', 1);
+            $this->update();
+
+            $this->text = $this->replaceVariables($this->text, $contact);
+            $this->header = $this->replaceVariables($this->header, $contact);
+
+            $contact->sendReply($this);
+
+            try {
+                if ($this->next_reply_id) {
+                    $nextReply = Reply::where('active', 1)->find($this->next_reply_id);
+                    if ($nextReply) {
+                        $nextReply->sendTheReply($originalReceived, $contact);
+                    }
+                }
+            } catch (\Throwable $th) {
+            }
+
+            return true;
+        }
+
         return false;
     }
 
-    $receivedMessage = " " . strtolower($receivedMessage);
-    $shouldWeUseIt = false;
-
-    //Check if this type is a welcome bot, and if this is contact first message
- 
-
-    // si es mensaje de bienvenida y es el primer mensaje del contacto del dia
-
-            $today = now()->toDateString();
-            $messagesToday = $contact->messages()
-                ->whereDate('created_at', $today)
-                ->where('is_message_by_contact', 1)
-                ->get();
-            $existsToday = $messagesToday->count() > 1;
-
-       //     Log::info('Depuración shouldWeUseIt', [
-       //         'type' => $this->type ,
-       //         'today' => $today,
-       //         'messagesTodayCount' => $messagesToday->count(),
-       //         'existsToday' => $existsToday,
-       //         'contact_id' => $contact->id,
-       //     ]); 
-
-//1 quick
-//2 exact match
-// 3 contains   
-// 4 es que contesta exact
-// 5 es bienvenida
-
-    if ( $this->type == 5 && !$existsToday) {
-  //  Log::info('Entra a Bienvenida', ['INFO' => "Entra"]);
-    $shouldWeUseIt = true;
-}
-
-   else {
-       //  Log::info('NO Entra a Bienvenida', ['INFO' => "NO entra"]);  
-        //Check based on the trigger
-        // Store the value of $this->trigger in a new variable
-        $triggerValues = $this->trigger;
-
-        // Convert $triggerValues into an array if it contains commas
-        if (strpos($triggerValues, ',') !== false) {
-            $triggerValues = explode(',', $triggerValues);
+    public function sendTheReply($receivedMessage, Contact $contact)
+    {
+        if ((int) ($this->active ?? 1) !== 1) {
+            return false;
         }
 
-        //Check if we can use this reply
-        if (is_array($triggerValues)) {
-            foreach ($triggerValues as $trigger) {
-                if ($this->type == 2) {
-
-					$trigger = " " . strtolower($trigger); //Brij Mohan Negi Update																   
-                    // Exact match
-                   if ($receivedMessage == $trigger) {
-                        $shouldWeUseIt = true;
-                        break; // exit the loop once a match is found
-                    }
-                } else if ($this->type == 3) {
-                    // Contains
-                    if (stripos($receivedMessage, $trigger) !== false) {
-                        $shouldWeUseIt = true;
-                        break; // exit the loop once a match is found
-                    }
-                } else if ($this->type == 4) {
-                    // Type 4: Exact match + guarda respuesta
-                    if ($receivedMessage == $trigger) {
-                        $shouldWeUseIt = true;
-                        // Guarda la respuesta en el último mensaje de campaña enviado a este contacto y le pongo 6 de contestado
-                        $mensajeCampania = \Modules\Wpbox\Models\Message::where('contact_id', $contact->id)
-                            ->where('is_campign_messages', 1)
-                            ->where('is_message_by_contact', 0)
-                            ->orderByDesc('id')
-                            ->first();
-                        if ($mensajeCampania) {
-                            $mensajeCampania->respuesta = trim($receivedMessage);
-                            $mensajeCampania->status = 6; // contestado
-                            $mensajeCampania->save();
-                        }
-                        break; // exit the loop once a match is found
-                    }
-                }
-            }
-        } else {
-            //Doesn't contain commas
-				 $triggerValues = " " . strtolower($triggerValues); //Brij Mohan Ne																		   
-            if ($this->type == 2) {
-                // Exact match
-                  if ($receivedMessage == $triggerValues) {
-                    $shouldWeUseIt = true;
-                }
-            } else if ($this->type == 3) {
-                // Contains
-                if (stripos($receivedMessage, $triggerValues) !== false) {
-                    $shouldWeUseIt = true;
-                }
-            } else if ($this->type == 4) {
-                // Type 4: Exact Match + guarda respuesta
-                if ($receivedMessage == $triggerValues) {
-                    $shouldWeUseIt = true;
-                    $mensajeCampania = \Modules\Wpbox\Models\Message::where('contact_id', $contact->id)
-                        ->where('is_campign_messages', 1)
-                        ->where('is_message_by_contact', 0)
-                        ->orderByDesc('id')
-                        ->first();
-                           // Guarda la respuesta en el último mensaje de campaña enviado a este contacto y le pongo 6 de contestado
-                    if ($mensajeCampania) {
-                        $mensajeCampania->respuesta = trim($receivedMessage);
-                         $mensajeCampania->status = 6; // contestado
-                        $mensajeCampania->save();
-                    }
-                }
-            }
-        }
-    }
-
-    //Change message // SI ENCONTRO UN BOT
-    if ($shouldWeUseIt == true) {
         $this->increment('used', 1);
         $this->update();
 
-        //Change the values in the  $this->text
-        $pattern = '/{{\s*([^}]+)\s*}}/';
-        preg_match_all($pattern, $this->text, $matches);
-        $variables = $matches[1];
-        foreach ($variables as $key => $variable) {
-            if ($variable == "name") {
-                $this->text = str_replace("{{" . $variable . "}}", $contact->name, $this->text);
-            } else if ($variable == "phone") {
-                $this->text = str_replace("{{" . $variable . "}}", $contact->phone, $this->text);
-            } else {
-                //Field
-                $val = $contact->fields->where('name', $variable)->first()->pivot->value;
-                $this->text = str_replace("{{" . $variable . "}}", $val, $this->text);
-            }
-        }
-
-        //Change the values in the  $this->header
-        $pattern = '/{{\s*([^}]+)\s*}}/';
-        preg_match_all($pattern, $this->header, $matches);
-        $variables = $matches[1];
-        foreach ($variables as $key => $variable) {
-            if ($variable == "name") {
-                $this->header = str_replace("{{" . $variable . "}}", $contact->name, $this->header);
-            } else if ($variable == "phone") {
-                $this->header = str_replace("{{" . $variable . "}}", $contact->phone, $this->header);
-            } else {
-                //Field
-                $val = $contact->fields->where('name', $variable)->first()->pivot->value;
-                $this->header = str_replace("{{" . $variable . "}}", $val, $this->header);
-            }
-        }
-											  
-							 
+        $this->text = $this->replaceVariables($this->text, $contact);
+        $this->header = $this->replaceVariables($this->header, $contact);
 
         $contact->sendReply($this);
 
-        
-             try {
-               //Check if this reply has a next reply
-                if($this->next_reply_id){
-                  //  Log::info("next_reply_id: ".$this->next_reply_id);
-                    $nextReply = Reply::find($this->next_reply_id);
-                    $nextReply->sendTheReply($receivedMessage,$contact);
+        try {
+            if ($this->next_reply_id) {
+                $nextReply = Reply::where('active', 1)->find($this->next_reply_id);
+                if ($nextReply) {
+                    $nextReply->sendTheReply($receivedMessage, $contact);
                 }
-            } catch (\Throwable $th) {
-                //throw $th;
-               // Log::info($th);
             }
+        } catch (\Throwable $th) {
+        }
 
         return true;
-				 
-					
-    } else {
-        // AQUI SE METE SI NO RESPONDE EL BOT
-        return false;
     }
-}
 
-																								 
-public function sendTheReply($receivedMessage,Contact $contact){
-     //   Log::info("Let's send the reply");
-        $this->increment('used', 1);
-            $this->update();
-
-            //Change the values in the  $this->text
-            $pattern = '/{{\s*([^}]+)\s*}}/';
-            preg_match_all($pattern, $this->text, $matches);
-            $variables = $matches[1];
-            foreach ($variables as $key => $variable) {
-                if($variable=="name"){
-                    $this->text=str_replace("{{".$variable."}}",$contact->name,$this->text);
-                }else if($variable=="phone"){
-                    $this->text=str_replace("{{".$variable."}}",$contact->phone,$this->text);
-                }else{
-                    //Field
-                    $val=$contact->fields->where('name',$variable)->first()->pivot->value;
-                    $this->text=str_replace("{{".$variable."}}",$val,$this->text);
-                }
-            }
-
-            //Change the values in the  $this->header
-            $pattern = '/{{\s*([^}]+)\s*}}/';
-            preg_match_all($pattern, $this->header, $matches);
-            $variables = $matches[1];
-            foreach ($variables as $key => $variable) {
-                if($variable=="name"){
-                    $this->header=str_replace("{{".$variable."}}",$contact->name,$this->header);
-                }else if($variable=="phone"){
-                    $this->header=str_replace("{{".$variable."}}",$contact->phone,$this->header);
-                }else{
-                    //Field
-                    $val=$contact->fields->where('name',$variable)->first()->pivot->value;
-                    $this->header=str_replace("{{".$variable."}}",$val,$this->header);
-                }
-            }
-          //  Log::info("Let's check if this reply has a next reply  before sending it");
-            
-            $contact->sendReply($this);
-
-         //   Log::info("Let's check if this reply has a next reply");
-            try {
-               //Check if this reply has a next reply
-                if($this->next_reply_id){
-                  //  Log::info("next_reply_id: ".$this->next_reply_id);
-                    $nextReply = Reply::find($this->next_reply_id);
-                    $nextReply->sendTheReply($receivedMessage,$contact);
-                }
-            } catch (\Throwable $th) {
-                //throw $th;
-              //  Log::info($th);
-            }
-
-										   
-            return true;
- 
-    }					  
-						   
-																						  
-
-    // funcion para mandar template de aviso de mensaje cuando no encontro el Flow
-    public function MensajeAviso($receivedMessage,Contact $contact){
-													 
-
+    public function MensajeAviso($receivedMessage, Contact $contact)
+    {
         $contact->sendReplyAviso($contact);
-        return true;  
- 
-}
 
+        return true;
+    }
 
-
-
-
-    protected static function booted(){
+    protected static function booted()
+    {
         static::addGlobalScope(new CompanyScope);
 
-        static::creating(function ($model){
-           $company_id=session('company_id',null);
-            if($company_id){
-                $model->company_id=$company_id;
+        static::creating(function ($model) {
+            $company_id = session('company_id', null);
+            if ($company_id) {
+                $model->company_id = $company_id;
             }
         });
     }

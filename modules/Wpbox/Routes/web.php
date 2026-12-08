@@ -59,7 +59,8 @@ Route::group([
         Route::get('whatsapp/setup', 'DashboardController@setup')->name('whatsapp.setup');
         Route::post('whatsapp/setup', 'DashboardController@savesetup')->name('whatsapp.store');
 
-        // Reportes de campañas (accesibles desde Dashboard si la compañía tiene Campañas activas)
+        // Detalle y reportes de campañas (accesibles desde Dashboard si la compañía tiene Campañas activas)
+        Route::get('campaigns/{campaign}/show', 'CampaignsController@show')->name('campaigns.show');
         Route::get('campaigns/report/{campaign}', 'CampaignsController@report')->name('campaigns.report');
         Route::get('campaigns/report-multi', 'CampaignsController@reportMulti')->name('campaigns.reportMulti');
 
@@ -67,7 +68,6 @@ Route::group([
         Route::middleware('agent.menu:campaigns')->group(function () {
             // Campaigns
             Route::get('campaigns', 'CampaignsController@index')->name('campaigns.index');
-            Route::get('campaigns/{campaign}/show', 'CampaignsController@show')->name('campaigns.show');
             Route::get('campaigns/create', 'CampaignsController@create')->name('campaigns.create');
             Route::post('campaigns', 'CampaignsController@store')->name('campaigns.store');
             Route::put('campaigns/{campaign}', 'CampaignsController@update')->name('campaigns.update');
@@ -112,6 +112,7 @@ Route::group([
         Route::get('replies/create', 'RepliesController@create')->name('replies.create');
         Route::post('replies', 'RepliesController@store')->name('replies.store');
         Route::put('replies/{reply}', 'RepliesController@update')->name('replies.update');
+        Route::get('replies/toggle/{reply}', 'RepliesController@toggleStatus')->name('replies.toggle');
         Route::get('replies/del/{reply}', 'RepliesController@destroy')->name('replies.delete');
 
         // API
@@ -120,6 +121,7 @@ Route::group([
             Route::get('campaings/apis', 'APIController@index')->name('wpbox.api.index');
             Route::get('info', 'APIController@info')->name('api.info');
             Route::get('dashboard/chart-data', 'DashboardController@chartData')->name('wpbox.dashboard.chart_data');
+            Route::get('dashboard/campaigns-live', 'DashboardController@campaignsLive')->name('wpbox.dashboard.campaigns_live');
 
             Route::middleware('agent.menu:chat')->group(function () {
                 Route::get('chats/{lastmessagetime}', 'ChatController@chatlist');

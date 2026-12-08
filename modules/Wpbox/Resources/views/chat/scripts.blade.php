@@ -277,6 +277,7 @@
                 grupos: @json($grupos),
                 currentUserID: "{{ auth()->user()->id }}",
                 initialContactId: @json($initialContactId ?? null),
+                hasContactTemplate: @json($hasContactTemplate ?? false),
 
                 activeChat: {},
                 selectedPatientId: null,
@@ -461,6 +462,24 @@
 
                 sendDefaultContactTemplate() {
                     if (!this.activeChat || !this.activeChat.id || this.sendingTemplate) return;
+
+                    if (!this.hasContactTemplate) {
+                        const warningMsg = 'Requiere configurar plantilla de primera conversación. El Administrador debe configurarla en la sección Configuración → Configuración de Chat.';
+                        if (typeof Swal !== 'undefined') {
+                            Swal.fire({
+                                icon: 'warning',
+                                title: 'Plantilla no configurada',
+                                text: warningMsg,
+                                confirmButtonColor: '#dc2626',
+                                confirmButtonText: 'Entendido'
+                            });
+                        } else if (typeof js !== 'undefined' && typeof js.notify === 'function') {
+                            js.notify(warningMsg, 'danger');
+                        } else {
+                            alert(warningMsg);
+                        }
+                        return;
+                    }
 
                     const displayName = this.activeChat.display_name || this.activeChat.name;
                     const executeSend = () => {

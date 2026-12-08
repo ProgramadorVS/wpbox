@@ -72,10 +72,32 @@ class Main extends Controller
         ])));
     }
 
+    private function buildHistoryBlockedMessage(array $counts): string
+    {
+        $parts = [];
+        if ($counts['citas'] > 0) {
+            $parts[] = $counts['citas'].' '.($counts['citas'] === 1 ? 'cita' : 'citas');
+        }
+        if ($counts['messages'] > 0) {
+            $parts[] = $counts['messages'].' '.($counts['messages'] === 1 ? 'mensaje' : 'mensajes');
+        }
+        if ($counts['campaigns'] > 0) {
+            $parts[] = $counts['campaigns'].' '.($counts['campaigns'] === 1 ? 'campaña directa' : 'campañas directas');
+        }
+
+        $detail = ! empty($parts) ? implode(', ', $parts) : 'registros relacionados en el sistema';
+
+        return "No se puede eliminar este contacto porque tiene historial asociado ({$detail}). Para ocultarlo sin perder reportes ni historial, utiliza la opción Inactivar.";
+    }
+
     private function formatQueryExceptionErrors(QueryException $e): array
     {
         $driverCode = (int) ($e->errorInfo[1] ?? 0);
         $sqlMessage = (string) ($e->errorInfo[2] ?? $e->getMessage());
+
+        if ($driverCode === 1451) {
+            return ['error' => 'No se puede eliminar el contacto porque tiene historial asociado (citas o mensajes). Inactívalo en su lugar.'];
+        }
 
         if ($driverCode === 1062) {
             if (preg_match("/for key ['`]?([^'`\s]+)['`]?/i", $sqlMessage, $m)) {
@@ -212,8 +234,7 @@ class Main extends Controller
     {
         $this->authChecker();
 
-        // Guardar o limpiar filtros activos en sesión para preservarlos al editar/crear/eliminar
-        $filterKeys = ['q', 'group', 'user_id', 'expediente', 'name', 'phone', 'email', 'page'];
+        $filterKeys = ['q', 'group', 'user_id', 'estado', 'expediente', 'name', 'phone', 'email', 'page'];
         $activeFilters = array_filter(
             $request->only($filterKeys),
             fn ($v) => $v !== null && trim((string) $v) !== ''
@@ -231,29 +252,40 @@ class Main extends Controller
         $agent_enable = 'true';
         $syncExternal = $this->isExternalSyncEnabled();
 
-        $items = $this->provider::query();
+        $estado = strtolower(trim((string) $request->query('estado', 'activos')));
+        if (! in_array($estado, ['activos', 'inactivos', 'todos'], true)) {
+            $estado = 'activos';
+        }
+
+        if ($estado === 'inactivos') {
+            $items = $this->provider::withTrashed()->where('contacts.borrado', 1);
+        } elseif ($estado === 'todos') {
+            $items = $this->provider::withTrashed();
+        } else {
+            $items = $this->provider::query()->where('contacts.borrado', 0);
+        }
 
         $search = trim((string) $request->query('q', ''));
         if (strlen($search) > 0) {
             $items->where(function ($query) use ($search) {
-                $query->where('name', 'like', '%'.$search.'%')
-                    ->orWhere('expediente', 'like', '%'.$search.'%')
-                    ->orWhere('phone', 'like', '%'.$search.'%')
-                    ->orWhere('email', 'like', '%'.$search.'%');
+                $query->where('contacts.name', 'like', '%'.$search.'%')
+                    ->orWhere('contacts.expediente', 'like', '%'.$search.'%')
+                    ->orWhere('contacts.phone', 'like', '%'.$search.'%')
+                    ->orWhere('contacts.email', 'like', '%'.$search.'%');
             });
         }
 
         if ($request->filled('expediente') && strlen($request->query('expediente')) > 1) {
-            $items->where('expediente', 'like', '%'.$request->query('expediente').'%');
+            $items->where('contacts.expediente', 'like', '%'.$request->query('expediente').'%');
         }
         if ($request->filled('name') && strlen($request->query('name')) > 1) {
-            $items->where('name', 'like', '%'.$request->query('name').'%');
+            $items->where('contacts.name', 'like', '%'.$request->query('name').'%');
         }
         if ($request->filled('phone') && strlen($request->query('phone')) > 1) {
-            $items->where('phone', 'like', '%'.$request->query('phone').'%');
+            $items->where('contacts.phone', 'like', '%'.$request->query('phone').'%');
         }
         if ($request->filled('email') && strlen($request->query('email')) > 1) {
-            $items->where('email', 'like', '%'.$request->query('email').'%');
+            $items->where('contacts.email', 'like', '%'.$request->query('email').'%');
         }
 
         if ($request->has('group') && strlen((string) $request->query('group')) > 0) {
@@ -269,13 +301,13 @@ class Main extends Controller
 
         if ($agent_enable == 'true' && $request->has('user_id') && strlen((string) $request->query('user_id')) > 0) {
             if ($request->query('user_id') === 'none') {
-                $items->whereNull('user_id');
+                $items->whereNull('contacts.user_id');
             } else {
-                $items->where('user_id', $request->query('user_id'));
+                $items->where('contacts.user_id', $request->query('user_id'));
             }
         }
 
-        $items->orderBy('name', 'asc');
+        $items->orderBy('contacts.name', 'asc');
 
         if ($request->has('report')) {
             return $this->exportCSV($items->with(['fields', 'groups'])->get());
@@ -304,6 +336,11 @@ class Main extends Controller
             'responsable_singular' => $company ? $company->getConfig('label_responsable_name_singular', 'Doctor') : 'Doctor',
         ];
 
+        $hasActiveFilters = count(array_filter(
+            $request->except(['page', 'estado']),
+            fn ($v) => $v !== null && trim((string) $v) !== ''
+        )) > 0 || $estado !== 'activos';
+
         return view($this->view_path.'index', ['setup' => [
             'iscontent' => true,
             'title' => $this->titlePlural,
@@ -322,7 +359,8 @@ class Main extends Controller
             'fields' => $this->getFields(),
             'filterFields' => $this->getFilterFields(),
             'parameter_name' => $this->parameter_name,
-            'parameters' => count($request->except('page')) != 0,
+            'parameters' => $hasActiveFilters,
+            'estado_actual' => $estado,
             'groups' => $manualGroups,
             'filter_groups' => $allGroups,
             'users' => $users,
@@ -343,6 +381,7 @@ class Main extends Controller
                 'Name' => $contact->name,
                 'Phone' => substr($contact->phone, -10),
                 'Email' => $contact->email,
+                'Estado' => (int) ($contact->borrado ?? 0) === 1 ? 'INACTIVO' : 'ACTIVO',
                 'Observaciones' => $contact->observaciones,
             ];
 
@@ -362,7 +401,7 @@ class Main extends Controller
             $items[] = $item;
         }
 
-        $columns = ['Expediente', 'Name', 'Phone', 'Email', 'Observaciones', 'Groups'];
+        $columns = ['Expediente', 'Name', 'Phone', 'Email', 'Estado', 'Observaciones', 'Groups'];
         foreach ($customFields as $field) {
             $columns[] = $field->name;
         }
@@ -402,7 +441,6 @@ class Main extends Controller
                 $expediente = 'PRIMERA VEZ';
             }
 
-            // Heredar el estado del Bot si ya existe otro contacto con el mismo teléfono
             $enabledBot = 1;
             $company = $this->getCompany();
             $phoneVariants = $this->getPhoneVariants($request->phone);
@@ -426,6 +464,7 @@ class Main extends Controller
                 'email' => $email !== '' ? $email : null,
                 'user_id' => $userId,
                 'observaciones' => trim((string) $request->observaciones),
+                'borrado' => 0,
                 'enabled_bot' => $enabledBot,
                 'enabled_ai_bot' => $enabledBot,
                 'esprimeravez' => strtoupper($expediente) === 'PRIMERA VEZ' ? 1 : 0,
@@ -475,37 +514,38 @@ class Main extends Controller
         $fields[0]['value'] = $contact->avatar;
         $fields[1]['value'] = $contact->expediente;
         $fields[2]['value'] = $contact->name;
-        $fields[3]['value'] =$contact->phone;
-        $fields[4]['value'] =$contact->email;
-        $fields[5]['multipleselected'] =$contact->groups->pluck('id')->toArray();
+        $fields[3]['value'] = $contact->phone;
+        $fields[4]['value'] = $contact->email;
+        $fields[5]['multipleselected'] = $contact->groups->pluck('id')->toArray();
 
         if ($agent_enable == 'true') {
-            $fields[6]['value'] =$contact->user_id;
+            $fields[6]['value'] = $contact->user_id;
         }
 
-        $fields[7]['value'] =$contact->observaciones;
+        $fields[7]['value'] = $contact->observaciones;
 
-        $customFieldsValues =$contact->fields->toArray();
-        foreach ($customFieldsValues as$fieldWithPivot) {
+        $customFieldsValues = $contact->fields->toArray();
+        foreach ($customFieldsValues as $fieldWithPivot) {
             foreach ($fields as &$formField) {
                 if ($formField['id'] == 'custom['.$fieldWithPivot['id'].']') {
-                    $formField['value'] =$fieldWithPivot['pivot']['value'];
+                    $formField['value'] = $fieldWithPivot['pivot']['value'];
                 }
             }
         }
         unset($formField);
 
-        $parameter = [];$parameter[$this->parameter_name] =$contact->id;
+        $parameter = [];
+        $parameter[$this->parameter_name] = $contact->id;
 
         return view($this->view_path.'edit', [
             'setup' => [
-                'title' => __('crud.edit_item_name', ['item' => __($this->title), 'name' =>$contact->name]),
+                'title' => __('crud.edit_item_name', ['item' => __($this->title), 'name' => $contact->name]),
                 'action_link' => $this->getIndexUrl(),
                 'action_name' => __('crud.back'),
                 'iscontent' => true,
                 'inrow' => true,
                 'isupdate' => true,
-                'action' => route($this->webroute_path.'update',$parameter),
+                'action' => route($this->webroute_path.'update', $parameter),
                 'agent_enable' => $agent_enable,
                 'sync_external_contacts' => $this->isExternalSyncEnabled(),
             ],
@@ -513,7 +553,7 @@ class Main extends Controller
         ]);
     }
 
-    public function update(Request $request,$id)
+    public function update(Request $request, $id)
     {
         $this->authChecker();
 
@@ -524,13 +564,15 @@ class Main extends Controller
                 abort(403, 'Este contacto se sincroniza desde SQL Server y no puede modificarse.');
             }
 
-            $expediente = trim((string)$request->expediente);
-            $email = trim((string)$request->email);
+            $expediente = trim((string) $request->expediente);
+            $email = trim((string) $request->email);
 
-            $item->expediente = $expediente !== '' ?$expediente : null;
-            $item->name = trim((string) $request->name);$item->phone = trim((string) $request->phone);$item->email = $email !== '' ?$email : null;
-            $item->user_id = $request->filled('user_id') ? (int)$request->user_id : null;
-            $item->observaciones = trim((string)$request->observaciones);
+            $item->expediente = $expediente !== '' ? $expediente : null;
+            $item->name = trim((string) $request->name);
+            $item->phone = trim((string) $request->phone);
+            $item->email = $email !== '' ? $email : null;
+            $item->user_id = $request->filled('user_id') ? (int) $request->user_id : null;
+            $item->observaciones = trim((string) $request->observaciones);
 
             if ($request->has('avatar')) {
                 if (config('settings.use_s3_as_storage', false)) {
@@ -542,10 +584,13 @@ class Main extends Controller
 
             $item->update();
 
-            if (isset($request->custom)) {$this->syncCustomFieldsToContact($request->custom,$item);
+            if (isset($request->custom)) {
+                $this->syncCustomFieldsToContact($request->custom, $item);
             }
 
-            $groups = array_filter((array) $request->input('groups', []));$item->groups()->sync($groups);$item->update();
+            $groups = array_filter((array) $request->input('groups', []));
+            $item->groups()->sync($groups);
+            $item->update();
 
             return redirect($this->getIndexUrl())->withStatus(__('crud.item_has_been_updated', ['item' => __($this->title)]));
         } catch (QueryException $e) {
@@ -562,59 +607,176 @@ class Main extends Controller
         }
     }
 
-    public function syncCustomFieldsToContact($fields,$contact)
+    public function syncCustomFieldsToContact($fields, $contact)
     {
         $contact->fields()->sync([]);
-        foreach ($fields as $key =>$value) {
-            if ($value) {$contact->fields()->attach($key, ['value' =>$value]);
+        foreach ($fields as $key => $value) {
+            if ($value) {
+                $contact->fields()->attach($key, ['value' => $value]);
             }
         }
         $contact->update();
     }
 
-    public function destroy($id)
+    /**
+     * Inactivar (borrado = 1) o Reactivar (borrado = 0) un contacto.
+     */
+    public function toggleStatus(Request $request, $id)
     {
-        $this->authChecker();$item = $this->provider::findOrFail($id);
+        $this->authChecker();
 
-        if (! $this->canModifyContact($item)) {
-            abort(403, 'Este contacto se sincroniza desde SQL Server y no puede eliminarse.');
+        $item = $this->provider::withTrashed()->findOrFail($id);
+
+        $nuevoEstado = (int) ($item->borrado ?? 0) === 1 ? 0 : 1;
+        $item->borrado = $nuevoEstado;
+        $item->save();
+
+        $msg = $nuevoEstado === 1
+            ? 'Contacto marcado como INACTIVO. Ya no aparecerá en búsquedas de citas ni nuevas campañas, pero su historial y reportes se conservan.'
+            : 'Contacto REACTIVADO correctamente.';
+
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json([
+                'status' => 'success',
+                'borrado' => $nuevoEstado,
+                'message' => $msg,
+            ], 200);
         }
 
-        $item->forceDelete();
+        return redirect($this->getIndexUrl())->withStatus($msg);
+    }
 
-        return redirect($this->getIndexUrl())->withStatus(__('crud.item_has_been_removed', ['item' => __($this->title)]));
+    public function destroy(Request $request, $id)
+    {
+        $this->authChecker();
+        $item = $this->provider::withTrashed()->findOrFail($id);
+
+        if (! $this->canModifyContact($item)) {
+            $msg = 'Este contacto se sincroniza desde SQL Server y no puede eliminarse.';
+            if ($request->expectsJson() || $request->ajax()) {
+                return response()->json(['status' => 'error', 'message' => $msg], 403);
+            }
+            abort(403, $msg);
+        }
+
+        $counts = $item->getProtectedHistoryCounts();
+        if ($counts['total'] > 0) {
+            $msg = $this->buildHistoryBlockedMessage($counts);
+
+            if ($request->expectsJson() || $request->ajax()) {
+                return response()->json([
+                    'status' => 'blocked',
+                    'message' => $msg,
+                    'can_deactivate' => (int) ($item->borrado ?? 0) === 0,
+                    'toggle_url' => route($this->webroute_path.'toggleStatus', ['contact' => $item->id]),
+                    'counts' => $counts,
+                ], 409);
+            }
+
+            return redirect($this->getIndexUrl())->withErrors(['error' => $msg]);
+        }
+
+        try {
+            $item->forceDelete();
+
+            $okMsg = __('crud.item_has_been_removed', ['item' => __($this->title)]);
+
+            if ($request->expectsJson() || $request->ajax()) {
+                return response()->json([
+                    'status' => 'success',
+                    'message' => $okMsg,
+                ], 200);
+            }
+
+            return redirect($this->getIndexUrl())->withStatus($okMsg);
+        } catch (QueryException $e) {
+            $driverCode = (int) ($e->errorInfo[1] ?? 0);
+            $msg = $driverCode === 1451
+                ? 'No se puede eliminar este contacto por integridad referencial (tiene citas, mensajes o campañas vinculadas). Utiliza la opción Inactivar.'
+                : 'No se pudo eliminar el contacto (SQL '.$driverCode.').';
+
+            if ($request->expectsJson() || $request->ajax()) {
+                return response()->json([
+                    'status' => 'blocked',
+                    'message' => $msg,
+                    'can_deactivate' => (int) ($item->borrado ?? 0) === 0,
+                    'toggle_url' => route($this->webroute_path.'toggleStatus', ['contact' => $item->id]),
+                ], 409);
+            }
+
+            return redirect($this->getIndexUrl())->withErrors(['error' => $msg]);
+        }
     }
 
     public function bulkremove($ids)
     {
         $this->authChecker();
-        $ids = explode(',',$ids);
+        $ids = array_values(array_filter(array_map('intval', explode(',', (string) $ids))));
 
-        if ($this->isExternalSyncEnabled()) {$deletableIds = $this->provider::whereIn('id',$ids)
-                ->where(function ($q) {$q->where('expediente', 'PRIMERA VEZ')->orWhere('esprimeravez', 1);
-                })
-                ->pluck('id')
-                ->toArray();
+        if (empty($ids)) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'No se seleccionaron contactos.',
+            ], 422);
+        }
 
-            $this->provider::destroy($deletableIds);
-        } else {
-            $this->provider::destroy($ids);
+        $query = $this->provider::whereIn('id', $ids);
+
+        if ($this->isExternalSyncEnabled()) {
+            $query->where(function ($q) {
+                $q->where('expediente', 'PRIMERA VEZ')->orWhere('esprimeravez', 1);
+            });
+        }
+
+        $contacts = $query->get();
+
+        $deletedCount = 0;
+        $blockedCount = 0;
+
+        foreach ($contacts as $contact) {
+            $counts = $contact->getProtectedHistoryCounts();
+            if ($counts['total'] > 0) {
+                $blockedCount++;
+                continue;
+            }
+
+            try {
+                $contact->forceDelete();
+                $deletedCount++;
+            } catch (QueryException $e) {
+                $blockedCount++;
+            }
+        }
+
+        if ($deletedCount > 0 && $blockedCount === 0) {
+            return response()->json([
+                'status' => 'success',
+                'message' => "Se eliminaron {$deletedCount} contacto(s) correctamente.",
+            ], 200);
+        }
+
+        if ($deletedCount > 0 && $blockedCount > 0) {
+            return response()->json([
+                'status' => 'warning',
+                'message' => "Se eliminaron {$deletedCount} contacto(s). {$blockedCount} no se eliminaron porque tienen citas o mensajes (puedes inactivarlos).",
+            ], 200);
         }
 
         return response()->json([
-            'status' => 'success',
-            'message' => __('crud.items_have_been_removed', ['item' => __($this->titlePlural)]),
-        ], 200);
+            'status' => 'blocked',
+            'message' => "No se eliminó ningún contacto: {$blockedCount} tienen historial de citas o mensajes. Usa la opción Inactivar para ocultarlos sin perder reportes.",
+        ], 409);
     }
 
     public function removeagent($ids)
     {
         $this->authChecker();
-        $ids = explode(',',$ids);
+        $ids = explode(',', $ids);
 
-        foreach ($ids as$contactId) {
+        foreach ($ids as $contactId) {
             $contact = Contact::find($contactId);
-            if ($contact) {$contact->user_id = null;
+            if ($contact) {
+                $contact->user_id = null;
                 $contact->save();
             }
         }
@@ -625,10 +787,10 @@ class Main extends Controller
         ], 200);
     }
 
-    public function assigntoagent($ids, Request$request)
+    public function assigntoagent($ids, Request $request)
     {
         $this->authChecker();
-        $ids = explode(',',$ids);
+        $ids = explode(',', $ids);
         $user = User::find($request->get('user_id'));
 
         if (! $user) {
@@ -638,10 +800,10 @@ class Main extends Controller
             ], 404);
         }
 
-        foreach ($ids as$contactId) {
+        foreach ($ids as $contactId) {
             $contact = Contact::find($contactId);
             if ($contact) {
-                $contact->user_id =$user->id;
+                $contact->user_id = $user->id;
                 $contact->save();
             }
         }
@@ -655,7 +817,7 @@ class Main extends Controller
     public function assigntogroup($ids)
     {
         $this->authChecker();
-        $ids = explode(',',$ids);
+        $ids = explode(',', $ids);
         $group = Group::find($_GET['group_id']);
 
         if (! $group) {
@@ -676,7 +838,7 @@ class Main extends Controller
     public function removefromgroup($ids)
     {
         $this->authChecker();
-        $ids = explode(',',$ids);
+        $ids = explode(',', $ids);
         $group = Group::find($_GET['group_id']);
 
         if (! $group) {
@@ -696,9 +858,10 @@ class Main extends Controller
 
     public function importindex()
     {
-        $this->authChecker('owner');$groups = Group::pluck('name', 'id');
+        $this->authChecker('owner');
+        $groups = Group::pluck('name', 'id');
 
-        return view('contacts::'.$this->webroute_path.'import', ['groups' =>$groups]);
+        return view('contacts::'.$this->webroute_path.'import', ['groups' => $groups]);
     }
 
     public function import(Request $request)
@@ -709,15 +872,14 @@ class Main extends Controller
         return redirect($this->getIndexUrl())->withStatus(__('Contactos importados'));
     }
 
-    public function toggleEnabledBot(Request $request,$id)
+    public function toggleEnabledBot(Request $request, $id)
     {
         $contact = Contact::findOrFail($id);
-        $enabled =$request->boolean('enabled_bot') ? 1 : 0;
-        $contact->enabled_bot =$enabled;
-        $contact->enabled_ai_bot =$enabled;
+        $enabled = $request->boolean('enabled_bot') ? 1 : 0;
+        $contact->enabled_bot = $enabled;
+        $contact->enabled_ai_bot = $enabled;
         $contact->save();
 
-        // Sincronizar el switch Bot en todos los contactos que compartan el mismo teléfono
         $phoneVariants = $this->getPhoneVariants($contact->phone);
 
         if (! empty($phoneVariants)) {
@@ -737,11 +899,11 @@ class Main extends Controller
         ]);
     }
 
-    public function toggleCambiarGrupo(Request $request,$id)
+    public function toggleCambiarGrupo(Request $request, $id)
     {
         $contact = Contact::findOrFail($id);
-        $groupId = (int)$request->input('group_id');
-        $action =$request->input('action', 'toggle');
+        $groupId = (int) $request->input('group_id');
+        $action = $request->input('action', 'toggle');
 
         $group = Group::findOrFail($groupId);
 
@@ -753,32 +915,34 @@ class Main extends Controller
             $contact->groups()->toggle([$group->id]);
         }
 
-        $updatedGroups =$contact->groups()
+        $updatedGroups = $contact->groups()
             ->select('groups.id', 'groups.name', 'groups.esauto')
             ->orderBy('groups.name')
             ->get()
             ->map(fn ($g) => [
-                'id'     => (int) $g->id,
-                'name'   => $g->name,
+                'id' => (int) $g->id,
+                'name' => $g->name,
                 'esauto' => (int) ($g->esauto ?? 0),
             ])
             ->values();
 
         return response()->json([
-            'status'  => true,
+            'status' => true,
             'message' => 'Grupo actualizado con éxito.',
-            'groups'  => $updatedGroups,
+            'groups' => $updatedGroups,
         ]);
     }
 
-    public function toggleCambiarObservacion(Request $request,$id)
+    public function toggleCambiarObservacion(Request $request, $id)
     {
-        $contact = Contact::findOrFail($id);$contact->observaciones = trim((string) $request->input('observaciones', ''));$contact->save();
+        $contact = Contact::findOrFail($id);
+        $contact->observaciones = trim((string) $request->input('observaciones', ''));
+        $contact->save();
 
         return response()->json([
-            'status'        => true,
-            'message'       => true,
-            'msg'           => 'Observación actualizada',
+            'status' => true,
+            'message' => true,
+            'msg' => 'Observación actualizada',
             'observaciones' => $contact->observaciones,
         ]);
     }

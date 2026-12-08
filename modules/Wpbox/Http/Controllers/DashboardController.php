@@ -162,6 +162,234 @@ class DashboardController extends Controller
         ]);
     }
 
+   /**
+     * Endpoint ligero AJAX para actualizar KPIs, gráficas y tabla de Últimas 10 Campañas en vivo (Play/Pausa).
+     */
+    public function campaignsLive(Request $request)
+    {
+        $company = $this->getCompany();
+        $user = auth()->user();
+
+        if (! $company || ! $user) {
+            return response()->json(['status' => false, 'errMsg' => 'Compañía no encontrada'], 403);
+        }
+
+        if (! $company->hasCampaignsEnabled()) {
+            return response()->json(['status' => false, 'errMsg' => 'Módulo de campañas no habilitado'], 403);
+        }
+
+        $now = Carbon::now();
+        $summary = $this->buildCampaignsSummaryData($company->id, $now, false);
+
+        $period = (string) $request->query('period', '6m');
+        if (! in_array($period, ['7d', 'month', '6m', '12m'], true)) {
+            $period = '6m';
+        }
+
+        $month = (string) $request->query('month', $now->format('Y-m'));
+        if (! preg_match('/^\d{4}-\d{2}$/', $month)) {
+            $month = $now->format('Y-m');
+        }
+
+        $offset = max(-260, min(52, (int) $request->query('offset', 0)));
+        $year = $request->filled('year') ? (int) $request->query('year') : (int) $now->year;
+        if ($year < 2015 || $year > 2100) {
+            $year = (int) $now->year;
+        }
+
+        $campaignTypeId = $request->filled('campaign_type_id') ? (int) $request->query('campaign_type_id') : null;
+        $chartPayload = $this->buildCampaignChartPayload($company->id, $period, $month, $campaignTypeId, $offset, $year);
+
+        return response()->json([
+            'status' => true,
+            'data' => [
+                'stats' => $summary['campaigns_stats'],
+                'recent_campaigns' => $summary['recent_campaigns'],
+                'responses' => $summary['recent_campaign_responses'],
+                'chart' => $chartPayload,
+                'updated_at' => $now->format('h:i:s A'),
+            ],
+        ]);
+    }
+
+    /**
+     * Calcula KPIs de campañas, últimas 10 campañas y conteo de respuestas (compartido entre carga inicial y live).
+     */
+    private function buildCampaignsSummaryData(int $companyId, Carbon $now, bool $includeOlder = true): array
+    {
+        $startOfMonth = $now->copy()->startOfMonth();
+        $endOfMonth = $now->copy()->endOfMonth();
+        $startOfPrevMonth = $now->copy()->subMonthNoOverflow()->startOfMonth();
+        $endOfPrevMonth = $now->copy()->subMonthNoOverflow()->endOfMonth();
+
+        $campaignsBase = DB::table('wa_campaings')
+            ->where('company_id', $companyId)
+            ->whereNull('contact_id')
+            ->where('is_bot', 0)
+            ->where('is_api', 0)
+            ->where(function ($sub) {
+                $sub->whereNull('is_simple')->orWhere('is_simple', '!=', 1);
+            });
+
+        $campaignsTotal = (clone $campaignsBase)->count();
+        $campaignsMesTotal = (clone $campaignsBase)
+            ->whereBetween('created_at', [$startOfMonth, $endOfMonth])
+            ->count();
+        $campaignsPrevTotal = (clone $campaignsBase)
+            ->whereBetween('created_at', [$startOfPrevMonth, $endOfPrevMonth])
+            ->count();
+        $campaignsTrend = $campaignsPrevTotal > 0
+            ? round((($campaignsMesTotal - $campaignsPrevTotal) / $campaignsPrevTotal) * 100)
+            : ($campaignsMesTotal > 0 ? 100 : 0);
+
+        $campaignsActivas = (clone $campaignsBase)
+            ->where(function ($sub) {
+                $sub->where('cron', 1)->orWhere('sending_to', '>', 0);
+            })
+            ->count();
+
+        $msgBaseQuery = function (Carbon $from, Carbon $to) use ($companyId) {
+            return DB::table('messages as m')
+                ->join('wa_campaings as c', 'c.id', '=', 'm.campaign_id')
+                ->where('m.company_id', $companyId)
+                ->where('m.is_campign_messages', 1)
+                ->where('c.company_id', $companyId)
+                ->whereNull('c.contact_id')
+                ->where('c.is_bot', 0)
+                ->where('c.is_api', 0)
+                ->where(function ($sub) {
+                    $sub->whereNull('c.is_simple')->orWhere('c.is_simple', '!=', 1);
+                })
+                ->whereBetween(
+                    DB::raw('COALESCE(m.mandado_at, m.created_at)'),
+                    [$from->format('Y-m-d 00:00:00'), $to->format('Y-m-d 23:59:59')]
+                );
+        };
+
+        $msgMesRow = $msgBaseQuery($startOfMonth, $endOfMonth)
+            ->select(
+                DB::raw('SUM(CASE WHEN m.status IN (2, 3) THEN 1 ELSE 0 END) as enviados'),
+                DB::raw('SUM(CASE WHEN m.status = 4 THEN 1 ELSE 0 END) as leidos'),
+                DB::raw('SUM(CASE WHEN m.status = 6 THEN 1 ELSE 0 END) as contestados'),
+                DB::raw('SUM(CASE WHEN m.status = 5 THEN 1 ELSE 0 END) as errores'),
+                DB::raw('SUM(CASE WHEN m.status IN (0, 1) THEN 1 ELSE 0 END) as pendientes')
+            )
+            ->first();
+
+        $msgsMesEnviados = (int) ($msgMesRow->enviados ?? 0);
+        $msgsMesLeidos = (int) ($msgMesRow->leidos ?? 0);
+        $msgsMesContestados = (int) ($msgMesRow->contestados ?? 0);
+        $msgsMesErrores = (int) ($msgMesRow->errores ?? 0);
+        $msgsMesPendientes = (int) ($msgMesRow->pendientes ?? 0);
+        $msgsMesTotal = $msgsMesEnviados + $msgsMesLeidos + $msgsMesContestados + $msgsMesErrores;
+
+        $msgsPrevTotal = (int) $msgBaseQuery($startOfPrevMonth, $endOfPrevMonth)
+            ->whereIn('m.status', [2, 3, 4, 5, 6])
+            ->count();
+
+        $msgsTrend = $msgsPrevTotal > 0
+            ? round((($msgsMesTotal - $msgsPrevTotal) / $msgsPrevTotal) * 100)
+            : ($msgsMesTotal > 0 ? 100 : 0);
+
+        $lecturaPct = $msgsMesTotal > 0 ? round((($msgsMesLeidos + $msgsMesContestados) / $msgsMesTotal) * 100) : 0;
+        $respuestaPct = $msgsMesTotal > 0 ? round(($msgsMesContestados / $msgsMesTotal) * 100) : 0;
+
+        $campaignsStats = [
+            'campaigns_mes_total' => $campaignsMesTotal,
+            'campaigns_total' => $campaignsTotal,
+            'campaigns_activas' => $campaignsActivas,
+            'campaigns_trend' => $campaignsTrend,
+            'msgs_mes_total' => $msgsMesTotal,
+            'msgs_mes_enviados' => $msgsMesEnviados,
+            'msgs_mes_leidos' => $msgsMesLeidos,
+            'msgs_mes_contestados' => $msgsMesContestados,
+            'msgs_mes_errores' => $msgsMesErrores,
+            'msgs_mes_pendientes' => $msgsMesPendientes,
+            'msgs_trend' => $msgsTrend,
+            'lectura_pct' => $lecturaPct,
+            'respuesta_pct' => $respuestaPct,
+        ];
+
+        $campaignsQuery = DB::table('wa_campaings as c')
+            ->leftJoin('wa_campaings_tipo as t', 't.id', '=', 'c.idtipocampaña')
+            ->select(
+                'c.id',
+                'c.name',
+                'c.created_at',
+                'c.send_to',
+                'c.sended_to',
+                'c.delivered_to',
+                'c.read_by',
+                'c.contestado_por',
+                'c.con_error',
+                'c.sending_to',
+                'c.cron',
+                't.name as type_name'
+            )
+            ->where('c.company_id', $companyId)
+            ->whereNull('c.contact_id')
+            ->where('c.is_bot', 0)
+            ->where('c.is_api', 0)
+            ->where(function ($sub) {
+                $sub->whereNull('c.is_simple')->orWhere('c.is_simple', '!=', 1);
+            })
+            ->orderByDesc('c.created_at')
+            ->orderByDesc('c.id');
+
+        if (! $includeOlder) {
+            $campaignsQuery->limit(10);
+        }
+
+        $allCampaignsRaw = $campaignsQuery->get();
+
+        $mapCampaignRow = function ($c) {
+            return [
+                'id' => (int) $c->id,
+                'name' => trim((string) ($c->name ?: 'Sin nombre')),
+                'type_name' => trim((string) ($c->type_name ?: 'General')),
+                'created_at' => $c->created_at ? Carbon::parse($c->created_at)->format('d/m/Y h:i A') : '--',
+                'created_date' => $c->created_at ? Carbon::parse($c->created_at)->format('d/m/Y') : '--',
+                'send_to' => (int) ($c->send_to ?? 0),
+                'sended_to' => (int) ($c->sended_to ?? 0),
+                'read_by' => (int) ($c->read_by ?? 0),
+                'contestado_por' => (int) ($c->contestado_por ?? 0),
+                'con_error' => (int) ($c->con_error ?? 0),
+                'sending_to' => (int) ($c->sending_to ?? 0),
+                'cron' => (int) ($c->cron ?? 0),
+            ];
+        };
+
+        $recentCampaigns = $allCampaignsRaw->take(10)->map($mapCampaignRow)->values()->all();
+        $olderCampaigns = $includeOlder
+            ? $allCampaignsRaw->skip(10)->map($mapCampaignRow)->values()->all()
+            : [];
+
+        $recentCampIds = collect($recentCampaigns)->pluck('id')->filter()->values()->all();
+        $recentCampaignResponses = ! empty($recentCampIds)
+            ? DB::table('messages')
+                ->select('campaign_id', 'respuesta', DB::raw('COUNT(*) as total'))
+                ->whereIn('campaign_id', $recentCampIds)
+                ->whereNotNull('respuesta')
+                ->where('respuesta', '!=', '')
+                ->groupBy('campaign_id', 'respuesta')
+                ->orderByDesc('total')
+                ->get()
+                ->groupBy('campaign_id')
+                ->map(fn ($rows) => $rows->map(fn ($r) => [
+                    'respuesta' => $r->respuesta,
+                    'total' => (int) $r->total,
+                ])->values()->all())
+                ->toArray()
+            : [];
+
+        return [
+            'campaigns_stats' => $campaignsStats,
+            'recent_campaigns' => $recentCampaigns,
+            'older_campaigns' => $olderCampaigns,
+            'recent_campaign_responses' => $recentCampaignResponses,
+        ];
+    }
+
     private function buildChartPayload(
         int $companyId,
         string $period = '6m',
@@ -1040,146 +1268,16 @@ class DashboardController extends Controller
         $olderCampaigns = [];
 
         if ($showCampaigns) {
-            $campaignsBase = DB::table('wa_campaings')
-                ->where('company_id', $company->id)
-                ->whereNull('contact_id')
-                ->where('is_bot', 0)
-                ->where('is_api', 0)
-                ->where(function ($sub) {
-                    $sub->whereNull('is_simple')->orWhere('is_simple', '!=', 1);
-                });
-
-            $campaignsTotal = (clone $campaignsBase)->count();
-            $campaignsMesTotal = (clone $campaignsBase)
-                ->whereBetween('created_at', [$startOfMonth, $endOfMonth])
-                ->count();
-            $campaignsPrevTotal = (clone $campaignsBase)
-                ->whereBetween('created_at', [$startOfPrevMonth, $endOfPrevMonth])
-                ->count();
-            $campaignsTrend = $campaignsPrevTotal > 0
-                ? round((($campaignsMesTotal - $campaignsPrevTotal) / $campaignsPrevTotal) * 100)
-                : ($campaignsMesTotal > 0 ? 100 : 0);
-
-            $campaignsActivas = (clone $campaignsBase)
-                ->where(function ($sub) {
-                    $sub->where('cron', 1)->orWhere('sending_to', '>', 0);
-                })
-                ->count();
-
-            $msgBaseQuery = function (Carbon $from, Carbon $to) use ($company) {
-                return DB::table('messages as m')
-                    ->join('wa_campaings as c', 'c.id', '=', 'm.campaign_id')
-                    ->where('m.company_id', $company->id)
-                    ->where('m.is_campign_messages', 1)
-                    ->where('c.company_id', $company->id)
-                    ->whereNull('c.contact_id')
-                    ->where('c.is_bot', 0)
-                    ->where('c.is_api', 0)
-                    ->where(function ($sub) {
-                        $sub->whereNull('c.is_simple')->orWhere('c.is_simple', '!=', 1);
-                    })
-                    ->whereBetween(
-                        DB::raw('COALESCE(m.mandado_at, m.created_at)'),
-                        [$from->format('Y-m-d 00:00:00'), $to->format('Y-m-d 23:59:59')]
-                    );
-            };
-
-            $msgMesRow = $msgBaseQuery($startOfMonth, $endOfMonth)
-                ->select(
-                    DB::raw('SUM(CASE WHEN m.status IN (2, 3) THEN 1 ELSE 0 END) as enviados'),
-                    DB::raw('SUM(CASE WHEN m.status = 4 THEN 1 ELSE 0 END) as leidos'),
-                    DB::raw('SUM(CASE WHEN m.status = 6 THEN 1 ELSE 0 END) as contestados'),
-                    DB::raw('SUM(CASE WHEN m.status = 5 THEN 1 ELSE 0 END) as errores'),
-                    DB::raw('SUM(CASE WHEN m.status IN (0, 1) THEN 1 ELSE 0 END) as pendientes')
-                )
-                ->first();
-
-            $msgsMesEnviados = (int) ($msgMesRow->enviados ?? 0);
-            $msgsMesLeidos = (int) ($msgMesRow->leidos ?? 0);
-            $msgsMesContestados = (int) ($msgMesRow->contestados ?? 0);
-            $msgsMesErrores = (int) ($msgMesRow->errores ?? 0);
-            $msgsMesPendientes = (int) ($msgMesRow->pendientes ?? 0);
-            $msgsMesTotal = $msgsMesEnviados + $msgsMesLeidos + $msgsMesContestados + $msgsMesErrores;
-
-            $msgsPrevTotal = (int) $msgBaseQuery($startOfPrevMonth, $endOfPrevMonth)
-                ->whereIn('m.status', [2, 3, 4, 5, 6])
-                ->count();
-
-            $msgsTrend = $msgsPrevTotal > 0
-                ? round((($msgsMesTotal - $msgsPrevTotal) / $msgsPrevTotal) * 100)
-                : ($msgsMesTotal > 0 ? 100 : 0);
-
-            $lecturaPct = $msgsMesTotal > 0 ? round((($msgsMesLeidos + $msgsMesContestados) / $msgsMesTotal) * 100) : 0;
-            $respuestaPct = $msgsMesTotal > 0 ? round(($msgsMesContestados / $msgsMesTotal) * 100) : 0;
-
-            $campaignsStats = [
-                'campaigns_mes_total' => $campaignsMesTotal,
-                'campaigns_total' => $campaignsTotal,
-                'campaigns_activas' => $campaignsActivas,
-                'campaigns_trend' => $campaignsTrend,
-                'msgs_mes_total' => $msgsMesTotal,
-                'msgs_mes_enviados' => $msgsMesEnviados,
-                'msgs_mes_leidos' => $msgsMesLeidos,
-                'msgs_mes_contestados' => $msgsMesContestados,
-                'msgs_mes_errores' => $msgsMesErrores,
-                'msgs_mes_pendientes' => $msgsMesPendientes,
-                'msgs_trend' => $msgsTrend,
-                'lectura_pct' => $lecturaPct,
-                'respuesta_pct' => $respuestaPct,
-            ];
+            $summary = $this->buildCampaignsSummaryData($company->id, $now, true);
+            $campaignsStats = $summary['campaigns_stats'];
+            $recentCampaigns = $summary['recent_campaigns'];
+            $olderCampaigns = $summary['older_campaigns'];
 
             $campaignTypes = CampaignType::orderBy('name', 'asc')
                 ->get(['id', 'name'])
                 ->toArray();
 
             $initialCampaignChart = $this->buildCampaignChartPayload($company->id, '6m', $now->format('Y-m'), null, 0, (int) $now->year);
-
-            $allCampaignsRaw = DB::table('wa_campaings as c')
-                ->leftJoin('wa_campaings_tipo as t', 't.id', '=', 'c.idtipocampaña')
-                ->select(
-                    'c.id',
-                    'c.name',
-                    'c.created_at',
-                    'c.send_to',
-                    'c.sended_to',
-                    'c.delivered_to',
-                    'c.read_by',
-                    'c.contestado_por',
-                    'c.con_error',
-                    'c.sending_to',
-                    'c.cron',
-                    't.name as type_name'
-                )
-                ->where('c.company_id', $company->id)
-                ->whereNull('c.contact_id')
-                ->where('c.is_bot', 0)
-                ->where('c.is_api', 0)
-                ->where(function ($sub) {
-                    $sub->whereNull('c.is_simple')->orWhere('c.is_simple', '!=', 1);
-                })
-                ->orderByDesc('c.created_at')
-                ->orderByDesc('c.id')
-                ->get();
-
-            $mapCampaignRow = function ($c) {
-                return [
-                    'id' => (int) $c->id,
-                    'name' => trim((string) ($c->name ?: 'Sin nombre')),
-                    'type_name' => trim((string) ($c->type_name ?: 'General')),
-                    'created_at' => $c->created_at ? Carbon::parse($c->created_at)->format('d/m/Y h:i A') : '--',
-                    'created_date' => $c->created_at ? Carbon::parse($c->created_at)->format('d/m/Y') : '--',
-                    'send_to' => (int) ($c->send_to ?? 0),
-                    'sended_to' => (int) ($c->sended_to ?? 0),
-                    'read_by' => (int) ($c->read_by ?? 0),
-                    'contestado_por' => (int) ($c->contestado_por ?? 0),
-                    'con_error' => (int) ($c->con_error ?? 0),
-                    'sending_to' => (int) ($c->sending_to ?? 0),
-                    'cron' => (int) ($c->cron ?? 0),
-                ];
-            };
-
-            $recentCampaigns = $allCampaignsRaw->take(10)->map($mapCampaignRow)->values()->all();
-            $olderCampaigns = $allCampaignsRaw->skip(10)->map($mapCampaignRow)->values()->all();
         }
 
         return [

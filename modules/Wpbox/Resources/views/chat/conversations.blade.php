@@ -5,7 +5,7 @@
             {{ __('Conversations') }}
         </h4>
         <span class="badge badge-pill" style="background: #00a884; color: #fff; font-size: 0.72rem;" v-if="newCount > 0">
-            @{{ newCount }} sin leer
+            @{{ newCount }} sin contestar
         </span>
     </div>
 
@@ -39,7 +39,7 @@
         </div>
 
         <div class="wa-chip" :class="{ active: tab === 'new' }" @click.prevent="newMessages" v-if="newCount > 0">
-            No leídos
+            No Contestado
             <span class="chip-count">@{{ newCount }}</span>
         </div>
 

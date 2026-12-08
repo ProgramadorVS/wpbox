@@ -4,18 +4,19 @@ namespace Modules\Wpbox\Traits;
 
 use App\Models\Company;
 use App\Models\Config;
-use Modules\Wpbox\Models\Message;
-use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Facades\Http;
-use Laravel\Sanctum\PersonalAccessToken;
-use Illuminate\Http\Request;
-// use Modules\Contacts\Models\Contact;
-use Modules\Wpbox\Models\Contact;
-use Illuminate\Support\Facades\Auth;
 use App\Models\User;
-use Modules\Wpbox\Models\Campaign;
-use Modules\Wpbox\Models\Template;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
+use Laravel\Sanctum\PersonalAccessToken;
+use Modules\Wpbox\Models\Campaign;
+use Modules\Wpbox\Models\Contact;
+use Modules\Wpbox\Models\Message;
+use Modules\Wpbox\Models\Template;
 
 trait Whatsapp
 {
@@ -43,6 +44,108 @@ trait Whatsapp
             $company = $this->getCompany();
         }
         return $company->getConfig('whatsapp_business_account_id', '');
+    }
+
+    /**
+     * Marca una campaña para recalcular sus totales y ejecuta un único GROUP BY
+     * máximo una vez cada 15 segundos desde el webhook.
+     */
+    public function markCampaignForCounterSync(int $campaignId): void
+    {
+        if ($campaignId <= 0) {
+            return;
+        }
+
+        try {
+            $dirty = Cache::get('wpbox_dirty_campaigns', []);
+            if (! is_array($dirty)) {
+                $dirty = [];
+            }
+
+            if (! in_array($campaignId, $dirty, true)) {
+                $dirty[] = $campaignId;
+                Cache::put('wpbox_dirty_campaigns', $dirty, now()->addHours(2));
+            }
+
+            if (Cache::add('wpbox_camp_sync_throttle_' . $campaignId, 1, 15)) {
+                $this->recalculateCampaignCounters($campaignId);
+            }
+        } catch (\Throwable $th) {
+            Log::warning('[WHATSAPP] Error marcando sincronización de campaña', [
+                'campaign_id' => $campaignId,
+                'error' => $th->getMessage(),
+            ]);
+        }
+    }
+
+    /**
+     * Recalcula los contadores de una campaña con 1 sola consulta GROUP BY.
+     */
+    public function recalculateCampaignCounters(int $campaignId): void
+    {
+        if ($campaignId <= 0) {
+            return;
+        }
+
+        $counts = DB::table('messages')
+            ->selectRaw('status, COUNT(*) as total')
+            ->where('campaign_id', $campaignId)
+            ->groupBy('status')
+            ->pluck('total', 'status');
+
+        $c1 = (int) ($counts[1] ?? 0);
+        $c2 = (int) ($counts[2] ?? 0);
+        $c3 = (int) ($counts[3] ?? 0);
+        $c4 = (int) ($counts[4] ?? 0);
+        $c5 = (int) ($counts[5] ?? 0);
+        $c6 = (int) ($counts[6] ?? 0);
+
+        $sendedTo = 0;
+        foreach ($counts as $status => $total) {
+            if ((int) $status !== 0) {
+                $sendedTo += (int) $total;
+            }
+        }
+
+        DB::table('wa_campaings')
+            ->where('id', $campaignId)
+            ->update([
+                'sended_to' => $sendedTo,
+                'sending_to' => $c1,
+                'delivered_to' => $c2 + $c3 + $c4 + $c6,
+                'read_by' => $c4,
+                'con_error' => $c5,
+                'contestado_por' => $c6,
+                'updated_at' => now(),
+            ]);
+    }
+
+    /**
+     * Sincroniza todas las campañas que quedaron pendientes en caché.
+     */
+    public function syncPendingCampaignCounters(): int
+    {
+        try {
+            $dirty = Cache::pull('wpbox_dirty_campaigns', []);
+            if (! is_array($dirty) || empty($dirty)) {
+                return 0;
+            }
+
+            $ids = array_values(array_unique(array_map('intval', $dirty)));
+            foreach ($ids as $campaignId) {
+                if ($campaignId > 0) {
+                    $this->recalculateCampaignCounters($campaignId);
+                }
+            }
+
+            return count($ids);
+        } catch (\Throwable $th) {
+            Log::warning('[WHATSAPP] Error sincronizando contadores pendientes', [
+                'error' => $th->getMessage(),
+            ]);
+
+            return 0;
+        }
     }
 
     // FUNCION PARA MANDAR EL MENSAJE DE AVISO POR TEMPLATE, ANTES ERA
@@ -239,48 +342,20 @@ trait Whatsapp
                     $message = Message::where('fb_message_id', $messageFBID)->first();
                     if ($message) {
                         $message_previous_status = $message->status;
-                        if ($newStatus == "sent" && $message->status != 3) {
+                        if ($newStatus == "sent" && !in_array((int) $message->status, [3, 4, 6], true)) {
                             $message->status = 2;
-                        } elseif ($newStatus == "delivered" && $message->status != 4) {
+                        } elseif ($newStatus == "delivered" && !in_array((int) $message->status, [4, 6], true)) {
                             $message->status = 3;
-                        } elseif ($newStatus == "read") {
+                        } elseif ($newStatus == "read" && (int) $message->status !== 6) {
                             $message->status = 4;
                         } elseif ($newStatus == "failed") {
                             $message->status = 5;
-                            $message->error = $value['statuses'][0]['errors'][0]['message'];
+                            $message->error = $value['statuses'][0]['errors'][0]['message'] ?? 'Unknown error';
                         }
                         $message->update();
 
                         if ($message->campaign_id != null && $message_previous_status != $message->status) {
-                            $campaign = Campaign::where('id', $message->campaign_id)->first();
-
-                            if ($campaign) {
-                                $campaign->sended_to = \Modules\Wpbox\Models\Message::where('campaign_id', $campaign->id)
-                                    ->where('status', '<>', 0)
-                                    ->count();
-
-                                $campaign->sending_to = \Modules\Wpbox\Models\Message::where('campaign_id', $campaign->id)
-                                    ->where('status', 1)
-                                    ->count();
-
-                                $campaign->delivered_to = \Modules\Wpbox\Models\Message::where('campaign_id', $campaign->id)
-                                    ->whereIn('status', [2, 3, 4, 6])
-                                    ->count();
-
-                                $campaign->read_by = \Modules\Wpbox\Models\Message::where('campaign_id', $campaign->id)
-                                    ->where('status', 4)
-                                    ->count();
-
-                                $campaign->con_error = \Modules\Wpbox\Models\Message::where('campaign_id', $campaign->id)
-                                    ->where('status', 5)
-                                    ->count();
-
-                                $campaign->contestado_por = \Modules\Wpbox\Models\Message::where('campaign_id', $campaign->id)
-                                    ->where('status', 6)
-                                    ->count();
-
-                                $campaign->update();
-                            }
+                            $this->markCampaignForCounterSync((int) $message->campaign_id);
                         }
                     }
                 } else {
@@ -622,7 +697,10 @@ trait Whatsapp
         $url = self::$facebookAPI . $this->getPhoneID() . '/messages';
         $accessToken = $this->getToken();
 
-        if (strlen($accessToken > 5)) {
+        $isCta = (bool) ($message->is_cta ?? false);
+        unset($message->is_cta);
+
+        if (strlen((string) $accessToken) > 5) {
             try {
                 $dataToSend = [
                     'messaging_product' => 'whatsapp',
@@ -630,16 +708,18 @@ trait Whatsapp
                     'to' => $contact->phone,
                 ];
 
-                if (strlen($message->buttons) > 5) {
-                    if ($message->is_cta) {
+                if (strlen((string) $message->buttons) > 5) {
+                    $buttons = array_values(json_decode($message->buttons, true) ?? []);
+
+                    if ($isCta) {
                         $dataToSend['type'] = 'document';
-                        $dataToSend['document'] = array_values(json_decode($message->buttons, true))[0];
+                        $dataToSend['document'] = $buttons[0] ?? [];
                     } else {
                         $dataToSend['type'] = 'interactive';
-                        $dataToSend['interactive']['type'] = "button";
+                        $dataToSend['interactive']['type'] = 'button';
 
-                        if (strlen($message->header_text) > 0) {
-                            $headerText = mb_substr($message->header_text, 0, 50);
+                        if (strlen((string) $message->header_text) > 0) {
+                            $headerText = mb_substr((string) $message->header_text, 0, 60);
                             $dataToSend['interactive']['header'] = [
                                 'type' => 'text',
                                 'text' => $headerText,
@@ -647,74 +727,62 @@ trait Whatsapp
                         }
 
                         $dataToSend['interactive']['body'] = [
-                            'text' => $message->value,
+                            'text' => (string) $message->value,
                         ];
 
-                        if (strlen($message->footer_text) > 0) {
-                            $footerText = mb_substr($message->footer_text, 0, 50);
+                        if (strlen((string) $message->footer_text) > 0) {
+                            $footerText = mb_substr((string) $message->footer_text, 0, 60);
                             $dataToSend['interactive']['footer'] = [
-                                'type' => 'text',
                                 'text' => $footerText,
                             ];
                         }
 
-                        $buttons = array_values(json_decode($message->buttons, true));
                         foreach ($buttons as &$button) {
                             if (isset($button['type']) && $button['type'] === 'reply' && isset($button['reply']['title'])) {
-                                $button['reply']['title'] = mb_substr($button['reply']['title'], 0, 20);
+                                $button['reply']['title'] = mb_substr((string) $button['reply']['title'], 0, 20);
                             }
                         }
+                        unset($button);
 
-                        if ($message->is_cta) {
-                            unset($message->is_cta);
-                            $dataToSend['interactive']['action'] = $buttons[0];
-                        } else {
-                            $dataToSend['interactive']['action']['buttons'] = $buttons;
-                        }
+                        $dataToSend['interactive']['action']['buttons'] = $buttons;
                     }
-                } elseif (strlen($message->value) > 0) {
+                } elseif (strlen((string) $message->value) > 0) {
                     $dataToSend['type'] = 'text';
-
-                    if (config('settings.is_demo', false)) {
-                        $dataToSend['text'] = [
-                            'body' => "[ESTO ES UN DEMO] " . $message->value,
-                            'preview_url' => true,
-                        ];
-                    } else {
-                        $dataToSend['text'] = [
-                            'body' => $message->value,
-                            'preview_url' => true,
-                        ];
-                    }
-                } elseif (strlen($message->header_image) > 0) {
+                    $dataToSend['text'] = [
+                        'body' => config('settings.is_demo', false)
+                            ? '[ESTO ES UN DEMO] ' . $message->value
+                            : (string) $message->value,
+                        'preview_url' => true,
+                    ];
+                } elseif (strlen((string) $message->header_image) > 0) {
                     $dataToSend['type'] = 'image';
                     $dataToSend['image'] = [
-                        'link' => $message->header_image
+                        'link' => $message->header_image,
                     ];
-                } elseif (strlen($message->header_video) > 0) {
-                    if (substr($message->header_video, -4) === ".mp3") {
+                } elseif (strlen((string) $message->header_video) > 0) {
+                    if (substr((string) $message->header_video, -4) === '.mp3') {
                         $dataToSend['type'] = 'audio';
                         $dataToSend['audio'] = [
-                            'link' => $message->header_video
+                            'link' => $message->header_video,
                         ];
                     } else {
                         $dataToSend['type'] = 'video';
                         $dataToSend['video'] = [
-                            'link' => $message->header_video
+                            'link' => $message->header_video,
                         ];
                     }
-                } elseif (strlen($message->header_audio) > 0) {
+                } elseif (strlen((string) $message->header_audio) > 0) {
                     $dataToSend['type'] = 'audio';
                     $dataToSend['audio'] = [
-                        'link' => $message->header_audio
+                        'link' => $message->header_audio,
                     ];
-                } elseif (strlen($message->header_document) > 0) {
-                    $path = parse_url($message->header_document, PHP_URL_PATH);
-                    $filename = pathinfo($path, PATHINFO_FILENAME);
+                } elseif (strlen((string) $message->header_document) > 0) {
+                    $path = parse_url((string) $message->header_document, PHP_URL_PATH);
+                    $filename = pathinfo((string) $path, PATHINFO_FILENAME);
                     $dataToSend['type'] = 'document';
                     $dataToSend['document'] = [
                         'link' => $message->header_document,
-                        "filename" => $filename,
+                        'filename' => $filename,
                     ];
                 }
 
@@ -723,20 +791,20 @@ trait Whatsapp
                     'Content-Type' => 'application/json',
                 ])->post($url, $dataToSend);
 
-                $statusCode = $response->status();
                 $content = json_decode($response->body(), true);
 
                 if (isset($content['error'])) {
                     $message->error = $content['error']['message'];
                     $message->update();
-                } else {
+                } elseif (isset($content['messages'][0]['id'])) {
                     $message->fb_message_id = $content['messages'][0]['id'];
                     $message->update();
                 }
             } catch (\Exception $e) {
-                if (config('app.debug', false)) {
-                    dd($e);
-                }
+                Log::error('[WHATSAPP] Error enviando mensaje', [
+                    'message_id' => $message->id,
+                    'error' => $e->getMessage(),
+                ]);
             }
         }
     }

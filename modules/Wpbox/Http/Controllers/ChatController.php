@@ -2,27 +2,48 @@
 
 namespace Modules\Wpbox\Http\Controllers;
 
-use Illuminate\Support\Facades\Log;
+use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
-use App\Http\Controllers\Controller;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Validator;
+use Modules\Contacts\Models\Field;
+use Modules\Contacts\Models\Group;
+use Modules\Wpbox\Events\Chatlistchange;
 use Modules\Wpbox\Models\Contact;
 use Modules\Wpbox\Models\Message;
-use Illuminate\Support\Facades\Storage;
 use Modules\Wpbox\Models\Reply;
 use Modules\Wpbox\Models\Template;
 use Modules\Wpbox\Traits\Whatsapp;
-use Illuminate\Support\Facades\Validator;
-use Modules\Wpbox\Events\Chatlistchange;
-use Modules\Contacts\Models\Field;
-use Modules\Contacts\Models\Group;
-use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Database\Eloquent\Builder;
 
 class ChatController extends Controller
 {
     use Whatsapp;
+
+    private function resolveActiveContactTemplate()
+    {
+        $company = $this->getCompany();
+        if (! $company) {
+            return null;
+        }
+
+        $configuredId = trim((string) $company->getConfig('whatsapp_contact_template_id', ''));
+        if ($configuredId !== '') {
+            $tpl = Template::where('id', $configuredId)
+                ->where('status', 'APPROVED')
+                ->first();
+            if ($tpl) {
+                return $tpl;
+            }
+        }
+
+        return Template::where('plantilla_contacto', 1)
+            ->where('status', 'APPROVED')
+            ->first();
+    }
 
     private function registerChatAccessLog(Request $request): void
     {
@@ -261,6 +282,7 @@ class ChatController extends Controller
         $templates = Template::where('status', 'APPROVED')->select('name', 'id', 'language')->get();
         $replies = Reply::where('type', 1)->whereNull('flow_id')->get();
         $users = $this->getCompany()->users()->pluck('name', 'id');
+        $hasContactTemplate = $this->resolveActiveContactTemplate() !== null;
 
         // Optimización: Traer grupos únicamente con el ID de sus contactos para no saturar la RAM
         $grupos = Group::with(['contacts' => function ($q) {
@@ -307,13 +329,14 @@ class ChatController extends Controller
         $this->registerChatAccessLog($request);
 
         return view('wpbox::chat.master', [
-            'templates'        => $templates->toArray(),
-            'replies'          => $replies->toArray(),
-            'users'            => $users->toArray(),
-            'grupos'           => $grupos->toArray(),
-            'gruposEloquent'   => $grupos,
-            'contactos'        => $contactos_unificados->toArray(),
-            'initialContactId' => $initialContactId,
+            'templates'          => $templates->toArray(),
+            'replies'            => $replies->toArray(),
+            'users'              => $users->toArray(),
+            'grupos'             => $grupos->toArray(),
+            'gruposEloquent'     => $grupos,
+            'contactos'          => $contactos_unificados->toArray(),
+            'initialContactId'   => $initialContactId,
+            'hasContactTemplate' => $hasContactTemplate,
         ]);
     }
 
@@ -524,15 +547,13 @@ class ChatController extends Controller
     public function sendDefaultContactTemplate(Request $request, Contact $contact)
     {
         try {
-            // 1. Buscar la plantilla activa en wa_templates
-            $template = Template::where('plantilla_contacto', 1)
-                ->where('status', 'APPROVED')
-                ->first();
+            // 1. Buscar la plantilla configurada en Configuración de Chat (con respaldo en plantilla_contacto = 1)
+            $template = $this->resolveActiveContactTemplate();
 
             if (!$template) {
                 return response()->json([
                     'status' => false,
-                    'errMsg' => 'No hay ninguna Plantilla de Contacto activa configurada en /campanias.',
+                    'errMsg' => 'Requiere configurar la plantilla de primera conversación. El Administrador debe configurarla en la sección Configuración → Configuración de Chat.',
                 ]);
             }
 

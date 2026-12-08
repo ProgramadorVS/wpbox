@@ -2,105 +2,73 @@
 
 namespace Modules\Wpbox\Http\Controllers;
 
-use App\Models\Company;
 use App\Http\Controllers\Controller;
-use Carbon\Carbon;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Modules\Contacts\Models\Group;
-use Modules\Contacts\Models\Contact;
-use Modules\Contacts\Models\Field;
-use Modules\Wpbox\Models\Campaign;
-use Modules\Wpbox\Models\Message;
-use Modules\Wpbox\Models\Template;
-use Modules\Wpbox\Models\CampaignType;
-use Modules\Wpbox\Traits\Whatsapp;
-use Maatwebsite\Excel\Facades\Excel;
-use Maatwebsite\Excel\Excel as ExcelFormat;
-use Illuminate\Pagination\LengthAwarePaginator;
-use Illuminate\Support\Facades\Auth;
 use App\Jobs\EnviarMensajeWhatsappJob;
 use App\Models\Appointment;
-use Illuminate\Support\Facades\Bus;
+use App\Models\Company;
+use Carbon\Carbon;
+use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
+use Maatwebsite\Excel\Excel as ExcelFormat;
+use Maatwebsite\Excel\Facades\Excel;
+use Modules\Contacts\Models\Contact;
+use Modules\Contacts\Models\Field;
+use Modules\Contacts\Models\Group;
+use Modules\Wpbox\Models\Campaign;
+use Modules\Wpbox\Models\CampaignType;
+use Modules\Wpbox\Models\Message;
+use Modules\Wpbox\Models\Template;
+use Modules\Wpbox\Traits\Whatsapp;
 
 class CampaignsController extends Controller
 {
     use Whatsapp;
 
-    /**
-     * Provide class.
-     */
     private $provider = Campaign::class;
-
-    /**
-     * Web RoutePath for the name of the routes.
-     */
     private $webroute_path = 'campaigns.';
-
-    /**
-     * View path.
-     */
     private $view_path = 'wpbox::campaigns.';
-
-    /**
-     * Parameter name.
-     */
     private $parameter_name = 'campaigns';
-
-    /**
-     * Title of this crud.
-     */
     private $title = 'Campaña';
-
-    /**
-     * Title of this crud in plural.
-     */
     private $titlePlural = 'Campañas';
 
     public function index(Request $request)
     {
-        // ─────────────────────────────────────────────────────────────
-        // 1️⃣  Tareas previas
-        // ─────────────────────────────────────────────────────────────
-        //$this->actualizarMensajesContestadosDeTodasLasCampañas(); ya se hace en el livewire
         $this->authChecker();
 
-        $company   = $this->getCompany();
+        $company = $this->getCompany();
         $companyId = $company->id;
 
-        // PARA EL LIMITE
         $companyLabels = [
             'total_mensajes_dia' => $company?->getConfig('total_mensajes_dia', '200'),
         ];
 
-        // 🛠️  Actualizar mensajes “atascados”
         DB::table('messages')
             ->where('company_id', $companyId)
-            ->where('is_campign_messages', 1)          // ← mantiene typo original
+            ->where('is_campign_messages', 1)
             ->where(function ($q) {
-                $q->where('status', 0)                 // pendientes
+                $q->where('status', 0)
                   ->orWhere(fn ($q2) => $q2
                         ->where('status', 5)
                         ->where('error', 'Spam Rate limit hit'));
             })
             ->update([
                 'created_at' => now(),
-                'error'      => null,
+                'error' => null,
             ]);
 
-        // 🚦  Verificaciones de configuración
         if ($company->getConfig('whatsapp_webhook_verified', 'no') !== 'yes' ||
             $company->getConfig('whatsapp_settings_done', 'no') !== 'yes') {
             return redirect()->route('whatsapp.setup');
         }
 
-        // ─────────────────────────────────────────────────────────────
-        // 5️⃣  Reportes “Ayer” y “Hoy” por hora con campos distintos
-        // ─────────────────────────────────────────────────────────────
         $ayer = now()->subDay()->startOfDay();
-        $hoy  = now()->startOfDay();
+        $hoy = now()->startOfDay();
 
         $mensajesPorHora = function ($fecha, $campoFecha) use ($companyId) {
             return DB::table('messages')
@@ -123,32 +91,27 @@ class CampaignsController extends Controller
         )->values();
 
         $totales = [
-            'ayer'         => $tablaHorasAyer->sum('cantidad'),
+            'ayer' => $tablaHorasAyer->sum('cantidad'),
             'hoy_mandados' => $tablaHorasHoy->sum('cantidad'),
         ];
 
-        // ─────────────────────────────────────────────────────────────
-        // 6️⃣  Render de la vista
-        // ─────────────────────────────────────────────────────────────
-        return view($this->view_path . 'index', [
+        return view($this->view_path.'index', [
             'setup' => [
-                'title'          => __('crud.item_managment', ['item' => __($this->titlePlural)]),
-                'iscontent'      => true,
-                'action_link'    => route($this->webroute_path . 'create'),
-                'action_name'    => __('Send new campaign') . ' 📢',
-                'item_names'     => $this->titlePlural,
-                'webroute_path'  => $this->webroute_path,
-                'fields'         => [],
-                'custom_table'   => true,
+                'title' => __('crud.item_managment', ['item' => __($this->titlePlural)]),
+                'iscontent' => true,
+                'action_link' => route($this->webroute_path.'create'),
+                'action_name' => __('Send new campaign').' 📢',
+                'item_names' => $this->titlePlural,
+                'webroute_path' => $this->webroute_path,
+                'fields' => [],
+                'custom_table' => true,
                 'parameter_name' => $this->parameter_name,
-                'parameters'     => $request->query->count() !== 0,
-
-                // Reportes
+                'parameters' => $request->query->count() !== 0,
                 'tablaHorasAyer' => $tablaHorasAyer,
-                'tablaHorasHoy'  => $tablaHorasHoy,
-                'totales'        => $totales,
-                'fecha_ayer'     => $ayer->toDateString(),
-                'fecha_hoy'      => $hoy->toDateString(),
+                'tablaHorasHoy' => $tablaHorasHoy,
+                'totales' => $totales,
+                'fecha_ayer' => $ayer->toDateString(),
+                'fecha_hoy' => $hoy->toDateString(),
             ],
             'companyLabels' => $companyLabels,
         ]);
@@ -176,7 +139,6 @@ class CampaignsController extends Controller
                 }
             }
 
-            // Opcional: guardar cuántos contestaron por campaña
             $campaña->contestado_por = Message::where('campaign_id', $campaña->id)
                 ->where('status', 6)
                 ->distinct('contact_id')
@@ -188,12 +150,19 @@ class CampaignsController extends Controller
 
     public function show(Campaign $campaign)
     {
-        // Asegúrate de cargar la relación 'grupos'
+        $company = $this->getCompany();
+        if (! $company || (! $campaign->is_bot && ! $campaign->is_api && ! $company->hasCampaignsEnabled())) {
+            abort(403, 'El módulo de campañas no está habilitado para esta compañía.');
+        }
+
+        if ((int) $campaign->company_id !== (int) $company->id) {
+            abort(403, 'No tienes acceso a esta campaña.');
+        }
+
         $campaign->load(['grupos' => function ($q) {
             $q->withoutGlobalScopes();
         }]);
 
-        // Get countries we have send to
         $contact_ids = $campaign->messages()->select(['contact_id'])->pluck('contact_id')->toArray();
         $countriesCount = DB::table('contacts')
             ->join('countries', 'contacts.country_id', '=', 'countries.id')
@@ -202,13 +171,14 @@ class CampaignsController extends Controller
             ->groupBy('contacts.country_id')
             ->get()->toArray();
 
-        // Obtén todos los mensajes con el contacto relacionado
-        $messages = $campaign->messages()->with('contact')->get()
+        // Incluye contactos inactivos (borrado = 1) o con soft-delete previo para no perder historial
+        $messages = $campaign->messages()
+            ->with(['contact' => fn ($q) => $q->withTrashed()])
+            ->get()
             ->sortBy(function ($msg) {
                 return $msg->contact->name ?? '';
             })->values();
 
-        // Pagina manualmente el resultado ordenado
         $page = request('page', 1);
         $perPage = config('settings.paginate');
         $items = $messages->slice(($page - 1) * $perPage, $perPage)->all();
@@ -221,54 +191,68 @@ class CampaignsController extends Controller
             ['path' => request()->url(), 'query' => request()->query()]
         );
 
+        $user = auth()->user();
+        $canAccessCampaignsMenu = $user && (
+            $user->hasRole('owner')
+            || $user->hasRole('admin')
+            || (method_exists($user, 'hasAgentMenuAccess') && $user->hasAgentMenuAccess('campaigns'))
+        );
+
+        $fromDashboard = request('from') === 'dashboard';
+        $dashboardUrl = Route::has('dashboard')
+            ? route('dashboard')
+            : (Route::has('home') ? route('home') : url('/dashboard'));
+
+        $backLink = ($fromDashboard || ! $canAccessCampaignsMenu)
+            ? $dashboardUrl
+            : route($this->webroute_path.'index');
+
         $dataToSend = [
-            'total_contacts' => Contact::count(),
+            'total_contacts' => Contact::where('borrado', 0)->count(),
             'item' => $campaign,
             'setup' => [
                 'countriesCount' => $countriesCount,
-                'title' => __('Campaign') . " " . $campaign->name,
-                'action_link' => route($this->webroute_path . 'index'),
-                'action_name' => "📢 " . __('Back'),
+                'title' => __('Campaign').' '.$campaign->name,
+                'action_link' => $backLink,
+                'action_name' => ($fromDashboard || ! $canAccessCampaignsMenu) ? '⬅️ '.__('Back') : '📢 '.__('Back'),
+                'allow_staff_action_link' => true,
                 'items' => $paginated,
                 'item_names' => $this->titlePlural,
                 'webroute_path' => $this->webroute_path,
                 'fields' => [],
                 'custom_table' => true,
                 'parameter_name' => $this->parameter_name,
-                'parameters' => count($_GET) != 0
-            ]
+                'parameters' => count($_GET) != 0,
+            ],
         ];
 
         if ($campaign->is_bot) {
-            $dataToSend['setup']['title'] = __('Bot') . " " . $campaign->name;
-            $dataToSend['setup']['action_name'] = __('Back to bots') . " 🤖";
+            $dataToSend['setup']['title'] = __('Bot').' '.$campaign->name;
+            $dataToSend['setup']['action_name'] = __('Back to bots').' 🤖';
             $dataToSend['setup']['action_link'] = route('replies.index', ['type' => 'bot']);
-        } else if ($campaign->is_api) {
-            $dataToSend['setup']['title'] = __('API') . " " . $campaign->name;
+        } elseif ($campaign->is_api) {
+            $dataToSend['setup']['title'] = __('API').' '.$campaign->name;
             $dataToSend['setup']['action_name'] = __('Back to Api');
             $dataToSend['setup']['action_link'] = route('wpbox.api.index', ['type' => 'api']);
         } else {
-            // Regular campaign
-            // If there is at least 1 pending message, show action to pause campaign
-            $pendingMessages = $campaign->messages()->where('status', 0)->count();
-            if ($pendingMessages > 0 && $campaign->is_active) {
-                $dataToSend['setup']['action_link2'] = route($this->webroute_path . 'pause', $campaign->id);
-                $dataToSend['setup']['action_name2'] = "⏸️ " . __('Pausar Campaña');
-            } else if ($pendingMessages > 0) {
-                $dataToSend['setup']['action_link2'] = route($this->webroute_path . 'resume', $campaign->id);
-                $dataToSend['setup']['action_name2'] = "▶️ " . __('Resume Campaña');
+            if ($canAccessCampaignsMenu) {
+                $pendingMessages = $campaign->messages()->where('status', 0)->count();
+                if ($pendingMessages > 0 && $campaign->is_active) {
+                    $dataToSend['setup']['action_link2'] = route($this->webroute_path.'pause', $campaign->id);
+                    $dataToSend['setup']['action_name2'] = '⏸️ '.__('Pausar Campaña');
+                } elseif ($pendingMessages > 0) {
+                    $dataToSend['setup']['action_link2'] = route($this->webroute_path.'resume', $campaign->id);
+                    $dataToSend['setup']['action_name2'] = '▶️ '.__('Resume Campaña');
+                }
             }
 
-            $dataToSend['setup']['action_link3'] = route($this->webroute_path . 'report', $campaign->id);
-            $dataToSend['setup']['action_name3'] = "📊 " . __('Download report');
+            $dataToSend['setup']['action_link3'] = route($this->webroute_path.'report', $campaign->id);
+            $dataToSend['setup']['action_name3'] = '📊 '.__('Download report');
         }
 
-        return view($this->view_path . 'show', $dataToSend);
+        return view($this->view_path.'show', $dataToSend);
     }
 
-    /**
-     * Auth checker function for the crud.
-     */
     private function authChecker()
     {
         $this->ownerAndStaffOnly();
@@ -276,16 +260,15 @@ class CampaignsController extends Controller
 
     public function create(Request $request)
     {
-        // 1. Templates
         $templates = [];
         foreach (Template::where('status', 'APPROVED')->orderBy('name')->get() as $key => $template) {
-            $templates[$template->id] = $template->name . " - " . $template->language;
+            $templates[$template->id] = $template->name.' - '.$template->language;
         }
         if (sizeof($templates) == 0) {
             try {
                 $this->loadTemplatesFromWhatsApp();
                 foreach (Template::where('status', 'APPROVED')->orderBy('name')->get() as $key => $template) {
-                    $templates[$template->id] = $template->name . " - " . $template->language;
+                    $templates[$template->id] = $template->name.' - '.$template->language;
                 }
             } catch (\Throwable $th) {
             }
@@ -294,23 +277,22 @@ class CampaignsController extends Controller
             return redirect()->route('templates.index')->withStatus(__('por favor crea un template primero'));
         }
 
-        // 2. Groups
+        // Solo contar contactos activos (borrado = 0)
         $groups = Group::withCount(['contacts as contacts_count' => function ($query) {
-                $query->where('phone', '<>', '0000000000');
+                $query->where('contacts.borrado', 0)
+                    ->where('contacts.phone', '<>', '0000000000');
             }])
             ->orderBy('name')
             ->get()
             ->mapWithKeys(function ($group) {
                 return [
-                    $group->id => "{$group->name} ({$group->contacts_count})"
+                    $group->id => "{$group->name} ({$group->contacts_count})",
                 ];
             })
             ->prepend(__('Mandar a todos los contactos'), 0);
 
-        // Tipo de campaña
         $tipocampaña = CampaignType::orderBy('name')->pluck('name', 'id');
 
-        // 3. Selected Template & Variables
         $selectedTemplate = null;
         $variables = null;
         if (isset($_GET['template_id'])) {
@@ -318,11 +300,9 @@ class CampaignsController extends Controller
             $variables = $this->componentToVariablesList($selectedTemplate);
         }
 
-        // 4. API Campaign Maker
         $isApiCampaignMaker = $request->has('type') && $request->type === 'api';
         $isSimple = $request->has('type') && $request->type === 'simple';
 
-        // 5. Contact Fields
         $contactFields = [];
         if ($isApiCampaignMaker) {
             $contactFields[-3] = __('Use API defined value');
@@ -333,7 +313,6 @@ class CampaignsController extends Controller
         $contactFields[0] = __('Nombre del Contacto');
         $contactFields[1] = __('Teléfono del Contacto');
 
-        // Si es simple, mostrar campos de cita
         if ($isSimple) {
             $company = auth()->user()->company ?? null;
 
@@ -352,38 +331,31 @@ class CampaignsController extends Controller
             $contactFields[-5] = __('Hora de Cita');
         }
 
-        // Los campos extras
         foreach (Field::pluck('name', 'id') as $key => $value) {
             $contactFields[$key] = $value;
         }
 
-        // 6. Selected Contacts
         $selectedContacts = isset($_GET['group_id'])
             ? (
-                $_GET['group_id'] . "" == "0"
-                    ? Contact::where('phone', '<>', '0000000000')->count()
+                $_GET['group_id'].'' == '0'
+                    ? Contact::where('borrado', 0)->where('phone', '<>', '0000000000')->count()
                     : Group::findOrFail($_GET['group_id'])
                         ->contacts()
-                        ->where('phone', '<>', '0000000000')
+                        ->where('contacts.borrado', 0)
+                        ->where('contacts.phone', '<>', '0000000000')
                         ->count()
             )
-            : "";
+            : '';
 
-        // 7. Contacts
-        $contacts = Contact::pluck('name', 'id');
+        $contacts = Contact::where('borrado', 0)->orderBy('name')->pluck('name', 'id');
 
-        // 8. Selected Template Components
         $selectedTemplateComponents = $selectedTemplate
             ? $this->normalizeComponentVariables(json_decode($selectedTemplate->components, true))
             : null;
 
-        // 9. isBot
         $isBot = $request->has('type') && $request->type === 'bot';
-
-        // 10. isAPI
         $isAPI = $isApiCampaignMaker;
 
-        // 11. Junta todo en un array
         $data = [
             'selectedContacts' => $selectedContacts,
             'selectedTemplate' => $selectedTemplate,
@@ -399,21 +371,19 @@ class CampaignsController extends Controller
             'tipocampaña' => $tipocampaña,
         ];
 
-        // 12. Retorna la vista
-        return view($this->view_path . 'create', $data);
+        return view($this->view_path.'create', $data);
     }
 
-    // guarda la campaña
     public function store(Request $request)
     {
-        $name = $request->has('name') ? $request->name : "template_message_" . now();
+        $name = $request->has('name') ? $request->name : 'template_message_'.now();
         $timestamp_for_delivery = $request->has('send_now') ? null : $request->send_time;
-        $variables = $request->has('paramvalues') ? json_encode($request->paramvalues) : "";
+        $variables = $request->has('paramvalues') ? json_encode($request->paramvalues) : '';
         $variables_match = json_encode($request->parammatch);
         $template_id = $request->template_id;
-        $group_id = ($request->group_id . "" == "0") ? null : $request->group_id;
+        $group_id = ($request->group_id.'' == '0') ? null : $request->group_id;
         $contact_id = $request->contact_id;
-        $total_contacts = Contact::count();
+        $total_contacts = Contact::where('borrado', 0)->count();
         $tipocampaña = $request->has('tipo') ? $request->tipo : 1;
         $isBot = $request->has('type') && $request->type === 'bot';
         $isAPI = $request->has('type') && $request->type === 'api';
@@ -434,17 +404,15 @@ class CampaignsController extends Controller
             'is_simple' => $isSimple,
         ];
 
-        // Crea la campaña
         $campaign = $this->provider::create($data);
 
-        // Guarda los grupos en la tabla de detalles
         $groupIds = is_array($request->group_id) ? $request->group_id : [$request->group_id];
         foreach ($groupIds as $groupId) {
-            if ($groupId && $groupId !== "0") {
+            if ($groupId && $groupId !== '0') {
                 $exists = \Modules\Wpbox\Models\CampaignDetalle::where('campaign_id', $campaign->id)
                     ->where('group_id', $groupId)
                     ->exists();
-                if (!$exists) {
+                if (! $exists) {
                     \Modules\Wpbox\Models\CampaignDetalle::create([
                         'campaign_id' => $campaign->id,
                         'group_id' => $groupId,
@@ -471,34 +439,27 @@ class CampaignsController extends Controller
         }
 
         if ($request->hasFile('pdf')) {
-            $campaign->media_link = $this->saveDocument(
-                "",
-                $request->pdf,
-            );
+            $campaign->media_link = $this->saveDocument('', $request->pdf);
             $campaign->update();
         }
         if ($request->hasFile('imageupload')) {
-            $campaign->media_link = $this->saveDocument(
-                "",
-                $request->imageupload,
-            );
+            $campaign->media_link = $this->saveDocument('', $request->imageupload);
             $campaign->update();
         }
 
         if ($isBot) {
             return redirect()->route('replies.index', ['type' => 'bot'])->withStatus(__('Se ha creado la respuesta con Plantilla.'));
-        } else if ($isAPI) {
+        } elseif ($isAPI) {
             return redirect()->route('wpbox.api.index', ['type' => 'api'])->withStatus(__('You have created new API Campaigns.'));
-        } else if ($isSimple) {
-            return redirect()->route($this->webroute_path . 'index')->withStatus(__('Mensaje Cita creado correctamente.'));
+        } elseif ($isSimple) {
+            return redirect()->route('campanias.index', ['tab' => 'mensajes'])->withStatus(__('Mensaje de Cita creado correctamente.'));
         } else {
-            // Regular campaign
             $campaign->makeMessages($request);
 
             if ($request->has('contact_id')) {
                 return redirect()->route('chat.index')->withStatus(__('Mensaje será mandado en breve.'));
             } else {
-                return redirect()->route($this->webroute_path . 'index')->withStatus(__('Campaña lista para ser mandada'));
+                return redirect()->route($this->webroute_path.'index')->withStatus(__('Campaña lista para ser mandada'));
             }
         }
     }
@@ -510,23 +471,33 @@ class CampaignsController extends Controller
             $mode = env('CAMPAIGN_SEND_MODE', 'normal');
         }
 
-        return strtolower(trim((string) $mode)) === 'cron' ? 'cron' : 'normal';
+        $mode = strtolower(trim((string) $mode));
+
+        if ($mode === 'cron_cli') {
+            return 'cron_cli';
+        }
+
+        return $mode === 'cron' ? 'cron' : 'normal';
     }
 
-    // EJECUTAR COLA PARA MANDAR MENSAJES PENDIENTES, SE EJECUTA DESDE EL CRON
-    //    */5 * * * * curl -s https://movil.alever.mx/ejecutar-cola ( cada 5 minutos)
     public function ejecutarCola()
     {
+        $this->syncPendingCampaignCounters();
+
+        if ($this->getCampaignSendMode() === 'cron_cli') {
+            return '<pre>Modo cron_cli activo: la cola se procesa mediante el Cron CLI en cPanel.</pre>';
+        }
+
         Artisan::call('queue:work --stop-when-empty');
         $output = Artisan::output();
 
-        return "<pre>Cola procesada. Resultado:\n" . $output . "</pre>";
+        return "<pre>Cola procesada. Resultado:\n".$output.'</pre>';
     }
 
-    // FUNCION PARA MANDAR LOS MENSAJES POR WHATSAPP QUE SEAN 0 Y SCCHUDLED_AT < NOW
-    // https://movil.alever.mx/webhook/wpbox/sendschuduledmessages
     public function sendSchuduledMessages()
     {
+        $this->syncPendingCampaignCounters();
+
         $tipoEnvio = $this->getCampaignSendMode();
 
         $query = Message::where(function ($q) {
@@ -549,7 +520,6 @@ class CampaignsController extends Controller
                   ->whereNull('companies.deleted_at');
             });
 
-        // Limitar solo si es envío normal
         if ($tipoEnvio === 'normal') {
             $query->limit(50);
         }
@@ -571,26 +541,26 @@ class CampaignsController extends Controller
             $contador = $index + 1;
             $textoEnvio = $tipoEnvio === 'normal'
                 ? 'mandado normal'
-                : 'puesto en Job para el cron';
+                : ($tipoEnvio === 'cron_cli' ? 'puesto en Job para el Cron CLI' : 'puesto en Job para el cron');
 
             $resultados[] = "[$contador] Mensaje ID {$message->id} $textoEnvio.";
         }
 
         if (empty($resultados)) {
-            $resultados[] = "No hay mensajes para procesar.";
+            $resultados[] = 'No hay mensajes para procesar.';
         }
 
         return response()->make(
-            "<h3>Resultados de mensajes procesados:</h3><ul><li>" .
-            implode("</li><li>", $resultados) .
-            "</li></ul>"
+            '<h3>Resultados de mensajes procesados:</h3><ul><li>'.
+            implode('</li><li>', $resultados).
+            '</li></ul>'
         );
     }
 
-    // FUNCION IGUAL A LA DE ARRIBA PERO SOLO PARA LAS CONFIRMACIONES DE CITAS
-    // 0 * * * * curl -s "https://movil.alever.mx/webhook/wpbox/sendschuduledmessagesConfirm" > /dev/null 2>&1
     public function sendSchuduledMessagesConfirm()
     {
+        $this->syncPendingCampaignCounters();
+
         $tipoEnvio = $this->getCampaignSendMode();
         $companies = Company::where('active', 1)->get();
         $resultados = [];
@@ -635,24 +605,23 @@ class CampaignsController extends Controller
                 $contador = $index + 1;
                 $textoEnvio = $tipoEnvio === 'normal'
                     ? 'mandado normal'
-                    : 'puesto en Job para el cron';
+                    : ($tipoEnvio === 'cron_cli' ? 'puesto en Job para el Cron CLI' : 'puesto en Job para el cron');
 
                 $resultados[] = "[Empresa {$company->id}] [$contador] Mensaje ID {$message->id} $textoEnvio.";
             }
         }
 
         if (empty($resultados)) {
-            $resultados[] = "No hay mensajes para procesar.";
+            $resultados[] = 'No hay mensajes para procesar.';
         }
 
         return response()->make(
-            "<h3>Resultados de mensajes procesados:</h3><ul><li>" .
-            implode("</li><li>", $resultados) .
-            "</li></ul>"
+            '<h3>Resultados de mensajes procesados:</h3><ul><li>'.
+            implode('</li><li>', $resultados).
+            '</li></ul>'
         );
     }
 
-    // FUNCION PARA MANDAR LOS MENSAJES POR WHATS APP QUE SEAN 0 Y SSCHUDLED_AT < NOW
     public function sendSchuduledMessagesCita($id)
     {
         $citaId = (int) $id;
@@ -670,7 +639,6 @@ class CampaignsController extends Controller
         $message->save();
     }
 
-    // FUNCION PARA MANDAR EL MENSAJE DE CANCELACION DE CITAS
     public function sendSchuduledMessagesCitaCancelada($id)
     {
         $citaId = (int) $id;
@@ -679,7 +647,7 @@ class CampaignsController extends Controller
             ->whereNotIn('whatscita_agenda', [7, 8])
             ->first();
 
-        if (!$cita) {
+        if (! $cita) {
             return;
         }
 
@@ -696,7 +664,6 @@ class CampaignsController extends Controller
         $message->save();
     }
 
-    // FUNCION PARA MANDAR EL MENSAJE DE OK DE CITAS DESPUES QUE EL USUARIO CONFIRME
     public function sendSchuduledMessagesCitaOk($id)
     {
         $citaId = (int) $id;
@@ -705,7 +672,7 @@ class CampaignsController extends Controller
             ->whereNotIn('whatscita_agenda', [7, 8])
             ->first();
 
-        if (!$cita) {
+        if (! $cita) {
             return;
         }
 
@@ -722,7 +689,6 @@ class CampaignsController extends Controller
         $message->save();
     }
 
-    // Delete campaign, only if type is BOT
     public function destroy(Campaign $campaign)
     {
         if ($campaign->is_bot || $campaign->is_api) {
@@ -730,42 +696,43 @@ class CampaignsController extends Controller
             if ($campaign->is_api) {
                 return redirect()->route('wpbox.api.index', ['type' => 'api'])->withStatus(__('API Campaign deleted'));
             }
+
             return redirect()->route('replies.index', ['type' => 'bot'])->withStatus(__('Bot borrado'));
         } else {
-            return redirect()->route($this->webroute_path . 'index')->withStatus(__('You can only delete bot campaigns'));
+            return redirect()->route($this->webroute_path.'index')->withStatus(__('You can only delete bot campaigns'));
         }
     }
 
-    // Activate bot
     public function activateBot(Campaign $campaign)
     {
         $campaign->is_bot_active = true;
         $campaign->save();
+
         return redirect()->route('replies.index', ['type' => 'bot'])->withStatus(__('Bot activated'));
     }
 
-    // Deactivate bot
     public function deactivateBot(Campaign $campaign)
     {
         $campaign->is_bot_active = false;
         $campaign->save();
+
         return redirect()->route('replies.index', ['type' => 'bot'])->withStatus(__('Bot deactivated'));
     }
 
-    // Pause campaign
     public function pause(Campaign $campaign)
     {
         $campaign->is_active = false;
         $campaign->save();
-        return redirect()->route($this->webroute_path . 'show', $campaign)->withStatus(__('Campaign paused'));
+
+        return redirect()->route($this->webroute_path.'show', $campaign)->withStatus(__('Campaign paused'));
     }
 
-    // Resume campaign
     public function resume(Campaign $campaign)
     {
         $campaign->is_active = true;
         $campaign->save();
-        return redirect()->route($this->webroute_path . 'show', $campaign)->withStatus(__('Campaign resumed'));
+
+        return redirect()->route($this->webroute_path.'show', $campaign)->withStatus(__('Campaign resumed'));
     }
 
     public function report(Campaign $campaign)
@@ -783,7 +750,7 @@ class CampaignsController extends Controller
             DB::table('logs')->insert([
                 'user_id' => Auth::id(),
                 'ip_address' => request()->ip(),
-                'actividad' => 'descarga_reporte_campaña_' . $campaign->name,
+                'actividad' => 'descarga_reporte_campaña_'.$campaign->name,
             ]);
         }
 
@@ -792,7 +759,7 @@ class CampaignsController extends Controller
 
         $headers = [
             'Campaña', 'Expediente', 'Nombre', 'Telefono', 'Status', 'Respuesta',
-            'Observaciones', 'Mandado en', 'Error', 'Grupo'
+            'Observaciones', 'Mandado en', 'Error', 'Grupo',
         ];
 
         $extraFields = Field::where('mostrarenreporte', 1)
@@ -803,7 +770,11 @@ class CampaignsController extends Controller
 
         $rows = [];
 
-        foreach ($campaign->messages as $message) {
+        $messages = $campaign->messages()
+            ->with(['contact' => fn ($q) => $q->withTrashed()])
+            ->get();
+
+        foreach ($messages as $message) {
             $contact = $message->contact;
             if (! $contact) {
                 continue;
@@ -856,7 +827,8 @@ class CampaignsController extends Controller
             $rows[] = $row;
         }
 
-        return Excel::download(new class($rows, $headers) implements \Maatwebsite\Excel\Concerns\FromCollection, \Maatwebsite\Excel\Concerns\WithHeadings {
+        return Excel::download(new class($rows, $headers) implements \Maatwebsite\Excel\Concerns\FromCollection, \Maatwebsite\Excel\Concerns\WithHeadings
+        {
             protected $rows;
             protected $headers;
 
@@ -890,7 +862,10 @@ class CampaignsController extends Controller
             return back()->with('error', 'Selecciona al menos una campaña.');
         }
 
-        $campaigns = Campaign::with(['messages.contact', 'messages'])
+        $campaigns = Campaign::with([
+                'messages.contact' => fn ($q) => $q->withTrashed(),
+                'messages',
+            ])
             ->where('company_id', $company->id)
             ->whereIn('id', $campaignIds)
             ->get();
@@ -903,14 +878,14 @@ class CampaignsController extends Controller
             DB::table('logs')->insert([
                 'user_id' => Auth::id(),
                 'ip_address' => request()->ip(),
-                'actividad' => 'descarga_reporte_multiple_campañas_' . $campaigns->pluck('id')->implode('_'),
+                'actividad' => 'descarga_reporte_multiple_campañas_'.$campaigns->pluck('id')->implode('_'),
             ]);
         }
 
         $headers = [
             'Campaña', 'Expediente', 'Nombre', 'Telefono', 'Status',
             'Respuesta', 'Observaciones', 'Mandado en',
-            'Error', 'Grupo'
+            'Error', 'Grupo',
         ];
 
         $extraFields = Field::where('mostrarenreporte', 1)
@@ -924,7 +899,9 @@ class CampaignsController extends Controller
         foreach ($campaigns as $campaign) {
             foreach ($campaign->messages as $message) {
                 $contact = $message->contact;
-                if (!$contact) continue;
+                if (! $contact) {
+                    continue;
+                }
 
                 switch ($message->status) {
                     case 0: $status = 'PENDIENTE DE MANDAR'; break;
@@ -962,7 +939,8 @@ class CampaignsController extends Controller
         $timestamp = now()->format('Y-m-d_H-i-s');
         $filename = "Reporte_Campaña_Multi_{$timestamp}.xlsx";
 
-        return Excel::download(new class($rows, $headers) implements \Maatwebsite\Excel\Concerns\FromCollection, \Maatwebsite\Excel\Concerns\WithHeadings {
+        return Excel::download(new class($rows, $headers) implements \Maatwebsite\Excel\Concerns\FromCollection, \Maatwebsite\Excel\Concerns\WithHeadings
+        {
             protected $rows;
             protected $headers;
 
@@ -984,18 +962,17 @@ class CampaignsController extends Controller
         }, $filename, ExcelFormat::XLSX);
     }
 
-    // funcion que detecta variables numericas y de texto en los componentes del template
     private function componentToVariablesList($template)
     {
         $jsonData = json_decode($template->components, true);
 
         $variables = [];
         foreach ($jsonData as $item) {
-            if ($item['type'] == "HEADER" && $item['format'] == "TEXT") {
+            if ($item['type'] == 'HEADER' && $item['format'] == 'TEXT') {
                 preg_match_all('/{{\s*([\w]+)\s*}}/', $item['text'], $matches);
-                if (!empty($matches[1])) {
+                if (! empty($matches[1])) {
                     foreach ($matches[1] as $id) {
-                        $exampleValue = "";
+                        $exampleValue = '';
                         try {
                             if (is_numeric($id)) {
                                 $exampleValue = $item['example']['header_text'][$id - 1] ?? '';
@@ -1005,19 +982,19 @@ class CampaignsController extends Controller
                         $variables['header'][] = ['id' => $id, 'exampleValue' => $exampleValue];
                     }
                 }
-            } else if ($item['type'] == "HEADER" && $item['format'] == "DOCUMENT") {
+            } elseif ($item['type'] == 'HEADER' && $item['format'] == 'DOCUMENT') {
                 $variables['document'] = true;
-            } else if ($item['type'] == "HEADER" && $item['format'] == "IMAGE") {
+            } elseif ($item['type'] == 'HEADER' && $item['format'] == 'IMAGE') {
                 $variables['image'] = true;
-            } else if ($item['type'] == "HEADER" && $item['format'] == "VIDEO") {
+            } elseif ($item['type'] == 'HEADER' && $item['format'] == 'VIDEO') {
                 $variables['video'] = true;
-            } else if ($item['type'] == "BODY") {
+            } elseif ($item['type'] == 'BODY') {
                 $varTextCounter = 1;
 
                 preg_match_all('/{{\s*([\w]+)\s*}}/', $item['text'], $matches);
-                if (!empty($matches[1])) {
+                if (! empty($matches[1])) {
                     foreach ($matches[1] as $id) {
-                        $exampleValue = "";
+                        $exampleValue = '';
                         $finalId = $id;
                         try {
                             if (is_numeric($id)) {
@@ -1032,17 +1009,17 @@ class CampaignsController extends Controller
                         $variables['body'][] = ['id' => $finalId, 'exampleValue' => $exampleValue];
                     }
                 }
-            } else if ($item['type'] == "BUTTONS") {
+            } elseif ($item['type'] == 'BUTTONS') {
                 foreach ($item['buttons'] as $keyBtn => $button) {
-                    if ($button['type'] == "URL") {
+                    if ($button['type'] == 'URL') {
                         preg_match_all('/{{\s*([\w]+)\s*}}/', $button['url'], $matches);
-                        if (!empty($matches[1])) {
+                        if (! empty($matches[1])) {
                             foreach ($matches[1] as $id) {
-                                $exampleValue = "";
+                                $exampleValue = '';
                                 try {
                                     if (is_numeric($id)) {
                                         $exampleValue = $button['url'];
-                                        $exampleValue = str_replace("{{{$id}}}", "", $exampleValue);
+                                        $exampleValue = str_replace("{{{$id}}}", '', $exampleValue);
                                     }
                                 } catch (\Throwable $th) {
                                 }
@@ -1050,23 +1027,24 @@ class CampaignsController extends Controller
                                     'id' => $id,
                                     'exampleValue' => $exampleValue,
                                     'type' => $button['type'],
-                                    'text' => $button['text']
+                                    'text' => $button['text'],
                                 ];
                             }
                         }
                     }
-                    if ($button['type'] == "COPY_CODE") {
+                    if ($button['type'] == 'COPY_CODE') {
                         $exampleValue = $button['example'][0] ?? '';
                         $variables['buttons'][$keyBtn][] = [
                             'id' => $keyBtn,
                             'exampleValue' => $exampleValue,
                             'type' => $button['type'],
-                            'text' => $button['text']
+                            'text' => $button['text'],
                         ];
                     }
                 }
             }
         }
+
         return $variables;
     }
 
@@ -1079,16 +1057,17 @@ class CampaignsController extends Controller
                 }
                 $varNames = [];
                 preg_match_all('/{{\s*([\w]+)\s*}}/', $component['text'], $matches);
-                if (!empty($matches[1])) {
+                if (! empty($matches[1])) {
                     $varNames = $matches[1];
                     $replaceMap = [];
                     foreach ($varNames as $idx => $name) {
-                        $replaceMap['{{' . $name . '}}'] = '{{' . ($idx + 1) . '}}';
+                        $replaceMap['{{'.$name.'}}'] = '{{'.($idx + 1).'}}';
                     }
                     $component['text'] = str_replace(array_keys($replaceMap), array_values($replaceMap), $component['text']);
                 }
             }
         }
+
         return $components;
     }
 
@@ -1101,27 +1080,28 @@ class CampaignsController extends Controller
                     continue;
                 }
                 preg_match_all('/{{\s*([\w]+)\s*}}/', $component['text'], $matches);
-                if (!empty($matches[1])) {
+                if (! empty($matches[1])) {
                     $replaceMap = [];
                     foreach ($matches[1] as $idx => $name) {
-                        $replaceMap['{{' . $name . '}}'] = '{{' . ($idx + 1) . '}}';
+                        $replaceMap['{{'.$name.'}}'] = '{{'.($idx + 1).'}}';
                     }
                     $component['text'] = str_replace(array_keys($replaceMap), array_values($replaceMap), $component['text']);
                 }
             }
         }
+
         return json_encode($components, JSON_UNESCAPED_UNICODE);
     }
 
-    private function setParameter($variables, $values, &$component, &$content, $contact, $type = "text")
+    private function setParameter($variables, $values, &$component, &$content, $contact, $type = 'text')
     {
         foreach ($variables as $keyVM => $vm) {
-            $data = ["type" => $type];
-            if ($vm == "-2") {
+            $data = ['type' => $type];
+            if ($vm == '-2') {
                 $data[$type] = $values[$keyVM];
                 array_push($component['parameters'], $data);
-                $content = str_replace("{{" . $keyVM . "}}", $values[$keyVM], $content);
-            } else if ($vm == "-3") {
+                $content = str_replace('{{'.$keyVM.'}}', $values[$keyVM], $content);
+            } elseif ($vm == '-3') {
                 try {
                     $extraValueNeeded = $values[$keyVM];
                     $extraValues = $contact->extra_value;
@@ -1143,34 +1123,34 @@ class CampaignsController extends Controller
 
                     $data[$type] = $valueNeeded;
                     array_push($component['parameters'], $data);
-                    $content = str_replace("{{" . $keyVM . "}}", $valueNeeded, $content);
+                    $content = str_replace('{{'.$keyVM.'}}', $valueNeeded, $content);
                 } catch (\Throwable $th) {
                     $data[$type] = $values[$keyVM];
                     array_push($component['parameters'], $data);
-                    $content = str_replace("{{" . $keyVM . "}}", $values[$keyVM] . "---", $content);
+                    $content = str_replace('{{'.$keyVM.'}}', $values[$keyVM].'---', $content);
                 }
-            } else if ($vm == "-1") {
+            } elseif ($vm == '-1') {
                 $data[$type] = $contact->expediente;
                 array_push($component['parameters'], $data);
-                $content = str_replace("{{" . $keyVM . "}}", $contact->expediente, $content);
-            } else if ($vm == "0") {
+                $content = str_replace('{{'.$keyVM.'}}', $contact->expediente, $content);
+            } elseif ($vm == '0') {
                 $data[$type] = $contact->name;
                 array_push($component['parameters'], $data);
-                $content = str_replace("{{" . $keyVM . "}}", $contact->name, $content);
-            } else if ($vm == "1") {
+                $content = str_replace('{{'.$keyVM.'}}', $contact->name, $content);
+            } elseif ($vm == '1') {
                 $data[$type] = $contact->phone;
                 array_push($component['parameters'], $data);
-                $content = str_replace("{{" . $keyVM . "}}", $contact->phone, $content);
+                $content = str_replace('{{'.$keyVM.'}}', $contact->phone, $content);
             } else {
                 if ($contact->fields->where('id', $vm)->first()) {
                     $val = $contact->fields->where('id', $vm)->first()->pivot->value;
                     $data[$type] = $val;
                     array_push($component['parameters'], $data);
-                    $content = str_replace("{{" . $keyVM . "}}", $val, $content);
+                    $content = str_replace('{{'.$keyVM.'}}', $val, $content);
                 } else {
-                    $data[$type] = "";
+                    $data[$type] = '';
                     array_push($component['parameters'], $data);
-                    $content = str_replace("{{" . $keyVM . "}}", "", $content);
+                    $content = str_replace('{{'.$keyVM.'}}', '', $content);
                 }
             }
         }

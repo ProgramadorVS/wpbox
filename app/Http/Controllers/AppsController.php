@@ -8,6 +8,7 @@ use App\Traits\Fields;
 use App\Traits\Modules;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
@@ -18,12 +19,79 @@ class AppsController extends Controller
     use Fields;
     use Modules;
 
+    private function injectContactTemplateFieldOptions(array &$rawFields, Company $company): void
+    {
+        $templates = DB::table('wa_templates')
+            ->where('company_id', $company->id)
+            ->where('status', 'APPROVED')
+            ->whereNull('deleted_at')
+            ->orderBy('name', 'asc')
+            ->get(['id', 'name', 'language', 'plantilla_contacto']);
+
+        $options = ['' => '-- Sin plantilla configurada --'];
+        $flagTemplateId = '';
+
+        foreach ($templates as $tpl) {
+            $idStr = (string) $tpl->id;
+            $options[$idStr] = $tpl->name.' ('.$tpl->language.')';
+            if ((int) ($tpl->plantilla_contacto ?? 0) === 1 && $flagTemplateId === '') {
+                $flagTemplateId = $idStr;
+            }
+        }
+
+        $configuredId = trim((string) $company->getConfig('whatsapp_contact_template_id', ''));
+        $effectiveId = ($configuredId !== '' && array_key_exists($configuredId, $options))
+            ? $configuredId
+            : $flagTemplateId;
+
+        foreach ($rawFields as &$field) {
+            if (($field['key'] ?? '') === 'whatsapp_contact_template_id') {
+                $field['data'] = $options;
+                $field['value'] = $effectiveId;
+            }
+        }
+        unset($field);
+    }
+
+    private function syncContactTemplateFlag(Company $company, string $templateId): string
+    {
+        $cleanId = trim($templateId);
+
+        DB::table('wa_templates')
+            ->where('company_id', $company->id)
+            ->where('plantilla_contacto', 1)
+            ->update(['plantilla_contacto' => 0]);
+
+        if ($cleanId === '') {
+            return '';
+        }
+
+        $exists = DB::table('wa_templates')
+            ->where('company_id', $company->id)
+            ->where('id', $cleanId)
+            ->where('status', 'APPROVED')
+            ->whereNull('deleted_at')
+            ->exists();
+
+        if (! $exists) {
+            return '';
+        }
+
+        DB::table('wa_templates')
+            ->where('company_id', $company->id)
+            ->where('id', $cleanId)
+            ->update(['plantilla_contacto' => 1]);
+
+        return $cleanId;
+    }
+
     public function companyApps(): View
     {
         $company = $this->getCompany();
 
         // App fields (solo campos visibles para owner)
         $rawFields = $this->vendorFields($company->getAllConfigs(), 'vendor_fields', false);
+        $this->injectContactTemplateFieldOptions($rawFields, $company);
 
         $appFields = $this->convertJSONToFields($rawFields);
 
@@ -122,6 +190,12 @@ class AppsController extends Controller
             if (array_key_exists('company_paginate', $allowedCustom)) {
                 $paginateVal = (int) $allowedCustom['company_paginate'];
                 $allowedCustom['company_paginate'] = (string) ($paginateVal >= 5 ? min($paginateVal, 200) : 20);
+            }
+            if (array_key_exists('whatsapp_contact_template_id', $allowedCustom)) {
+                $allowedCustom['whatsapp_contact_template_id'] = $this->syncContactTemplateFlag(
+                    $company,
+                    (string) ($allowedCustom['whatsapp_contact_template_id'] ?? '')
+                );
             }
             $company->setMultipleConfig($allowedCustom);
         }

@@ -400,6 +400,62 @@
         color: #047857;
     }
 
+    /* Botón Play/Pausa de auto-actualización de campañas */
+    .wp-live-controls {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+    }
+    .wp-live-btn {
+        height: 32px;
+        border-radius: 9px;
+        border: 1px solid #cbd5e1;
+        background: #ffffff;
+        color: #334155;
+        font-size: 0.75rem;
+        font-weight: 700;
+        padding: 0 11px;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        cursor: pointer;
+        transition: all 0.15s ease;
+        white-space: nowrap;
+    }
+    .wp-live-btn:hover {
+        border-color: #00a884;
+        color: #00a884;
+    }
+    .wp-live-btn.is-playing {
+        background: #ecfdf5;
+        border-color: #10b981;
+        color: #047857;
+        box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.12);
+    }
+    .wp-live-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: #94a3b8;
+        flex-shrink: 0;
+    }
+    .wp-live-btn.is-playing .wp-live-dot {
+        background: #10b981;
+        animation: wpLivePulse 1.6s infinite;
+    }
+    @keyframes wpLivePulse {
+        0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.65); }
+        70% { box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); }
+        100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+    }
+    .wp-live-time {
+        font-size: 0.71rem;
+        color: #64748b;
+        font-weight: 600;
+        white-space: nowrap;
+    }
+
     .wp-summary-pill {
         height: 32px;
         display: inline-flex;
@@ -643,6 +699,19 @@
         font-size: 0.85rem;
     }
 
+    .wp-resp-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        background: #f0fdf4;
+        border: 1px solid #bbf7d0;
+        color: #166534;
+        border-radius: 999px;
+        padding: 2px 8px;
+        font-size: 0.7rem;
+        font-weight: 700;
+    }
+
     @media (max-width: 767.98px) {
         .wp-kpi-card {
             padding: 14px 16px;
@@ -709,6 +778,23 @@
     $currentMonth = $wpbox['current_month'] ?? date('Y-m');
     $currentYear = (int) ($wpbox['current_year'] ?? date('Y'));
     $hasCampaignShowRoute = \Illuminate\Support\Facades\Route::has('campaigns.show');
+    $recentCampIds = collect($recentCampaigns)->pluck('id')->filter()->values()->all();
+    $recentCampaignResponses = !empty($recentCampIds)
+        ? \Illuminate\Support\Facades\DB::table('messages')
+            ->select('campaign_id', 'respuesta', \Illuminate\Support\Facades\DB::raw('COUNT(*) as total'))
+            ->whereIn('campaign_id', $recentCampIds)
+            ->whereNotNull('respuesta')
+            ->where('respuesta', '!=', '')
+            ->groupBy('campaign_id', 'respuesta')
+            ->orderByDesc('total')
+            ->get()
+            ->groupBy('campaign_id')
+            ->map(fn ($rows) => $rows->map(fn ($r) => [
+                'respuesta' => $r->respuesta,
+                'total' => (int) $r->total,
+            ])->values()->all())
+            ->toArray()
+        : [];
 @endphp
 
 <!-- Barra Superior: Accesos Rápidos + Estado del Bot -->
@@ -911,8 +997,8 @@
                         <div>
                             <div class="wp-kpi-label">Campañas del Mes</div>
                             <div class="wp-kpi-value-row">
-                                <span class="wp-kpi-value">{{ number_format($campStats['campaigns_mes_total'] ?? 0) }}</span>
-                                <span class="wp-trend-pill {{ $campTrend > 0 ? 'up' : ($campTrend < 0 ? 'down' : 'flat') }}">
+                                <span class="wp-kpi-value" data-camp-kpi="campaigns_mes_total">{{ number_format($campStats['campaigns_mes_total'] ?? 0) }}</span>
+                                <span class="wp-trend-pill {{ $campTrend > 0 ? 'up' : ($campTrend < 0 ? 'down' : 'flat') }}" data-camp-trend="campaigns_trend">
                                     {{ $campTrend > 0 ? '↑' : ($campTrend < 0 ? '↓' : '•') }} {{ abs($campTrend) }}%
                                 </span>
                             </div>
@@ -922,8 +1008,8 @@
                         </div>
                     </div>
                     <div class="wp-kpi-sub">
-                        <span>Total histórico: <strong class="text-dark">{{ number_format($campStats['campaigns_total'] ?? 0) }}</strong></span>
-                        <span class="text-primary font-weight-bold">{{ number_format($campStats['campaigns_activas'] ?? 0) }} activas</span>
+                        <span>Total histórico: <strong class="text-dark" data-camp-kpi="campaigns_total">{{ number_format($campStats['campaigns_total'] ?? 0) }}</strong></span>
+                        <span class="text-primary font-weight-bold"><span data-camp-kpi="campaigns_activas">{{ number_format($campStats['campaigns_activas'] ?? 0) }}</span> activas</span>
                     </div>
                 </div>
             @if($canAccessCampaignsMenu)</a>@endif
@@ -936,8 +1022,8 @@
                         <div>
                             <div class="wp-kpi-label">Mensajes Enviados (Mes)</div>
                             <div class="wp-kpi-value-row">
-                                <span class="wp-kpi-value">{{ number_format($campStats['msgs_mes_total'] ?? 0) }}</span>
-                                <span class="wp-trend-pill {{ $msgsTrend > 0 ? 'up' : ($msgsTrend < 0 ? 'down' : 'flat') }}">
+                                <span class="wp-kpi-value" data-camp-kpi="msgs_mes_total">{{ number_format($campStats['msgs_mes_total'] ?? 0) }}</span>
+                                <span class="wp-trend-pill {{ $msgsTrend > 0 ? 'up' : ($msgsTrend < 0 ? 'down' : 'flat') }}" data-camp-trend="msgs_trend">
                                     {{ $msgsTrend > 0 ? '↑' : ($msgsTrend < 0 ? '↓' : '•') }} {{ abs($msgsTrend) }}%
                                 </span>
                             </div>
@@ -947,10 +1033,10 @@
                         </div>
                     </div>
                     <div class="wp-kpi-mini-stats">
-                        <span class="wp-kpi-stat-item"><span class="wp-kpi-stat-dot" style="background: #3b82f6;"></span><strong class="text-dark">{{ number_format($campStats['msgs_mes_enviados'] ?? 0) }}</strong> env.</span>
-                        <span class="wp-kpi-stat-item"><span class="wp-kpi-stat-dot" style="background: #10b981;"></span><strong class="text-dark">{{ number_format($campStats['msgs_mes_leidos'] ?? 0) }}</strong> leídos</span>
-                        <span class="wp-kpi-stat-item"><span class="wp-kpi-stat-dot" style="background: #8b5cf6;"></span><strong class="text-dark">{{ number_format($campStats['msgs_mes_contestados'] ?? 0) }}</strong> resp.</span>
-                        <span class="wp-kpi-stat-item"><span class="wp-kpi-stat-dot" style="background: #ef4444;"></span><strong class="text-dark">{{ number_format($campStats['msgs_mes_errores'] ?? 0) }}</strong> err.</span>
+                        <span class="wp-kpi-stat-item"><span class="wp-kpi-stat-dot" style="background: #3b82f6;"></span><strong class="text-dark" data-camp-kpi="msgs_mes_enviados">{{ number_format($campStats['msgs_mes_enviados'] ?? 0) }}</strong> env.</span>
+                        <span class="wp-kpi-stat-item"><span class="wp-kpi-stat-dot" style="background: #10b981;"></span><strong class="text-dark" data-camp-kpi="msgs_mes_leidos">{{ number_format($campStats['msgs_mes_leidos'] ?? 0) }}</strong> leídos</span>
+                        <span class="wp-kpi-stat-item"><span class="wp-kpi-stat-dot" style="background: #8b5cf6;"></span><strong class="text-dark" data-camp-kpi="msgs_mes_contestados">{{ number_format($campStats['msgs_mes_contestados'] ?? 0) }}</strong> resp.</span>
+                        <span class="wp-kpi-stat-item"><span class="wp-kpi-stat-dot" style="background: #ef4444;"></span><strong class="text-dark" data-camp-kpi="msgs_mes_errores">{{ number_format($campStats['msgs_mes_errores'] ?? 0) }}</strong> err.</span>
                     </div>
                 </div>
             @if($canAccessCampaignsMenu)</a>@endif
@@ -962,15 +1048,15 @@
                     <div class="d-flex align-items-start justify-content-between" style="gap: 10px;">
                         <div>
                             <div class="wp-kpi-label">Tasa de Lectura (Mes)</div>
-                            <div class="wp-kpi-value">{{ $campStats['lectura_pct'] ?? 0 }}%</div>
+                            <div class="wp-kpi-value"><span data-camp-kpi="lectura_pct">{{ $campStats['lectura_pct'] ?? 0 }}</span>%</div>
                         </div>
                         <div class="wp-kpi-icon" style="background: #f5f3ff; color: #7c3aed;">
                             <i class="bi bi-check2-all"></i>
                         </div>
                     </div>
                     <div class="wp-kpi-sub">
-                        <span>Respuesta: <strong class="text-dark">{{ $campStats['respuesta_pct'] ?? 0 }}%</strong></span>
-                        <span class="text-warning font-weight-bold">{{ number_format($campStats['msgs_mes_pendientes'] ?? 0) }} en cola</span>
+                        <span>Respuesta: <strong class="text-dark"><span data-camp-kpi="respuesta_pct">{{ $campStats['respuesta_pct'] ?? 0 }}</span>%</strong></span>
+                        <span class="text-warning font-weight-bold"><span data-camp-kpi="msgs_mes_pendientes">{{ number_format($campStats['msgs_mes_pendientes'] ?? 0) }}</span> en cola</span>
                     </div>
                 </div>
             @if($canAccessCampaignsMenu)</a>@endif
@@ -1328,7 +1414,7 @@
             <div>
                 <div class="wp-accordion-title">Dashboard de Campañas</div>
                 <div class="wp-accordion-meta">
-                    Campañas del mes: {{ number_format($campStats['campaigns_mes_total'] ?? 0) }} · Mensajes enviados: {{ number_format($campStats['msgs_mes_total'] ?? 0) }} · Lectura: {{ $campStats['lectura_pct'] ?? 0 }}%
+                    Campañas del mes: <span data-camp-kpi="campaigns_mes_total">{{ number_format($campStats['campaigns_mes_total'] ?? 0) }}</span> · Mensajes enviados: <span data-camp-kpi="msgs_mes_total">{{ number_format($campStats['msgs_mes_total'] ?? 0) }}</span> · Lectura: <span data-camp-kpi="lectura_pct">{{ $campStats['lectura_pct'] ?? 0 }}</span>%
                 </div>
             </div>
         </div>
@@ -1347,8 +1433,8 @@
                             <div>
                                 <div class="wp-kpi-label">Campañas del Mes</div>
                                 <div class="wp-kpi-value-row">
-                                    <span class="wp-kpi-value">{{ number_format($campStats['campaigns_mes_total'] ?? 0) }}</span>
-                                    <span class="wp-trend-pill {{ $campTrend > 0 ? 'up' : ($campTrend < 0 ? 'down' : 'flat') }}">
+                                    <span class="wp-kpi-value" data-camp-kpi="campaigns_mes_total">{{ number_format($campStats['campaigns_mes_total'] ?? 0) }}</span>
+                                    <span class="wp-trend-pill {{ $campTrend > 0 ? 'up' : ($campTrend < 0 ? 'down' : 'flat') }}" data-camp-trend="campaigns_trend">
                                         {{ $campTrend > 0 ? '↑' : ($campTrend < 0 ? '↓' : '•') }} {{ abs($campTrend) }}%
                                     </span>
                                 </div>
@@ -1358,8 +1444,8 @@
                             </div>
                         </div>
                         <div class="wp-kpi-sub">
-                            <span>Total histórico: <strong class="text-dark">{{ number_format($campStats['campaigns_total'] ?? 0) }}</strong></span>
-                            <span class="text-primary font-weight-bold">{{ number_format($campStats['campaigns_activas'] ?? 0) }} activas</span>
+                            <span>Total histórico: <strong class="text-dark" data-camp-kpi="campaigns_total">{{ number_format($campStats['campaigns_total'] ?? 0) }}</strong></span>
+                            <span class="text-primary font-weight-bold"><span data-camp-kpi="campaigns_activas">{{ number_format($campStats['campaigns_activas'] ?? 0) }}</span> activas</span>
                         </div>
                     </div>
                 @if($canAccessCampaignsMenu)</a>@endif
@@ -1372,8 +1458,8 @@
                             <div>
                                 <div class="wp-kpi-label">Mensajes Enviados (Mes)</div>
                                 <div class="wp-kpi-value-row">
-                                    <span class="wp-kpi-value">{{ number_format($campStats['msgs_mes_total'] ?? 0) }}</span>
-                                    <span class="wp-trend-pill {{ $msgsTrend > 0 ? 'up' : ($msgsTrend < 0 ? 'down' : 'flat') }}">
+                                    <span class="wp-kpi-value" data-camp-kpi="msgs_mes_total">{{ number_format($campStats['msgs_mes_total'] ?? 0) }}</span>
+                                    <span class="wp-trend-pill {{ $msgsTrend > 0 ? 'up' : ($msgsTrend < 0 ? 'down' : 'flat') }}" data-camp-trend="msgs_trend">
                                         {{ $msgsTrend > 0 ? '↑' : ($msgsTrend < 0 ? '↓' : '•') }} {{ abs($msgsTrend) }}%
                                     </span>
                                 </div>
@@ -1383,10 +1469,10 @@
                             </div>
                         </div>
                         <div class="wp-kpi-mini-stats">
-                            <span class="wp-kpi-stat-item"><span class="wp-kpi-stat-dot" style="background: #3b82f6;"></span><strong class="text-dark">{{ number_format($campStats['msgs_mes_enviados'] ?? 0) }}</strong> env.</span>
-                            <span class="wp-kpi-stat-item"><span class="wp-kpi-stat-dot" style="background: #10b981;"></span><strong class="text-dark">{{ number_format($campStats['msgs_mes_leidos'] ?? 0) }}</strong> leídos</span>
-                            <span class="wp-kpi-stat-item"><span class="wp-kpi-stat-dot" style="background: #8b5cf6;"></span><strong class="text-dark">{{ number_format($campStats['msgs_mes_contestados'] ?? 0) }}</strong> resp.</span>
-                            <span class="wp-kpi-stat-item"><span class="wp-kpi-stat-dot" style="background: #ef4444;"></span><strong class="text-dark">{{ number_format($campStats['msgs_mes_errores'] ?? 0) }}</strong> err.</span>
+                            <span class="wp-kpi-stat-item"><span class="wp-kpi-stat-dot" style="background: #3b82f6;"></span><strong class="text-dark" data-camp-kpi="msgs_mes_enviados">{{ number_format($campStats['msgs_mes_enviados'] ?? 0) }}</strong> env.</span>
+                            <span class="wp-kpi-stat-item"><span class="wp-kpi-stat-dot" style="background: #10b981;"></span><strong class="text-dark" data-camp-kpi="msgs_mes_leidos">{{ number_format($campStats['msgs_mes_leidos'] ?? 0) }}</strong> leídos</span>
+                            <span class="wp-kpi-stat-item"><span class="wp-kpi-stat-dot" style="background: #8b5cf6;"></span><strong class="text-dark" data-camp-kpi="msgs_mes_contestados">{{ number_format($campStats['msgs_mes_contestados'] ?? 0) }}</strong> resp.</span>
+                            <span class="wp-kpi-stat-item"><span class="wp-kpi-stat-dot" style="background: #ef4444;"></span><strong class="text-dark" data-camp-kpi="msgs_mes_errores">{{ number_format($campStats['msgs_mes_errores'] ?? 0) }}</strong> err.</span>
                         </div>
                     </div>
                 @if($canAccessCampaignsMenu)</a>@endif
@@ -1398,15 +1484,15 @@
                         <div class="d-flex align-items-start justify-content-between" style="gap: 10px;">
                             <div>
                                 <div class="wp-kpi-label">Tasa de Lectura (Mes)</div>
-                                <div class="wp-kpi-value">{{ $campStats['lectura_pct'] ?? 0 }}%</div>
+                                <div class="wp-kpi-value"><span data-camp-kpi="lectura_pct">{{ $campStats['lectura_pct'] ?? 0 }}</span>%</div>
                             </div>
                             <div class="wp-kpi-icon" style="background: #f5f3ff; color: #7c3aed;">
                                 <i class="bi bi-check2-all"></i>
                             </div>
                         </div>
                         <div class="wp-kpi-sub">
-                            <span>Respuesta: <strong class="text-dark">{{ $campStats['respuesta_pct'] ?? 0 }}%</strong></span>
-                            <span class="text-warning font-weight-bold">{{ number_format($campStats['msgs_mes_pendientes'] ?? 0) }} en cola</span>
+                            <span>Respuesta: <strong class="text-dark"><span data-camp-kpi="respuesta_pct">{{ $campStats['respuesta_pct'] ?? 0 }}</span>%</strong></span>
+                            <span class="text-warning font-weight-bold"><span data-camp-kpi="msgs_mes_pendientes">{{ number_format($campStats['msgs_mes_pendientes'] ?? 0) }}</span> en cola</span>
                         </div>
                     </div>
                 @if($canAccessCampaignsMenu)</a>@endif
@@ -1511,6 +1597,25 @@
                 </div>
 
                 <div class="d-flex flex-wrap align-items-center" style="gap: 8px;">
+                    <div class="wp-live-controls">
+                        <button type="button"
+                                id="dashCampLiveToggle"
+                                class="wp-live-btn"
+                                title="Activar o pausar actualización automática cada 20 segundos (se pausa sola a los 30 min)">
+                            <span class="wp-live-dot"></span>
+                            <i class="bi bi-play-fill" id="dashCampLiveIcon"></i>
+                            <span id="dashCampLiveLabel">Auto-actualizar</span>
+                        </button>
+                        <button type="button"
+                                id="dashCampRefreshNow"
+                                class="wp-live-btn"
+                                style="padding: 0 9px;"
+                                title="Actualizar totales ahora">
+                            <i class="bi bi-arrow-clockwise" id="dashCampRefreshIcon"></i>
+                        </button>
+                        <span id="dashCampLiveUpdated" class="wp-live-time" style="display: none;"></span>
+                    </div>
+
                     @if(count($recentCampaigns) > 0 || count($olderCampaigns) > 0)
                         <form id="dashMultiReportForm" method="GET" action="{{ route('campaigns.reportMulti') }}" class="m-0">
                             <div id="dashMultiHiddenInputs"></div>
@@ -1576,7 +1681,7 @@
                         </thead>
                         <tbody>
                             @foreach($recentCampaigns as $camp)
-                                <tr>
+                                <tr data-camp-row-id="{{ $camp['id'] }}">
                                     <td class="text-center">
                                         <input type="checkbox" class="dash-camp-checkbox" value="{{ $camp['id'] }}">
                                     </td>
@@ -1587,17 +1692,28 @@
                                             @if($camp['cron'] === 1)
                                                 <span class="badge badge-info">Auto</span>
                                             @endif
-                                            @if($camp['sending_to'] > 0)
-                                                <span class="badge badge-warning">{{ number_format($camp['sending_to']) }} en cola</span>
-                                            @endif
+                                            <span class="badge badge-warning" data-camp-field="sending_to_badge" style="{{ $camp['sending_to'] > 0 ? '' : 'display: none;' }}">
+                                                {{ number_format($camp['sending_to']) }} en cola
+                                            </span>
+                                        </div>
+                                        @php
+                                            $campRespList = $recentCampaignResponses[$camp['id']] ?? [];
+                                        @endphp
+                                        <div class="d-flex align-items-center flex-wrap mt-2" data-camp-field="responses" style="gap: 4px; {{ !empty($campRespList) ? '' : 'display: none;' }}">
+                                            @foreach($campRespList as $respItem)
+                                                <span class="wp-resp-pill">
+                                                    <span>{{ $respItem['respuesta'] }}</span>
+                                                    <strong>{{ number_format($respItem['total']) }}</strong>
+                                                </span>
+                                            @endforeach
                                         </div>
                                     </td>
                                     <td class="text-muted small" style="white-space: nowrap;">{{ $camp['created_at'] }}</td>
-                                    <td class="text-center font-weight-bold">{{ number_format($camp['send_to']) }}</td>
-                                    <td class="text-center"><span class="badge badge-primary">{{ number_format($camp['sended_to']) }}</span></td>
-                                    <td class="text-center"><span class="badge badge-success">{{ number_format($camp['read_by']) }}</span></td>
-                                    <td class="text-center"><span class="badge badge-info">{{ number_format($camp['contestado_por']) }}</span></td>
-                                    <td class="text-center">
+                                    <td class="text-center font-weight-bold" data-camp-field="send_to">{{ number_format($camp['send_to']) }}</td>
+                                    <td class="text-center"><span class="badge badge-primary" data-camp-field="sended_to">{{ number_format($camp['sended_to']) }}</span></td>
+                                    <td class="text-center"><span class="badge badge-success" data-camp-field="read_by">{{ number_format($camp['read_by']) }}</span></td>
+                                    <td class="text-center"><span class="badge badge-info" data-camp-field="contestado_por">{{ number_format($camp['contestado_por']) }}</span></td>
+                                    <td class="text-center" data-camp-field="con_error_cell">
                                         @if($camp['con_error'] > 0)
                                             <span class="badge badge-danger">{{ number_format($camp['con_error']) }}</span>
                                         @else
@@ -1611,8 +1727,8 @@
                                            title="Descargar reporte Excel de esta campaña">
                                             <i class="bi bi-file-earmark-excel mr-1"></i>Reporte
                                         </a>
-                                        @if($canAccessCampaignsMenu)
-                                            <a href="{{ $hasCampaignShowRoute ? route('campaigns.show', $camp['id']) : route('campaigns.index') }}"
+                                        @if($hasCampaignShowRoute)
+                                            <a href="{{ route('campaigns.show', ['campaign' => $camp['id'], 'from' => 'dashboard']) }}"
                                                class="btn btn-sm btn-outline-primary ml-1"
                                                style="border-radius: 8px; font-weight: 700; font-size: 0.74rem;">
                                                 <i class="bi bi-eye mr-1"></i>Ver
@@ -1628,7 +1744,7 @@
                 <!-- Lista Móvil -->
                 <div class="d-block d-md-none">
                     @foreach($recentCampaigns as $camp)
-                        <div class="py-2" style="border-bottom: 1px solid #f1f5f9;">
+                        <div class="py-2" style="border-bottom: 1px solid #f1f5f9;" data-camp-row-id="{{ $camp['id'] }}">
                             <div class="d-flex align-items-start justify-content-between" style="gap: 8px;">
                                 <div class="d-flex align-items-start" style="gap: 8px; min-width: 0;">
                                     <input type="checkbox" class="dash-camp-checkbox mt-1" value="{{ $camp['id'] }}">
@@ -1644,8 +1760,8 @@
                                        title="Descargar reporte Excel">
                                         <i class="bi bi-file-earmark-excel"></i>
                                     </a>
-                                    @if($canAccessCampaignsMenu)
-                                        <a href="{{ $hasCampaignShowRoute ? route('campaigns.show', $camp['id']) : route('campaigns.index') }}"
+                                    @if($hasCampaignShowRoute)
+                                        <a href="{{ route('campaigns.show', ['campaign' => $camp['id'], 'from' => 'dashboard']) }}"
                                            class="btn btn-sm btn-outline-primary"
                                            style="border-radius: 8px; padding: 3px 9px; font-size: 0.72rem; font-weight: 700;">
                                             Ver
@@ -1654,13 +1770,27 @@
                                 </div>
                             </div>
                             <div class="d-flex flex-wrap mt-2" style="gap: 5px;">
-                                <span class="badge badge-light border text-dark">Dest: {{ number_format($camp['send_to']) }}</span>
-                                <span class="badge badge-primary">Env: {{ number_format($camp['sended_to']) }}</span>
-                                <span class="badge badge-success">Leídos: {{ number_format($camp['read_by']) }}</span>
-                                <span class="badge badge-info">Resp: {{ number_format($camp['contestado_por']) }}</span>
-                                @if($camp['con_error'] > 0)
-                                    <span class="badge badge-danger">Err: {{ number_format($camp['con_error']) }}</span>
-                                @endif
+                                <span class="badge badge-light border text-dark">Dest: <span data-camp-field="send_to">{{ number_format($camp['send_to']) }}</span></span>
+                                <span class="badge badge-primary">Env: <span data-camp-field="sended_to">{{ number_format($camp['sended_to']) }}</span></span>
+                                <span class="badge badge-success">Leídos: <span data-camp-field="read_by">{{ number_format($camp['read_by']) }}</span></span>
+                                <span class="badge badge-info">Resp: <span data-camp-field="contestado_por">{{ number_format($camp['contestado_por']) }}</span></span>
+                                <span class="badge badge-danger" data-camp-field="con_error_mobile" style="{{ $camp['con_error'] > 0 ? '' : 'display: none;' }}">
+                                    Err: {{ number_format($camp['con_error']) }}
+                                </span>
+                                <span class="badge badge-warning" data-camp-field="sending_to_badge" style="{{ $camp['sending_to'] > 0 ? '' : 'display: none;' }}">
+                                    {{ number_format($camp['sending_to']) }} en cola
+                                </span>
+                            </div>
+                            @php
+                                $campRespList = $recentCampaignResponses[$camp['id']] ?? [];
+                            @endphp
+                            <div class="d-flex flex-wrap mt-2" data-camp-field="responses" style="gap: 4px; {{ !empty($campRespList) ? '' : 'display: none;' }}">
+                                @foreach($campRespList as $respItem)
+                                    <span class="wp-resp-pill">
+                                        <span>{{ $respItem['respuesta'] }}</span>
+                                        <strong>{{ number_format($respItem['total']) }}</strong>
+                                    </span>
+                                @endforeach
                             </div>
                         </div>
                     @endforeach
@@ -1681,9 +1811,11 @@
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     const chartEndpoint = @json(route('wpbox.dashboard.chart_data'));
+    const campaignsLiveEndpoint = @json(route('wpbox.dashboard.campaigns_live'));
     const currentMonth = @json($currentMonth);
     const currentYear = @json($currentYear);
     const chartInstances = { citas: [], campaigns: [] };
+    let campaignChartsBridge = null;
 
     function escapeHtml(text) {
         return String(text ?? '')
@@ -2509,7 +2641,258 @@ document.addEventListener('DOMContentLoaded', function () {
             }
         });
 
+        campaignChartsBridge = {
+            getParams() {
+                const activeOffset = state.period === '7d'
+                    ? state.offset7d
+                    : (state.period === '6m' ? state.offset6m : 0);
+
+                const params = new URLSearchParams({
+                    period: state.period,
+                    month: state.month,
+                    year: String(state.year),
+                    offset: String(activeOffset)
+                });
+                if (state.campaignTypeId) {
+                    params.append('campaign_type_id', state.campaignTypeId);
+                }
+                return params;
+            },
+            applyData(payload) {
+                applyChartData(payload);
+            }
+        };
+
         applyChartData(initialData);
+    })();
+
+    // =========================================================
+    // AUTO-ACTUALIZACIÓN EN VIVO DE CAMPAÑAS (PLAY / PAUSA)
+    // =========================================================
+    (function initCampaignsLiveRefresh() {
+        const toggleBtn = document.getElementById('dashCampLiveToggle');
+        const toggleIcon = document.getElementById('dashCampLiveIcon');
+        const toggleLabel = document.getElementById('dashCampLiveLabel');
+        const refreshNowBtn = document.getElementById('dashCampRefreshNow');
+        const refreshNowIcon = document.getElementById('dashCampRefreshIcon');
+        const updatedEl = document.getElementById('dashCampLiveUpdated');
+
+        if (!toggleBtn || !campaignsLiveEndpoint) return;
+
+        const INTERVAL_MS = 20000;        // 20 segundos
+        const MAX_DURATION_MS = 1800000;  // 30 minutos de seguridad
+
+        let isPlaying = false;
+        let isFetching = false;
+        let timerId = null;
+        let startedAt = 0;
+
+        function fmtNum(val) {
+            return Number(val || 0).toLocaleString('es-MX');
+        }
+
+        function updateTrendPill(el, val) {
+            const n = Number(val || 0);
+            el.classList.remove('up', 'down', 'flat');
+            if (n > 0) {
+                el.classList.add('up');
+                el.textContent = '↑ ' + Math.abs(n) + '%';
+            } else if (n < 0) {
+                el.classList.add('down');
+                el.textContent = '↓ ' + Math.abs(n) + '%';
+            } else {
+                el.classList.add('flat');
+                el.textContent = '• 0%';
+            }
+        }
+
+        function applyLivePayload(payload) {
+            const stats = payload.stats || {};
+
+            // 1. Actualizar KPIs y cabecera de acordeón
+            document.querySelectorAll('[data-camp-kpi]').forEach(el => {
+                const key = el.dataset.campKpi;
+                if (key && Object.prototype.hasOwnProperty.call(stats, key)) {
+                    const isPct = key === 'lectura_pct' || key === 'respuesta_pct';
+                    el.textContent = isPct ? String(stats[key] ?? 0) : fmtNum(stats[key]);
+                }
+            });
+
+            document.querySelectorAll('[data-camp-trend]').forEach(el => {
+                const key = el.dataset.campTrend;
+                if (key && Object.prototype.hasOwnProperty.call(stats, key)) {
+                    updateTrendPill(el, stats[key]);
+                }
+            });
+
+            // 2. Actualizar filas existentes de Últimas 10 Campañas (PC y Móvil) sin tocar checkboxes
+            const list = Array.isArray(payload.recent_campaigns) ? payload.recent_campaigns : [];
+            const responsesMap = payload.responses || {};
+
+            list.forEach(camp => {
+                const rowEls = document.querySelectorAll('[data-camp-row-id="' + camp.id + '"]');
+                if (!rowEls.length) return;
+
+                const respItems = Array.isArray(responsesMap[camp.id]) ? responsesMap[camp.id] : [];
+                const respHtml = respItems.map(r =>
+                    '<span class="wp-resp-pill"><span>' + escapeHtml(r.respuesta) + '</span><strong>' + fmtNum(r.total) + '</strong></span>'
+                ).join('');
+
+                rowEls.forEach(rowEl => {
+                    const sendToEl = rowEl.querySelector('[data-camp-field="send_to"]');
+                    if (sendToEl) sendToEl.textContent = fmtNum(camp.send_to);
+
+                    const sendedEl = rowEl.querySelector('[data-camp-field="sended_to"]');
+                    if (sendedEl) sendedEl.textContent = fmtNum(camp.sended_to);
+
+                    const readEl = rowEl.querySelector('[data-camp-field="read_by"]');
+                    if (readEl) readEl.textContent = fmtNum(camp.read_by);
+
+                    const respCountEl = rowEl.querySelector('[data-camp-field="contestado_por"]');
+                    if (respCountEl) respCountEl.textContent = fmtNum(camp.contestado_por);
+
+                    const errCell = rowEl.querySelector('[data-camp-field="con_error_cell"]');
+                    if (errCell) {
+                        errCell.innerHTML = Number(camp.con_error || 0) > 0
+                            ? '<span class="badge badge-danger">' + fmtNum(camp.con_error) + '</span>'
+                            : '<span class="text-muted">0</span>';
+                    }
+
+                    const errMob = rowEl.querySelector('[data-camp-field="con_error_mobile"]');
+                    if (errMob) {
+                        if (Number(camp.con_error || 0) > 0) {
+                            errMob.textContent = 'Err: ' + fmtNum(camp.con_error);
+                            errMob.style.display = '';
+                        } else {
+                            errMob.style.display = 'none';
+                        }
+                    }
+
+                    const queueBadge = rowEl.querySelector('[data-camp-field="sending_to_badge"]');
+                    if (queueBadge) {
+                        if (Number(camp.sending_to || 0) > 0) {
+                            queueBadge.textContent = fmtNum(camp.sending_to) + ' en cola';
+                            queueBadge.style.display = '';
+                        } else {
+                            queueBadge.style.display = 'none';
+                        }
+                    }
+
+                    const respWrap = rowEl.querySelector('[data-camp-field="responses"]');
+                    if (respWrap) {
+                        respWrap.innerHTML = respHtml;
+                        respWrap.style.display = respItems.length > 0 ? '' : 'none';
+                    }
+                });
+            });
+
+            // 3. Actualizar gráficas de barras y dona respetando los filtros activos
+            if (payload.chart && campaignChartsBridge && typeof campaignChartsBridge.applyData === 'function') {
+                campaignChartsBridge.applyData(payload.chart);
+            }
+
+            if (updatedEl && payload.updated_at) {
+                updatedEl.textContent = 'Act: ' + payload.updated_at;
+                updatedEl.style.display = 'inline';
+            }
+        }
+
+        function setToggleUI() {
+            toggleBtn.classList.toggle('is-playing', isPlaying);
+            if (toggleIcon) {
+                toggleIcon.className = isPlaying ? 'bi bi-pause-fill' : 'bi bi-play-fill';
+            }
+            if (toggleLabel) {
+                toggleLabel.textContent = isPlaying ? 'En vivo (20s)' : 'Auto-actualizar';
+            }
+        }
+
+        function stopLive(reasonText) {
+            isPlaying = false;
+            if (timerId) {
+                clearInterval(timerId);
+                timerId = null;
+            }
+            setToggleUI();
+            if (reasonText && updatedEl) {
+                updatedEl.textContent = reasonText;
+                updatedEl.style.display = 'inline';
+            }
+        }
+
+        function fetchLiveNow() {
+            if (isFetching) return;
+            isFetching = true;
+
+            if (refreshNowBtn) refreshNowBtn.disabled = true;
+            if (refreshNowIcon) refreshNowIcon.style.opacity = '0.5';
+
+            const queryStr = (campaignChartsBridge && typeof campaignChartsBridge.getParams === 'function')
+                ? ('?' + campaignChartsBridge.getParams().toString())
+                : '';
+
+            fetch(campaignsLiveEndpoint + queryStr, {
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'Accept': 'application/json'
+                }
+            })
+                .then(res => {
+                    if (!res.ok) throw new Error('HTTP ' + res.status);
+                    return res.json();
+                })
+                .then(json => {
+                    if (json && json.status && json.data) {
+                        applyLivePayload(json.data);
+                    }
+                })
+                .catch(err => console.error('Error actualizando campañas en vivo:', err))
+                .finally(() => {
+                    isFetching = false;
+                    if (refreshNowBtn) refreshNowBtn.disabled = false;
+                    if (refreshNowIcon) refreshNowIcon.style.opacity = '1';
+                });
+        }
+
+        function startLive() {
+            isPlaying = true;
+            startedAt = Date.now();
+            setToggleUI();
+            fetchLiveNow();
+
+            if (timerId) clearInterval(timerId);
+            timerId = setInterval(() => {
+                if (!isPlaying) return;
+                if (document.hidden) return;
+                if ((Date.now() - startedAt) >= MAX_DURATION_MS) {
+                    stopLive('Pausado (30 min)');
+                    return;
+                }
+                fetchLiveNow();
+            }, INTERVAL_MS);
+        }
+
+        toggleBtn.addEventListener('click', function () {
+            if (isPlaying) {
+                stopLive();
+            } else {
+                startLive();
+            }
+        });
+
+        refreshNowBtn?.addEventListener('click', function () {
+            fetchLiveNow();
+        });
+
+        document.addEventListener('visibilitychange', function () {
+            if (!document.hidden && isPlaying) {
+                if ((Date.now() - startedAt) >= MAX_DURATION_MS) {
+                    stopLive('Pausado (30 min)');
+                } else {
+                    fetchLiveNow();
+                }
+            }
+        });
     })();
 
     // =========================================================

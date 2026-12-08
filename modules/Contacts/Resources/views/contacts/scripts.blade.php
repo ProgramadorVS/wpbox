@@ -16,7 +16,40 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
-    // 2. Confirmación SweetAlert para eliminar registro
+    function executeToggleStatus(toggleUrl) {
+        fetch(toggleUrl, {
+            method: 'GET',
+            headers: {
+                'Accept': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest'
+            }
+        })
+        .then(function (resp) {
+            return resp.json().then(function (body) {
+                return { ok: resp.ok, status: resp.status, body: body };
+            });
+        })
+        .then(function (res) {
+            if (res.ok && res.body.status === 'success') {
+                Swal.fire({
+                    icon: 'success',
+                    title: 'Estado actualizado',
+                    text: res.body.message,
+                    timer: 1800,
+                    showConfirmButton: false
+                }).then(function () {
+                    window.location.reload();
+                });
+            } else {
+                Swal.fire('Error', (res.body && res.body.message) ? res.body.message : 'No se pudo cambiar el estado.', 'error');
+            }
+        })
+        .catch(function () {
+            Swal.fire('Error', 'Ocurrió un error de comunicación con el servidor.', 'error');
+        });
+    }
+
+    // 2. Confirmación SweetAlert para eliminar registro (con manejo controlado de historial / 1451)
     document.addEventListener('click', function (e) {
         var btn = e.target.closest('.eliminar-registro');
         if (!btn) return;
@@ -24,8 +57,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
         var url = btn.dataset.url;
         Swal.fire({
-            title: '¿Estás seguro?',
-            text: 'Esta acción eliminará el registro.',
+            title: '¿Eliminar contacto?',
+            text: 'Si el contacto no tiene citas ni mensajes, se eliminará permanentemente.',
             icon: 'warning',
             showCancelButton: true,
             confirmButtonColor: '#d33',
@@ -33,8 +66,88 @@ document.addEventListener('DOMContentLoaded', function () {
             confirmButtonText: 'Sí, eliminar',
             cancelButtonText: 'Cancelar'
         }).then(function (result) {
+            if (!result.isConfirmed) return;
+
+            fetch(url, {
+                method: 'GET',
+                headers: {
+                    'Accept': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest'
+                }
+            })
+            .then(function (resp) {
+                return resp.json().then(function (body) {
+                    return { ok: resp.ok, status: resp.status, body: body };
+                });
+            })
+            .then(function (res) {
+                if (res.ok && res.body.status === 'success') {
+                    Swal.fire({
+                        icon: 'success',
+                        title: 'Eliminado',
+                        text: res.body.message || 'Contacto eliminado correctamente.',
+                        timer: 1500,
+                        showConfirmButton: false
+                    }).then(function () {
+                        window.location.reload();
+                    });
+                    return;
+                }
+
+                // Error controlado: tiene historial (citas, mensajes o campañas)
+                if (res.status === 409 && res.body && res.body.status === 'blocked') {
+                    if (res.body.can_deactivate && res.body.toggle_url) {
+                        Swal.fire({
+                            icon: 'info',
+                            title: 'No se puede eliminar',
+                            text: res.body.message,
+                            showCancelButton: true,
+                            confirmButtonColor: '#f59e0b',
+                            cancelButtonColor: '#64748b',
+                            confirmButtonText: 'Inactivar ahora',
+                            cancelButtonText: 'Cancelar'
+                        }).then(function (opt) {
+                            if (opt.isConfirmed) {
+                                executeToggleStatus(res.body.toggle_url);
+                            }
+                        });
+                    } else {
+                        Swal.fire('No se puede eliminar', res.body.message, 'info');
+                    }
+                    return;
+                }
+
+                Swal.fire('Error', (res.body && res.body.message) ? res.body.message : 'No se pudo eliminar el contacto.', 'error');
+            })
+            .catch(function () {
+                Swal.fire('Error', 'Ocurrió un error al intentar eliminar el contacto.', 'error');
+            });
+        });
+    });
+
+    // 2b. Confirmación SweetAlert para Inactivar / Reactivar
+    document.addEventListener('click', function (e) {
+        var btn = e.target.closest('.toggle-status-registro');
+        if (!btn) return;
+        e.preventDefault();
+
+        var url = btn.dataset.url;
+        var isInactive = String(btn.dataset.borrado) === '1';
+
+        Swal.fire({
+            title: isInactive ? '¿Reactivar contacto?' : '¿Inactivar contacto?',
+            text: isInactive
+                ? 'El contacto volverá a aparecer en citas, campañas y el listado de activos.'
+                : 'Se ocultará de citas y nuevas campañas, pero conservará intactos sus reportes, mensajes y citas pasadas.',
+            icon: 'question',
+            showCancelButton: true,
+            confirmButtonColor: isInactive ? '#00a884' : '#f59e0b',
+            cancelButtonColor: '#64748b',
+            confirmButtonText: isInactive ? 'Sí, reactivar' : 'Sí, inactivar',
+            cancelButtonText: 'Cancelar'
+        }).then(function (result) {
             if (result.isConfirmed) {
-                window.location.href = url;
+                executeToggleStatus(url);
             }
         });
     });
@@ -65,6 +178,14 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!data || !overlay) return;
 
         document.getElementById('ctDetailName').textContent = data.name;
+
+        var statusEl = document.getElementById('ctDetailStatus');
+        if (statusEl) {
+            statusEl.innerHTML = Number(data.borrado) === 1
+                ? '<span class="ct-status-badge inactive">INACTIVO</span>'
+                : '<span class="badge badge-success">ACTIVO</span>';
+        }
+
         document.getElementById('ctDetailExpediente').textContent = data.expediente;
         document.getElementById('ctDetailCreatedAt').textContent = data.created_at;
         document.getElementById('ctDetailPhone').textContent = data.phone ? data.phone : 'No registrado';
@@ -159,7 +280,7 @@ document.addEventListener('DOMContentLoaded', function () {
             citasContainer.innerHTML = html;
         }
 
-      // Botones de acción en el footer de la ficha
+        // Botones de acción en el footer de la ficha
         var footerEl = document.getElementById('ctDetailFooterActions');
         var footerHtml = '';
         if (data.chat_url) {
@@ -167,6 +288,13 @@ document.addEventListener('DOMContentLoaded', function () {
         }
         if (data.edit_url) {
             footerHtml += '<a href="' + escapeHtml(data.edit_url) + '" class="ct-btn ct-btn-soft"><i class="bi bi-pencil"></i> Editar</a>';
+        }
+        if (data.toggle_status_url) {
+            var isInactive = Number(data.borrado) === 1;
+            footerHtml += '<a href="#" class="ct-btn ct-btn-soft toggle-status-registro" style="' +
+                (isInactive ? 'border-color: #a7f3d0; color: #059669 !important;' : 'border-color: #fed7aa; color: #c2410c !important;') +
+                '" data-id="' + escapeHtml(data.id) + '" data-borrado="' + (isInactive ? '1' : '0') + '" data-url="' + escapeHtml(data.toggle_status_url) + '">' +
+                '<i class="bi ' + (isInactive ? 'bi-person-check' : 'bi-person-slash') + '"></i> ' + (isInactive ? 'Reactivar' : 'Inactivar') + '</a>';
         }
         if (data.delete_url) {
             footerHtml += '<a href="#" class="ct-btn ct-btn-soft text-danger eliminar-registro" style="border-color: #fecaca;" data-id="' + escapeHtml(data.id) + '" data-url="' + escapeHtml(data.delete_url) + '"><i class="bi bi-trash"></i> Eliminar</a>';
@@ -348,12 +476,12 @@ $(document).ready(function() {
 
         Swal.fire({
             title: '¿Eliminar contactos seleccionados?',
-            text: 'Se eliminarán ' + selectedIds.length + ' registros.',
+            text: 'Solo se eliminarán los contactos sin citas ni mensajes. Los que tengan historial serán protegidos.',
             icon: 'warning',
             showCancelButton: true,
             confirmButtonColor: '#d33',
             cancelButtonColor: '#64748b',
-            confirmButtonText: 'Sí, eliminar',
+            confirmButtonText: 'Sí, continuar',
             cancelButtonText: 'Cancelar'
         }).then(function(result) {
             if (result.isConfirmed) {
@@ -361,11 +489,20 @@ $(document).ready(function() {
                     url: '/contacts/contacts/bulkremove/' + selectedIds.join(','),
                     type: 'GET',
                     success: function(res) {
-                        js.notify(res.message, 'success');
-                        setTimeout(function() { location.reload(); }, 1500);
+                        var icon = res.status === 'warning' ? 'warning' : 'success';
+                        Swal.fire({
+                            icon: icon,
+                            title: res.status === 'warning' ? 'Proceso parcial' : 'Listo',
+                            text: res.message
+                        }).then(function() {
+                            location.reload();
+                        });
                     },
-                    error: function(xhr, status, error) {
-                        js.notify(error, 'error');
+                    error: function(xhr) {
+                        var msg = (xhr.responseJSON && xhr.responseJSON.message)
+                            ? xhr.responseJSON.message
+                            : 'No se pudieron eliminar los contactos seleccionados.';
+                        Swal.fire('Protección de historial', msg, 'info');
                     }
                 });
             }

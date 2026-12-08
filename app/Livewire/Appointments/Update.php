@@ -7,6 +7,7 @@ use App\Models\DiaSinCita;
 use App\Models\Doctor;
 use App\Traits\AppointmentMessageTrait;
 use Carbon\Carbon;
+use Illuminate\Validation\Rule;
 use Livewire\Attributes\On;
 use Livewire\Component;
 use Modules\Contacts\Models\Contact;
@@ -59,6 +60,7 @@ class Update extends Component
             $doctor = Doctor::find($id);
             if ($doctor) {
                 $this->doctorManejaVacunas = (bool) $doctor->maneja_vacunas;
+
                 return;
             }
         }
@@ -171,6 +173,7 @@ class Update extends Component
             $this->contact_id = null;
             $this->contactSearch = '';
             $this->selectedContact = null;
+
             return;
         }
 
@@ -185,7 +188,9 @@ class Update extends Component
         $this->tipocita = $appointment->tipocita;
         $this->syncDoctorCapabilities((int) $this->doctor_id);
 
-        $contact = Contact::select(['id', 'name', 'phone', 'expediente', 'esprimeravez'])->find($appointment->contact_id);
+        $contact = Contact::withTrashed()
+            ->select(['id', 'name', 'phone', 'expediente', 'esprimeravez', 'borrado'])
+            ->find($appointment->contact_id);
         $this->selectedContact = $contact ? $contact->toArray() : null;
         $this->contactSearch = $contact ? $contact->name : '';
         $this->contactResults = [];
@@ -230,22 +235,24 @@ class Update extends Component
         if (mb_strlen($term, 'UTF-8') < 2) {
             $this->contactResults = [];
             $this->showContactResults = false;
+
             return;
         }
 
         $tokens = preg_split('/\s+/', $term, -1, PREG_SPLIT_NO_EMPTY);
 
         $query = Contact::query()
+            ->where('borrado', 0)
             ->select(['id', 'name', 'phone', 'expediente', 'esprimeravez']);
 
         $query->where(function ($q) use ($tokens, $term) {
             $q->where(function ($nameQ) use ($tokens) {
                 foreach ($tokens as $tok) {
-                    $nameQ->where('name', 'like', '%' . $tok . '%');
+                    $nameQ->where('name', 'like', '%'.$tok.'%');
                 }
             })
-            ->orWhere('phone', 'like', '%' . $term . '%')
-            ->orWhere('expediente', 'like', '%' . $term . '%');
+            ->orWhere('phone', 'like', '%'.$term.'%')
+            ->orWhere('expediente', 'like', '%'.$term.'%');
         });
 
         $this->contactResults = $query
@@ -259,7 +266,10 @@ class Update extends Component
 
     public function selectContact($contactId)
     {
-        $contact = Contact::select(['id', 'name', 'phone', 'expediente', 'esprimeravez'])->find($contactId);
+        $contact = Contact::where('borrado', 0)
+            ->select(['id', 'name', 'phone', 'expediente', 'esprimeravez'])
+            ->find($contactId);
+
         if (! $contact) {
             return;
         }
@@ -309,6 +319,8 @@ class Update extends Component
             $this->horafin = '23:59';
         }
 
+        $currentContactId = (int) $this->appointment->contact_id;
+
         $validatedData = $this->validate([
             'fecha' => 'required|date',
             'hora' => 'required',
@@ -316,7 +328,15 @@ class Update extends Component
             'status_id' => 'required|in:1,2,3',
             'tipocita' => 'required|integer',
             'note' => 'nullable',
-            'contact_id' => 'required|exists:contacts,id',
+            'contact_id' => [
+                'required',
+                Rule::exists('contacts', 'id')->where(function ($q) use ($currentContactId) {
+                    $q->where('borrado', 0);
+                    if ($currentContactId > 0) {
+                        $q->orWhere('id', $currentContactId);
+                    }
+                }),
+            ],
             'doctor_id' => 'required|exists:doctores,id',
         ]);
 
@@ -338,6 +358,7 @@ class Update extends Component
                 if (! $validacionTurno['ok']) {
                     $this->resetOverlapState();
                     $this->addError('hora', $validacionTurno['mensaje']);
+
                     return;
                 }
 
@@ -346,6 +367,7 @@ class Update extends Component
                     $this->resetOverlapState();
                     $motivoStr = $bloqueoConsulta->motivo ?: 'HORARIO INHÁBIL';
                     $this->addError('hora', "No se puede reagendar: Día u horario sin cita ({$motivoStr}).");
+
                     return;
                 }
             }
@@ -373,12 +395,13 @@ class Update extends Component
 
                         return [
                             'paciente' => $cita->contact?->name ?? 'Sin nombre',
-                            'horario' => substr((string) $cita->hora, 0, 5) . ' - ' . substr((string) $cita->horafin, 0, 5),
+                            'horario' => substr((string) $cita->hora, 0, 5).' - '.substr((string) $cita->horafin, 0, 5),
                             'status' => $statusLabel,
                         ];
                     })->toArray();
 
                     $this->confirmOverlap = true;
+
                     return;
                 }
             }
@@ -513,11 +536,12 @@ class Update extends Component
             } else {
                 $this->dispatch('cita-creada');
                 $this->dispatch('notify', type: 'error', message: $mensajeError);
+
                 return;
             }
         } catch (\Exception $e) {
             $this->dispatch('cita-creada');
-            $this->dispatch('notify', type: 'error', message: 'Error al enviar el mensaje de CANCELACIÓN: ' . $e->getMessage());
+            $this->dispatch('notify', type: 'error', message: 'Error al enviar el mensaje de CANCELACIÓN: '.$e->getMessage());
         }
     }
 }

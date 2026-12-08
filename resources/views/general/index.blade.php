@@ -26,6 +26,10 @@
                                    
                           @if(auth()->check())    
                                         @if(auth()->user()->hasRole('staff'))
+                                                @if(!empty($allow_staff_action_link) && isset($action_link))
+                                                        <a href="{{ $action_link }}" class="btn btn-sm btn-green">{{ __($action_name) }}</a>
+                                                @endif
+
                                                 @isset($action_link3) 
                                                         <a href="{{ $action_link3 }}" class="btn btn-sm btn-green">{{ __($action_name3) }}</a>
                                                 @endisset

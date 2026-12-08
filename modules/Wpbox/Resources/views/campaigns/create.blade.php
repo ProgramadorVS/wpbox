@@ -4,18 +4,26 @@
 
 @section('content')
 @include('companies.partials.modals')
-<div class="header  pb-8 pt-5 pt-md-8">
+<div class="header pb-8 pt-5 pt-md-8">
     <div class="container-fluid">
         <div class="header-body">
-            @if ($isBot)
-                <h1 class="mb-3 mt--3">🤖 {{__('Crear Respuesta Automática (Plantilla)')}}</h1>
-            @elseif ($isAPI)
-                <h1 class="mb-3 mt--3">🔌 {{__('Create new API campaign')}}</h1>
-            @elseif ($isSimple)
-                <h1 class="mb-3 mt--3">🔌 {{__('Crear Mensaje Cita')}}</h1>
-            @else
-                <h1 class="mb-3 mt--3">📢 {{__('Send new campaign')}}</h1>
-            @endif
+            <div class="d-flex flex-wrap align-items-center justify-content-between" style="gap: 10px;">
+                @if ($isBot)
+                    <h1 class="mb-3 mt--3">🤖 {{__('Crear Respuesta Automática (Plantilla)')}}</h1>
+                @elseif ($isAPI)
+                    <h1 class="mb-3 mt--3">🔌 {{__('Create new API campaign')}}</h1>
+                @elseif ($isSimple)
+                    <h1 class="mb-3 mt--3">📅 {{__('Crear Mensaje de Cita')}}</h1>
+                @else
+                    <h1 class="mb-3 mt--3">📢 {{__('Send new campaign')}}</h1>
+                @endif
+
+                @if ($isSimple)
+                    <a href="{{ route('campanias.index', ['tab' => 'mensajes']) }}" class="btn btn-sm btn-outline-secondary mb-3 mt--3" style="border-radius: 10px; font-weight: 700;">
+                        ← Volver a Mensajes de Cita
+                    </a>
+                @endif
+            </div>
             <div class="row align-items-center pt-2">
             </div>
         </div>
@@ -37,11 +45,10 @@
                             @elseif ($isAPI)
                                 <h1 class="mb-3 mt--3">{{__('API campaign')}}</h1>
                             @elseif ($isSimple)
-                                <h1 class="mb-3 mt--3">{{__('Mensaje Cita')}}</h1>
+                                <h3 class="mb-0">{{__('Mensaje de Cita')}}</h3>
                             @else
                              
                             @endif
-                            
                         </div>
                     </div>
                 </div>
@@ -90,7 +97,7 @@
                                 @elseif ($isAPI)
                                     <h1 class="mb-3 mt--3">{{__('Save API campaign')}}</h1>
                                 @elseif ($isSimple)
-                                    <h3 class="mb-0">{{__('Guardar Mensaje Cita')}}</h3>
+                                    <h3 class="mb-0">{{__('Guardar Mensaje de Cita')}}</h3>
                                 @else
                                     <h3 class="mb-0">{{__('Send campaign')}}</h3>
                                 @endif
@@ -100,11 +107,11 @@
                     <div class="card-body">
                         @if (!isset($_GET['contact_id']))
                             @if ($isBot)
-                                <p>{{__('This message will be sent to the contact once the trigger rule is met in the message sent by the contact.')}}</p>  
+                                <p>{{__('This message will be sent to the contact once the trigger rule is met in the message sent by the contact.')}}</p>
                             @elseif ($isAPI)
                                 <p>{{__('This message will be sent once API with campaign ID called')}}</p>
                             @elseif ($isSimple)
-                                <p>{{__('Este mensaje se mandará cuando se configure ( ya sea cita o envío desde campaña)')}}</p>
+                                <p>{{__('Este mensaje se enviará automáticamente al asignarlo a un evento de cita (Agenda, Recordatorio, Cancelación o Confirmación).')}}</p>
                             @else
                                 @if($selectedContacts!="")
                                     @if ($selectedContacts==1)
@@ -112,79 +119,58 @@
                                     @else
                                         <p>{{__('Mandar a')}}:{{$selectedContacts}} {{__('contactos')}}</p>
                                     @endif
-                                @endif 
+                                @endif
                             @endif
-                            
-
-                             
                         @endif
-                        
+
                         @if ($isBot)
-                            <button  class="btn btn-success mt-4" type="submit">{{ __('Save bot')}}</button>
+                            <button class="btn btn-success mt-4" type="submit">{{ __('Save bot')}}</button>
                         @elseif ($isAPI)
-                            <button  class="btn btn-success mt-4" type="submit">{{ __('Save API Campaign')}}</button>
+                            <button class="btn btn-success mt-4" type="submit">{{ __('Save API Campaign')}}</button>
                         @elseif ($isSimple)
-                            <button  class="btn btn-success mt-4" type="submit">{{ __('Guardar Campaña Cita')}}</button>
+                            <button class="btn btn-success mt-4" type="submit">{{ __('Guardar Mensaje de Cita')}}</button>
                         @else
                             @if (!isset($_GET['contact_id'])&&$selectedContacts>0)
-                                <button  class="btn btn-success mt-4" type="submit">{{ __('Send campaign')}}</button>
+                                <button class="btn btn-success mt-4" type="submit">{{ __('Send campaign')}}</button>
                             @elseif(isset($_GET['contact_id']))
-                                <button  class="btn btn-success mt-4" type="submit">{{ __('Send campaign')}}</button>
+                                <button class="btn btn-success mt-4" type="submit">{{ __('Send campaign')}}</button>
                             @endif
                         @endif
-                       
-                       
-                        
                     </div>
                 </div>
-
             </div>
         @endif
-
-        
-        
-        
     </div>
 </div>
 </form>
 @endsection
 
-
 <script>
-
     var vuec=null;
     var component=@json($selectedTemplateComponents);
-    
 
     function submitJustCampign(){
         event.preventDefault();
-    
-    
+
         // Get form data
         const formData = new FormData(document.getElementById("campign"));
-    
+
         // Build URL with GET parameters
         const url = window.location.protocol + "//" + window.location.host + window.location.pathname + "?" + new URLSearchParams(formData).toString();
-    
+
         // Redirect to the URL (or use for AJAX request)
         window.location.href = url;
-    
-       
     }
 
-    
-    
     window.onload = function () {
-
         $(".form-control").on("input", function() {
             alert("Change");
         });
 
-     
         $("#paramvalues[header][1]").on("input", function() {
-            alert($(this).val()); 
+            alert($(this).val());
         });
-                
+
         vuec = new Vue({
             el: '#campign_managment',
             data: {
@@ -203,8 +189,6 @@
             },
             methods: {
                 setPreviewValue: function () {
-
-                   
                     this.body_1=this.$refs['paramvalues[body][1]']?this.$refs['paramvalues[body][1]'].value:"";
                     this.body_2=this.$refs['paramvalues[body][2]']?this.$refs['paramvalues[body][2]'].value:"";
                     this.body_3=this.$refs['paramvalues[body][3]']?this.$refs['paramvalues[body][3]'].value:"";
@@ -215,16 +199,11 @@
                     this.body_8=this.$refs['paramvalues[body][8]']?this.$refs['paramvalues[body][8]'].value:"";
                     this.body_9=this.$refs['paramvalues[body][9]']?this.$refs['paramvalues[body][9]'].value:"";
                     this.header_1=this.$refs['paramvalues[header][1]']?this.$refs['paramvalues[header][1]'].value:"";
-                
                 },
                 handleImageUpload(event) {
-
-
-                    
                     const selectedFile = event.target.files[0];
 
                     if (selectedFile) {
-                       
                         const reader = new FileReader();
 
                         reader.onload = () => {
@@ -233,27 +212,6 @@
 
                         reader.readAsDataURL(selectedFile);
                     } else {
-                        // Handle the case when no file is selected or an error occurs.
-                        this.imagePreview = "default-image.jpg";
-                    }
-                },
-                handleImageUpload(event) {
-
-
-                    
-                    const selectedFile = event.target.files[0];
-
-                    if (selectedFile) {
-                       
-                        const reader = new FileReader();
-
-                        reader.onload = () => {
-                            this.imagePreview = reader.result;
-                        };
-
-                        reader.readAsDataURL(selectedFile);
-                    } else {
-                        // Handle the case when no file is selected or an error occurs.
                         this.imagePreview = "default-image.jpg";
                     }
                 },
@@ -261,7 +219,6 @@
                     const selectedFile = event.target.files[0];
 
                     if (selectedFile) {
-                    
                         const reader = new FileReader();
 
                         reader.onload = () => {
@@ -270,16 +227,11 @@
 
                         reader.readAsDataURL(selectedFile);
                     } else {
-                        // Handle the case when no file is selected or an error occurs.
                         this.videoPreview = "default-image.jpg";
                     }
                 },
-
             }
-         });
-         vuec.setPreviewValue();
-
+        });
+        vuec.setPreviewValue();
     }
-    
 </script>
-

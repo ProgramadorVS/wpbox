@@ -3,15 +3,16 @@
 namespace Modules\Wpbox\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Modules\Wpbox\Models\Template;
 use Modules\Wpbox\Traits\Whatsapp;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Log;
 
 class TemplatesController extends Controller
 {
-
     use Whatsapp;
+
     /**
      * Provide class.
      */
@@ -42,185 +43,195 @@ class TemplatesController extends Controller
      */
     private $titlePlural = 'plantillas';
 
-
-    public function index()
+    public function index(Request $request)
     {
         $this->authChecker();
 
-        if($this->getCompany()->getConfig('whatsapp_webhook_verified','no')!='yes' || $this->getCompany()->getConfig('whatsapp_settings_done','no')!='yes'){
+        $company = $this->getCompany();
+        if ($company->getConfig('whatsapp_webhook_verified', 'no') != 'yes' || $company->getConfig('whatsapp_settings_done', 'no') != 'yes') {
             return redirect(route('whatsapp.setup'));
         }
 
+        $nameFilter = trim((string) $request->query('name', ''));
+        $statusFilter = trim((string) $request->query('status', ''));
+        $categoryFilter = trim((string) $request->query('category', ''));
+        $hasFilters = ($nameFilter !== '' || $statusFilter !== '' || $categoryFilter !== '');
 
-        $items=$this->provider::orderBy('name', 'asc');
-        if(isset($_GET['name'])&&strlen($_GET['name'])>1){
-            $items=$items->where('name',  'like', '%'.$_GET['name'].'%');
-        }else{
-            //If there are 0 template,and there is no filter, load them
+        // Sincronizar antes de consultar cuando se pide refresh o en la carga inicial sin filtros/paginación
+        if ($request->query('refresh') === 'yes' || (! $hasFilters && ! $request->filled('page'))) {
             try {
-                 
                 $this->loadTemplatesFromWhatsApp();
-               Log::info('Carga de Plantillas desde Whatsapp API', [
-                    'status' => 'success',
-                    'message' => 'Plantillas cargados éxitosamente desde WhatsApp API'
-                ]);
             } catch (\Throwable $th) {
-                //throw $th;
                 Log::error('Error cargando Plantillas desde WhatsApp API', [
                     'status' => $th->getCode(),
-                    'message' => $th->getMessage()
+                    'message' => $th->getMessage(),
                 ]);
             }
         }
-        $items=$items->paginate(config('settings.paginate'));
 
-        //If there is a refresh request
-        if(isset($_GET['refresh'])&&$_GET['refresh']=='yes'){
-            $this->loadTemplatesFromWhatsApp();
+        // KPIs globales de plantillas de la compañía (1 sola consulta GROUP BY)
+        $statusCounts = $this->provider::query()
+            ->select('status', DB::raw('COUNT(*) as total'))
+            ->groupBy('status')
+            ->pluck('total', 'status')
+            ->toArray();
+
+        $approvedCount = (int) ($statusCounts['APPROVED'] ?? 0);
+        $rejectedCount = (int) ($statusCounts['REJECTED'] ?? 0);
+        $totalCount = (int) array_sum($statusCounts);
+        $pendingCount = max(0, $totalCount - $approvedCount - $rejectedCount);
+
+        $query = $this->provider::orderBy('name', 'asc');
+
+        if ($nameFilter !== '') {
+            $query->where(function ($q) use ($nameFilter) {
+                $q->where('name', 'like', '%'.$nameFilter.'%')
+                    ->orWhere('components', 'like', '%'.$nameFilter.'%');
+            });
         }
-        
+
+        if ($statusFilter !== '') {
+            if ($statusFilter === 'PENDING') {
+                $query->whereNotIn('status', ['APPROVED', 'REJECTED']);
+            } else {
+                $query->where('status', $statusFilter);
+            }
+        }
+
+        if ($categoryFilter !== '') {
+            $query->where('category', $categoryFilter);
+        }
+
+        $perPage = (int) $company->getConfig('company_paginate', config('settings.paginate', 20));
+        $perPage = $perPage >= 5 ? min($perPage, 200) : 20;
+
+        $items = $query->paginate($perPage)->appends($request->query());
 
         $setup = [
-            'title'          => __('crud.item_managment', ['item' => __($this->titlePlural)]),
-            'action_link'    => route($this->webroute_path.'load'),
-            'action_name'    => __('Sincronizar Plantillas'),
-            'action_link5'   => "https://business.facebook.com/wa/manage/message-templates/",
-            'action_name5'   => __('WhatsApp Manager'),
-            'action_link3'   => route($this->webroute_path.'create'),
-            'action_name3'   => "+ ".__('Crear Plantilla'),
-            'items'          => $items,
-            'item_names'     => $this->titlePlural,
-            'webroute_path'  => $this->webroute_path,
-            'fields'         => [],
-            'custom_table'   => true,
+            'title' => __('crud.item_managment', ['item' => __($this->titlePlural)]),
+            'iscontent' => true,
+            'tpl_sync_link' => route($this->webroute_path.'load'),
+            'tpl_sync_name' => __('Sincronizar Plantillas'),
+            'tpl_meta_link' => 'https://business.facebook.com/wa/manage/message-templates/',
+            'tpl_meta_name' => __('WhatsApp Manager'),
+            'tpl_create_link' => route($this->webroute_path.'create'),
+            'tpl_create_name' => __('Crear Plantilla'),
+            'kpis' => [
+                'total' => $totalCount,
+                'approved' => $approvedCount,
+                'pending' => $pendingCount,
+                'rejected' => $rejectedCount,
+            ],
+            'contact_template_id' => trim((string) $company->getConfig('whatsapp_contact_template_id', '')),
+            'items' => $items,
+            'item_names' => $this->titlePlural,
+            'webroute_path' => $this->webroute_path,
+            'fields' => [],
+            'custom_table' => true,
             'parameter_name' => $this->parameter_name,
-            'parameters'     => count($_GET) != 0
+            'parameters' => $hasFilters,
         ];
-
-        // Loguea el contenido en formato JSON
-        Log::info('Setup enviado a la vista de Plantillas', ['setup' => json_encode($setup)]);
 
         return view($this->view_path.'index', ['setup' => $setup]);
     }
 
     /**
-     * Auth checker functin for the crud.
+     * Auth checker function for the crud.
      */
     private function authChecker()
     {
         $this->ownerAndClientOnly();
     }
 
-    public function loadTemplates(){
-        
-        if($this->loadTemplatesFromWhatsApp()){
-            return redirect()->route($this->webroute_path.'index')->withStatus(__('crud.item_has_been_updated', ['item'=>__($this->titlePlural)]));
-            // Process $responseData as needed
+    public function loadTemplates()
+    {
+        if ($this->loadTemplatesFromWhatsApp()) {
+            return redirect()->route($this->webroute_path.'index')->withStatus(__('crud.item_has_been_updated', ['item' => __($this->titlePlural)]));
         } else {
-            // Handle error response
-            return redirect()->route($this->webroute_path.'index')->withStatus(__('crud.error', ['error'=>'Error']));
+            return redirect()->route($this->webroute_path.'index')->withStatus(__('crud.error', ['error' => 'Error']));
         }
     }
 
-    public function create(){
+    public function create()
+    {
         $this->authChecker();
 
-      //  $languages="Afrikaans,af,Albanian,sq,Arabic,ar,Azerbaijani,az,Bengali,bn,Bulgarian,bg,Catalan,ca,Chinese (CHN),zh_CN,Chinese (HKG),zh_HK,Chinese (TAI),zh_TW,Croatian,hr,Czech,cs,Danish,da,Dutch,nl,English,en,English (UK),en_GB,English (US),en_US,Estonian,et,Filipino,fil,Finnish,fi,French,fr,Georgian,ka,German,de,Greek,el,Gujarati,gu,Hausa,ha,Hebrew,he,Hindi,hi,Hungarian,hu,Indonesian,id,Irish,ga,Italian,it,Japanese,ja,Kannada,kn,Kazakh,kk,Kinyarwanda,rw_RW,Korean,ko,Kyrgyz (Kyrgyzstan),ky_KG,Lao,lo,Latvian,lv,Lithuanian,lt,Macedonian,mk,Malay,ms,Malayalam,ml,Marathi,mr,Norwegian,nb,Persian,fa,Polish,pl,Portuguese (BR),pt_BR,Portuguese (POR),pt_PT,Punjabi,pa,Romanian,ro,Russian,ru,Serbian,sr,Slovak,sk,Slovenian,sl,Spanish,es,Spanish (ARG),es_AR,Spanish (SPA),es_ES,Spanish (MEX),es_MX,Swahili,sw,Swedish,sv,Tamil,ta,Telugu,te,Thai,th,Turkish,tr,Ukrainian,uk,Urdu,ur,Uzbek,uz,Vietnamese,vi,Zulu,zuv";
-        $languages="Español (MEX),es_MX"; 
-        $languages=explode(',',$languages);
-        $languages=array_chunk($languages, 2);
-       
-        return view($this->view_path.'create', ['languages' => $languages,'isDemo'=>config('settings.is_demo',false)]);
+        $languages = 'Español (MEX),es_MX';
+        $languages = explode(',', $languages);
+        $languages = array_chunk($languages, 2);
+
+        return view($this->view_path.'create', ['languages' => $languages, 'isDemo' => config('settings.is_demo', false)]);
     }
 
-    public function submit(Request $request){
+    public function submit(Request $request)
+    {
         $this->authChecker();
-        $result=$this->submitWhatsAppTemplate($request->all());
+        $result = $this->submitWhatsAppTemplate($request->all());
 
-        //Check status code
-        if($result['status']==200){
-            //Respond with json
-            return response()->json(['status'=>'success']);
-        }else{
-            //Respond with json
-            return response()->json(['status'=>'error','response'=>$result]);
+        if ($result['status'] == 200) {
+            return response()->json(['status' => 'success']);
+        } else {
+            return response()->json(['status' => 'error', 'response' => $result]);
         }
-
     }
 
-    //uploadImage
-    public function uploadImage(Request $request){
+    public function uploadImage(Request $request)
+    {
         $this->authChecker();
         try {
-            $handle=$this->uploadDocumentToFacebook($request->imageupload);
-            
-        $imageURL=$this->saveDocument(
-            "media",
-            $request->imageupload,
-        );
+            $handle = $this->uploadDocumentToFacebook($request->imageupload);
+            $imageURL = $this->saveDocument('media', $request->imageupload);
 
-            return response()->json(['status'=>'success','url'=>$imageURL,'handle'=>$handle]);
+            return response()->json(['status' => 'success', 'url' => $imageURL, 'handle' => $handle]);
         } catch (\Exception $e) {
-            return response()->json(['status'=>'error','response'=>$e->getMessage()]);
+            return response()->json(['status' => 'error', 'response' => $e->getMessage()]);
         }
-
     }
 
-    //uploadVideo
-    public function uploadVideo(Request $request){
+    public function uploadVideo(Request $request)
+    {
         $this->authChecker();
         try {
-            $handle=$this->uploadDocumentToFacebook($request->videoupload);
-            
-            $videoURL=$this->saveDocument(
-                "media",
-                $request->videoupload,
-            );
+            $handle = $this->uploadDocumentToFacebook($request->videoupload);
+            $videoURL = $this->saveDocument('media', $request->videoupload);
 
-            return response()->json(['status'=>'success','url'=>$videoURL,'handle'=>$handle]);
+            return response()->json(['status' => 'success', 'url' => $videoURL, 'handle' => $handle]);
         } catch (\Exception $e) {
-            return response()->json(['status'=>'error','response'=>$e->getMessage()]);
+            return response()->json(['status' => 'error', 'response' => $e->getMessage()]);
         }
-
     }
 
-    //uploadPdf
-    public function uploadPdf(Request $request){
+    public function uploadPdf(Request $request)
+    {
         $this->authChecker();
         try {
-            $handle=$this->uploadDocumentToFacebook($request->pdfupload);
-            $pdfURL=$this->saveDocument(
-            "media",
-            $request->pdfupload,
-        );
+            $handle = $this->uploadDocumentToFacebook($request->pdfupload);
+            $pdfURL = $this->saveDocument('media', $request->pdfupload);
 
-            return response()->json(['status'=>'success','url'=>$pdfURL,'handle'=>$handle]);
+            return response()->json(['status' => 'success', 'url' => $pdfURL, 'handle' => $handle]);
         } catch (\Exception $e) {
-            return response()->json(['status'=>'error','response'=>$e->getMessage()]);
+            return response()->json(['status' => 'error', 'response' => $e->getMessage()]);
         }
-
     }
 
-    //Destroy
     public function destroy($id)
     {
         $this->authChecker();
 
-        //Don't allow to delete if it is demo
-        if(config('settings.is_demo',false)){
-            return redirect()->route($this->webroute_path.'index',['refresh'=>"yes"])->withStatus(__('crud.error', ['error'=>'Disabled in demo']));
+        if (config('settings.is_demo', false)) {
+            return redirect()->route($this->webroute_path.'index', ['refresh' => 'yes'])->withStatus(__('crud.error', ['error' => 'Disabled in demo']));
         }
-       // $item=$this->provider::find($id);
-           $item = $this->provider::withoutGlobalScopes()->find($id);
-        if($item){
-            $result=$this->deleteWhatsAppTemplate($item->name);
-            if($result['status']==200){
-                return redirect()->route($this->webroute_path.'index',['refresh'=>"yes"])->withStatus(__('crud.item_has_been_deleted', ['item'=>__($this->title)]));
-            }else{
-                return redirect()->route($this->webroute_path.'index',['refresh'=>"yes"])->withStatus(__('crud.error', ['error'=>'Error']));
+
+        $item = $this->provider::withoutGlobalScopes()->find($id);
+        if ($item) {
+            $result = $this->deleteWhatsAppTemplate($item->name);
+            if ($result['status'] == 200) {
+                return redirect()->route($this->webroute_path.'index', ['refresh' => 'yes'])->withStatus(__('crud.item_has_been_deleted', ['item' => __($this->title)]));
+            } else {
+                return redirect()->route($this->webroute_path.'index', ['refresh' => 'yes'])->withStatus(__('crud.error', ['error' => 'Error']));
             }
-        }else{
-            return redirect()->route($this->webroute_path.'index',['refresh'=>"yes"])->withStatus(__('crud.error', ['error'=>'Error']));
+        } else {
+            return redirect()->route($this->webroute_path.'index', ['refresh' => 'yes'])->withStatus(__('crud.error', ['error' => 'Error']));
         }
     }
 }

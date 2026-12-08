@@ -32,6 +32,7 @@ Route::group([
         Route::get('contacts/assigntoagent/{contacts}', 'Main@assigntoagent')->name('contacts.assigntoagent');
         Route::get('contacts/removeagent/{contacts}', 'Main@removeagent')->name('contacts.removeagent');
         Route::get('contacts/removefromgroup/{contacts}', 'Main@removefromgroup')->name('contacts.removefromgroup');
+        Route::get('contacts/toggle-status/{contact}', 'Main@toggleStatus')->name('contacts.toggleStatus');
 
         //Group
         Route::get('groups', 'GroupsController@index')->name('contacts.groups.index');

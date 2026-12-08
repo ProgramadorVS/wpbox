@@ -116,6 +116,15 @@
             "icon": "💬"
         },
         {
+            "title": "Plantilla de Primera Conversación (botón 👋 al vencer ventana de 24h)",
+            "key": "whatsapp_contact_template_id",
+            "ftype": "select",
+            "value": "",
+            "data": {
+                "": "-- Sin plantilla configurada --"
+            }
+        },
+        {
             "separator": "Configuración del Bot",
             "title": "Modo de atención automática en WhatsApp",
             "key": "whatsapp_bot_mode",

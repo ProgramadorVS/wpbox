@@ -3,14 +3,18 @@
 namespace App\Livewire;
 
 use App\Models\Company;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\On;
 use Livewire\Component;
 use Livewire\WithPagination;
 use Modules\Contacts\Models\Group;
 use Modules\Wpbox\Models\Campaign;
+use Modules\Wpbox\Models\CampaignDetalle;
 use Modules\Wpbox\Models\CampaignType;
 use Modules\Wpbox\Models\Message;
+use Modules\Wpbox\Models\MessageDailyLimit;
+use Modules\Wpbox\Models\Template;
 
 class CampaignsLiveIndex extends Component
 {
@@ -116,11 +120,12 @@ class CampaignsLiveIndex extends Component
             ->orderBy('name')
             ->get();
 
-        $this->groups = Group::withCount(['contacts' => function ($query) {
-            $query->where('phone', '!=', '0000000000');
-        }])
-            ->orderBy('name')
-            ->get();
+$this->groups = Group::withCount(['contacts' => function ($query) {
+    $query->where('contacts.borrado', 0)
+        ->where('phone', '!=', '0000000000');
+}])
+    ->orderBy('name')
+    ->get();
 
         return view('livewire.campaigns-live-index', [
             'responsesByCampaign' => $responsesByCampaign,
@@ -191,7 +196,7 @@ class CampaignsLiveIndex extends Component
             DB::table('wa_campaings')
                 ->where('id', $campaignId)
                 ->update([
-                    'sended_to' => DB::raw('sended_to - con_error'),
+                    'sended_to' => DB::raw('GREATEST(CAST(sended_to AS SIGNED) - CAST(con_error AS SIGNED), 0)'),
                     'con_error' => 0,
                 ]);
         });
@@ -202,10 +207,22 @@ class CampaignsLiveIndex extends Component
     #[On('eliminar-campaña')]
     public function eliminarCampaña($id)
     {
-        $campaign = Campaign::findOrFail($id);
-        $campaign->delete();
+        try {
+            DB::transaction(function () use ($id) {
+                $campaign = Campaign::findOrFail($id);
+                $campaign->delete();
+            });
 
-        $this->dispatch('notify', type: 'success', message: 'Campaña eliminada correctamente.');
+            $this->selectedCampaigns = array_values(array_diff($this->selectedCampaigns, [(string) $id, (int) $id]));
+            $this->dispatch('notify', type: 'success', message: 'Campaña eliminada correctamente.');
+        } catch (QueryException $e) {
+            report($e);
+            $this->dispatch(
+                'notify',
+                type: 'error',
+                message: 'No se pudo eliminar la campaña por una restricción en la base de datos.'
+            );
+        }
     }
 
     public function continuarCampañaAgrega($id)
@@ -426,9 +443,11 @@ class CampaignsLiveIndex extends Component
 
         $variablesValues = json_decode($campaign->variables, true);
         $variables_match = json_decode($campaign->variables_match, true);
-
-        $contacts = $group->contacts()->get();
-        $messages = [];
+        
+$contacts = $group->contacts()
+    ->where('contacts.borrado', 0)
+    ->where('phone', '!=', '0000000')
+    ->get();
 
         foreach ($contacts as $contact) {
             $exists = Message::where('campaign_id', $campaign->id)

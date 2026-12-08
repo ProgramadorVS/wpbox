@@ -18,10 +18,11 @@ $env = [
                 'key' => 'CAMPAIGN_SEND_MODE',
                 'value' => 'normal',
                 'ftype' => 'select',
-                'help' => 'Si usas Cron, configura en el servidor: */5 * * * * curl -s https://movil.alever.mx/ejecutar-cola',
+                'help' => 'Cron HTTP usa: */5 * * * * curl -s https://movil.alever.mx/ejecutar-cola | Cron CLI usa: * * * * * /usr/bin/flock -n /tmp/wpbox_queue.lock /usr/local/bin/php /ruta/al/proyecto/artisan wpbox:process-queue >/dev/null 2>&1',
                 'data' => [
                     'normal' => 'Normal (envío inmediato; puede tardar si son muchos mensajes)',
-                    'cron' => 'Cron (encola los mensajes en Jobs para procesarlos con /ejecutar-cola)',
+                    'cron' => 'Cron HTTP (encola en Jobs y procesa con /ejecutar-cola)',
+                    'cron_cli' => 'Cron CLI Optimizado (procesa por consola en cPanel sin saturar el sitio)',
                 ],
             ],
         ],

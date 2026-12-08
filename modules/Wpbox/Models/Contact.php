@@ -7,9 +7,9 @@ use Illuminate\Support\Facades\Log;
 use Modules\Contacts\Models\Contact as ModelsContact;
 use Modules\Contacts\Models\Group;
 use Modules\Wpbox\Events\AgentReplies;
+use Modules\Wpbox\Events\Chatlistchange;
 use Modules\Wpbox\Events\ContactReplies;
 use Modules\Wpbox\Notifications\ContactReplies as NotificationContactReplies;
-use Modules\Wpbox\Events\Chatlistchange;
 use Modules\Wpbox\Traits\Whatsapp;
 
 class Contact extends ModelsContact
@@ -39,22 +39,22 @@ class Contact extends ModelsContact
         }
     }
 
-    public function sendDemoMessage($content, $is_message_by_contact = true, $is_campaign_messages = false, $messageType = "TEXT", $fb_message_id = null)
+    public function sendDemoMessage($content, $is_message_by_contact = true, $is_campaign_messages = false, $messageType = 'TEXT', $fb_message_id = null)
     {
         $messageToBeSend = Message::create([
-            "contact_id"            => $this->id,
-            "company_id"            => $this->company_id,
-            "value"                 => $messageType == "TEXT" ? $content : "",
-            "header_image"          => $messageType == "IMAGE" ? $content : "",
-            "header_document"       => $messageType == "DOCUMENT" ? $content : "",
-            "header_video"          => $messageType == "VIDEO" ? $content : "",
-            "header_location"       => $messageType == "LOCATION" ? $content : "",
-            "is_message_by_contact" => $is_message_by_contact,
-            "is_campign_messages"   => $is_campaign_messages,
-            "status"                => 1,
-            "buttons"               => "[]",
-            "components"            => "",
-            "fb_message_id"         => $fb_message_id
+            'contact_id'            => $this->id,
+            'company_id'            => $this->company_id,
+            'value'                 => $messageType == 'TEXT' ? $content : '',
+            'header_image'          => $messageType == 'IMAGE' ? $content : '',
+            'header_document'       => $messageType == 'DOCUMENT' ? $content : '',
+            'header_video'          => $messageType == 'VIDEO' ? $content : '',
+            'header_location'       => $messageType == 'LOCATION' ? $content : '',
+            'is_message_by_contact' => $is_message_by_contact,
+            'is_campign_messages'   => $is_campaign_messages,
+            'status'                => 1,
+            'buttons'               => '[]',
+            'components'            => '',
+            'fb_message_id'         => $fb_message_id,
         ]);
         $messageToBeSend->save();
     }
@@ -62,21 +62,21 @@ class Contact extends ModelsContact
     public function addNote($content)
     {
         $messageToBeSend = Message::create([
-            "contact_id"            => $this->id,
-            "company_id"            => $this->company_id,
-            "value"                 => $content,
-            "header_text"           => __('Note'),
-            "header_image"          => "",
-            "header_document"       => "",
-            "header_video"          => "",
-            "header_location"       => "",
-            "is_message_by_contact" => false,
-            "is_campign_messages"   => false,
-            "status"                => 4,
-            "buttons"               => "[]",
-            "components"            => "",
-            "is_note"               => true,
-            "fb_message_id"         => null
+            'contact_id'            => $this->id,
+            'company_id'            => $this->company_id,
+            'value'                 => $content,
+            'header_text'           => __('Note'),
+            'header_image'          => '',
+            'header_document'       => '',
+            'header_video'          => '',
+            'header_location'       => '',
+            'is_message_by_contact' => false,
+            'is_campign_messages'   => false,
+            'status'                => 4,
+            'buttons'               => '[]',
+            'components'            => '',
+            'is_note'               => true,
+            'fb_message_id'         => null,
         ]);
         if (auth()->check()) {
             $messageToBeSend->sender_name = auth()->user()->name;
@@ -94,39 +94,39 @@ class Contact extends ModelsContact
         $buttons = [];
 
         for ($i = 1; $i < 4; $i++) {
-            if ($reply->{"button" . $i} != "") {
+            if ($reply->{'button' . $i} != '') {
                 $buttons[sizeof($buttons)] = [
-                    "type"  => "reply",
-                    "reply" => [
-                        "id"    => $reply->{"button" . $i . "_id"},
-                        "title" => $reply->{"button" . $i}
-                    ]
+                    'type'  => 'reply',
+                    'reply' => [
+                        'id'    => $reply->{'button' . $i . '_id'},
+                        'title' => $reply->{'button' . $i},
+                    ],
                 ];
             }
         }
 
         $is_cta = false;
         if (sizeof($buttons) == 0) {
-            if ($reply->button_name && $reply->button_name != "" && $reply->button_url && $reply->button_url != "") {
+            if ($reply->button_name && $reply->button_name != '' && $reply->button_url && $reply->button_url != '') {
                 $is_cta = true;
                 $buttons[0] = [
-                    "link"     => $reply->button_url,
-                    "filename" => $reply->button_name
+                    'link'     => $reply->button_url,
+                    'filename' => $reply->button_name,
                 ];
             }
         }
 
         $messageToBeSend = Message::create([
-            "contact_id"            => $this->id,
-            "company_id"            => $this->company_id,
-            "value"                 => $reply->text,
-            "header_text"           => $reply->header,
-            "footer_text"           => $reply->footer,
-            "buttons"               => json_encode($buttons),
-            "is_message_by_contact" => false,
-            "is_campign_messages"   => false,
-            "status"                => 1,
-            "fb_message_id"         => null
+            'contact_id'            => $this->id,
+            'company_id'            => $this->company_id,
+            'value'                 => $reply->text,
+            'header_text'           => $reply->header,
+            'footer_text'           => $reply->footer,
+            'buttons'               => json_encode($buttons),
+            'is_message_by_contact' => false,
+            'is_campign_messages'   => false,
+            'status'                => 1,
+            'fb_message_id'         => null,
         ]);
         $messageToBeSend->save();
         if ($is_cta) {
@@ -150,20 +150,24 @@ class Contact extends ModelsContact
     {
         $textReplies = Reply::whereNotIn('type', [1, 5])
             ->where('company_id', $this->company_id)
+            ->where('active', 1)
             ->orderBy('type', 'asc')
             ->get();
         $replySend = false;
 
         foreach ($textReplies as $key => $qr) {
-            if (!$replySend) {
+            if (! $replySend) {
                 $replySend = $qr->shouldWeUseIt($content, $this);
             }
         }
 
-        if (!$replySend) {
-            $campaignReplies = Campaign::where('is_bot', 1)->where('is_bot_active', 1)->where('company_id', $this->company_id)->get();
+        if (! $replySend) {
+            $campaignReplies = Campaign::where('is_bot', 1)
+                ->where('is_bot_active', 1)
+                ->where('company_id', $this->company_id)
+                ->get();
             foreach ($campaignReplies as $key => $cr) {
-                if (!$replySend) {
+                if (! $replySend) {
                     $replySend = $cr->shouldWeUseIt($content, $this);
                 }
             }
@@ -179,12 +183,13 @@ class Contact extends ModelsContact
     {
         $textReplies = Reply::where('type', 5)
             ->where('company_id', $this->company_id)
+            ->where('active', 1)
             ->orderBy('type', 'asc')
             ->get();
         $replySend = false;
 
         foreach ($textReplies as $key => $qr) {
-            if (!$replySend) {
+            if (! $replySend) {
                 $replySend = $qr->shouldWeUseIt($content, $this);
             }
         }
@@ -192,15 +197,17 @@ class Contact extends ModelsContact
         if ($replySend) {
             $messageToBeSend->bot_has_replied = true;
             $messageToBeSend->update();
+
             return $messageToBeSend;
         } else {
             $reply = new Reply();
             $replySend = $reply->MensajeAviso($content, $this);
+
             return null;
         }
     }
 
-    public function sendMessage($content, $is_message_by_contact = true, $is_campaign_messages = false, $messageType = "TEXT", $fb_message_id = null, $extra = null)
+    public function sendMessage($content, $is_message_by_contact = true, $is_campaign_messages = false, $messageType = 'TEXT', $fb_message_id = null, $extra = null)
     {
         if ($is_message_by_contact && $fb_message_id) {
             $message = Message::where('fb_message_id', $fb_message_id)->first();
@@ -210,25 +217,25 @@ class Contact extends ModelsContact
         }
 
         $messageToBeSend = Message::create([
-            "contact_id"            => $this->id,
-            "company_id"            => $this->company_id,
-            "value"                 => $messageType == "TEXT" ? $content : "",
-            "header_image"          => $messageType == "IMAGE" ? $content : "",
-            "header_document"       => $messageType == "DOCUMENT" ? $content : "",
-            "header_video"          => $messageType == "VIDEO" ? $content : "",
-            "header_audio"          => $messageType == "AUDIO" ? $content : "",
-            "header_location"       => $messageType == "LOCATION" ? $content : "",
-            "is_message_by_contact" => $is_message_by_contact,
-            "is_campign_messages"   => $is_campaign_messages,
-            "status"                => 1,
-            "buttons"               => "[]",
-            "components"            => "",
-            "fb_message_id"         => $fb_message_id,
-            "extra"                 => $extra,
+            'contact_id'            => $this->id,
+            'company_id'            => $this->company_id,
+            'value'                 => $messageType == 'TEXT' ? $content : '',
+            'header_image'          => $messageType == 'IMAGE' ? $content : '',
+            'header_document'       => $messageType == 'DOCUMENT' ? $content : '',
+            'header_video'          => $messageType == 'VIDEO' ? $content : '',
+            'header_audio'          => $messageType == 'AUDIO' ? $content : '',
+            'header_location'       => $messageType == 'LOCATION' ? $content : '',
+            'is_message_by_contact' => $is_message_by_contact,
+            'is_campign_messages'   => $is_campaign_messages,
+            'status'                => 1,
+            'buttons'               => '[]',
+            'components'            => '',
+            'fb_message_id'         => $fb_message_id,
+            'extra'                 => $extra,
         ]);
         $messageToBeSend->save();
 
-        if (!$is_campaign_messages) {
+        if (! $is_campaign_messages) {
             $now = now();
             $this->has_chat = true;
             $this->last_reply_at = $now;
@@ -243,7 +250,7 @@ class Contact extends ModelsContact
                     $cleanPhone,
                     '+' . $cleanPhone,
                 ])));
-                if (!empty($phoneVariants)) {
+                if (! empty($phoneVariants)) {
                     self::where('company_id', $this->company_id)
                         ->where('id', '!=', $this->id)
                         ->whereIn('phone', $phoneVariants)
@@ -275,13 +282,14 @@ class Contact extends ModelsContact
             'country:id,name,iso2',
             'fields' => function ($query) {
                 $query->select('custom_contacts_fields.id', 'name')
-                      ->withPivot('value');
-            }
+                    ->withPivot('value');
+            },
         ])->find($this->id);
 
         $fieldsTemplate = app(\Modules\Wpbox\Http\Controllers\ChatController::class)->getFields('col-md-4', true);
         $contact->custom_fields = collect($fieldsTemplate)->map(function ($field) use ($contact) {
             $field['value'] = $contact->fields->firstWhere('id', $field['id'])->pivot->value ?? null;
+
             return $field;
         })->toArray();
 
@@ -300,7 +308,7 @@ class Contact extends ModelsContact
             ->orderBy('id', 'desc')
             ->first();
 
-        if (!$lastContactMessage) {
+        if (! $lastContactMessage) {
             return;
         }
 
@@ -317,6 +325,7 @@ class Contact extends ModelsContact
         if ($avisoSent) {
             $lastContactMessage->extra = 'aviso_sent';
             $lastContactMessage->save();
+
             return;
         }
 
