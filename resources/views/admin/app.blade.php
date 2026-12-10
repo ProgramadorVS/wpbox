@@ -482,6 +482,126 @@
                     max-height: calc(100dvh - 48px);
                     overflow-y: auto;
                 }
+
+                /* =========================================================
+                   BASE REUTILIZABLE: MODO APP NATIVA EN MÓVIL (.mapp-*)
+                   Activable en cualquier vista agregando clase 'mapp-edge'
+                   al body o usando acordeones [data-mapp-acc-toggle]
+                   ========================================================= */
+               body.mapp-edge {
+                    background-color: #ffffff !important;
+                    overflow-x: hidden;
+                }
+                body.mapp-edge .main-content {
+                    padding-top: 54px !important;
+                }
+                body.mapp-edge .main-content .container-fluid,
+                body.mapp-edge .main-content .container-fluid[class*="mt--"] {
+                    padding-left: 0 !important;
+                    padding-right: 0 !important;
+                    margin-top: 0 !important;
+                }
+                body.mapp-edge .main-content .container-fluid > .row {
+                    margin-left: 0 !important;
+                    margin-right: 0 !important;
+                    margin-top: 0 !important;
+                }
+                body.mapp-edge .main-content .container-fluid > .row > [class*="col-"] {
+                    padding-left: 0 !important;
+                    padding-right: 0 !important;
+                }
+                body.mapp-edge .header {
+                    padding-top: 0 !important;
+                    padding-bottom: 0 !important;
+                    margin: 0 !important;
+                    min-height: 0 !important;
+                }
+                body.mapp-edge .main-content .card {
+                    border-radius: 0 !important;
+                    border-left: none !important;
+                    border-right: none !important;
+                    box-shadow: none !important;
+                    margin-top: 0 !important;
+                    margin-bottom: 0 !important;
+                }
+                body.mapp-edge .main-content .card > .card-header {
+                    padding: 10px 12px !important;
+                    border-radius: 0 !important;
+                    border-bottom: 1px solid #e2e8f0 !important;
+                }
+                body.mapp-edge .main-content .card > .card-body {
+                    padding: 0 !important;
+                }
+                body.mapp-edge footer,
+                body.mapp-edge .footer {
+                    display: none !important;
+                }
+
+/* Quitar el espacio gris muerto superior en pantallas sin .mapp-edge (sin afectar Dashboard) */
+                body:not(.mapp-edge) .main-content .header:not(:has(.card-stats)) {
+                    padding-top: 12px !important;
+                    padding-bottom: 0 !important;
+                    min-height: 0 !important;
+                }
+                body:not(.mapp-edge) .main-content .header:not(:has(.card-stats)) ~ .container-fluid[class*="mt--"] {
+                    margin-top: 0 !important;
+                }
+
+            }
+
+            /* Componente Acordeón Reutilizable estilo App Nativa (.mapp-acc) */
+            .mapp-acc {
+                border: 1px solid #e2e8f0;
+                border-radius: 12px;
+                background: #ffffff;
+                overflow: hidden;
+            }
+            .mapp-acc-trigger {
+                width: 100%;
+                border: none;
+                background: #f8fafc;
+                color: #1e293b;
+                padding: 10px 12px;
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 8px;
+                font-size: 0.78rem;
+                font-weight: 700;
+                cursor: pointer;
+                text-align: left;
+                -webkit-tap-highlight-color: transparent;
+                transition: background-color 0.15s ease;
+            }
+            .mapp-acc-trigger:active {
+                background: #f1f5f9;
+            }
+            .mapp-acc-chevron {
+                width: 22px;
+                height: 22px;
+                border-radius: 50%;
+                background: #e2e8f0;
+                color: #475569;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                font-size: 0.75rem;
+                flex-shrink: 0;
+                transition: transform 0.2s ease, background-color 0.2s ease, color 0.2s ease;
+            }
+            .mapp-acc.is-open > .mapp-acc-trigger .mapp-acc-chevron {
+                transform: rotate(180deg);
+                background: #00a884;
+                color: #ffffff;
+            }
+            .mapp-acc-panel {
+                display: none;
+                padding: 10px 12px;
+                background: #ffffff;
+                border-top: 1px solid #e2e8f0;
+            }
+            .mapp-acc.is-open > .mapp-acc-panel {
+                display: block;
             }
 
             /* === MAYÚSCULAS GLOBALES EN CALENDARIO, APPOINTMENTS Y CONTACTS === */
@@ -671,7 +791,7 @@
                 return false;
             };
 
-// 4. Interceptor global para todos los botones con wire:confirm en Livewire 3
+            // 4. Interceptor global para todos los botones con wire:confirm en Livewire 3
             document.addEventListener('click', function (e) {
                 const target = e.target.closest('[wire\\:confirm]');
                 if (!target) return;
@@ -748,6 +868,16 @@
                     showConfirmButton: true,
                     timer: null
                 });
+            });
+
+            // 6. Delegación global para acordeones nativos móviles (.mapp-acc)
+            document.addEventListener('click', function (e) {
+                const trigger = e.target.closest('[data-mapp-acc-toggle]');
+                if (!trigger) return;
+                const acc = trigger.closest('.mapp-acc');
+                if (!acc) return;
+                const isOpen = acc.classList.toggle('is-open');
+                trigger.setAttribute('aria-expanded', String(isOpen));
             });
         </script> 
 

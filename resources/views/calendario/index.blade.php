@@ -69,7 +69,25 @@
         outline: none;
     }
 
-    /* Leyenda de Estatus y Vacunas */
+    /* Leyenda de Estatus y Vacunas (PC: abierta sin borde de acordeón) */
+    .cal-legend-acc {
+        border: none;
+        border-radius: 0;
+        background: transparent;
+        overflow: visible;
+    }
+
+    .cal-legend-acc > .mapp-acc-trigger {
+        display: none;
+    }
+
+    .cal-legend-acc > .mapp-acc-panel {
+        display: block;
+        padding: 0;
+        border-top: none;
+        background: transparent;
+    }
+
     .cal-legend {
         display: flex;
         flex-wrap: wrap;
@@ -95,6 +113,20 @@
         border-radius: 50%;
         display: inline-block;
         flex-shrink: 0;
+    }
+
+    .cal-legend-preview-dots {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        margin-left: 6px;
+    }
+
+    .cal-legend-preview-dots span {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        display: inline-block;
     }
 
     /* Contenedor principal del Calendario */
@@ -349,7 +381,7 @@
         padding: 0 6px !important;
     }
 
-    /* Etiquetas laterales de Vacunas (14:00 Alergoide, 15:00 Acuosa, 16:00 Oral) */
+    /* Etiquetas laterales de Vacunas */
     .divider {
         background-color: #ffffff;
         border: 1px solid #cbd5e1;
@@ -403,9 +435,6 @@
         word-break: break-word !important;
     }
 
-    /* Ocultar hora en Vacunas:
-       - Mes/Semana/Día: oculta el texto de hora
-       - Agenda: oculta el texto nativo de hora de forma permanente y muestra el badge vía CSS ::after */
     .hide-time .fc-event-time,
     .hide-time .fc-custom-time {
         display: none !important;
@@ -615,6 +644,11 @@
         to { opacity: 1; transform: translateY(0) scale(1); }
     }
 
+    @keyframes sheetSlideUp {
+        from { opacity: 0.4; transform: translateY(36px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+
     .modal2-header {
         background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
         color: white;
@@ -779,23 +813,217 @@
         color: #000 !important;
     }
 
-    /* Responsivo Móvil */
-    @media (max-width: 768px) {
+    /* =========================================================
+       EXPERIENCIA APP NATIVA EN MÓVIL (< 768px) — PC INTACTO
+       ========================================================= */
+    @media (max-width: 767.98px) {
+        /* 1. Pantalla completa edge-to-edge sin bordes laterales */
+        .main-content .container-fluid {
+            padding-left: 0 !important;
+            padding-right: 0 !important;
+        }
+        .main-content .container-fluid > .row {
+            margin-left: 0 !important;
+            margin-right: 0 !important;
+        }
+        .main-content .container-fluid > .row > [class*="col-"] {
+            padding-left: 0 !important;
+            padding-right: 0 !important;
+        }
+        .main-content .header {
+            padding-top: 0 !important;
+            padding-bottom: 0 !important;
+            min-height: 0 !important;
+        }
+        .main-content .card {
+            border-radius: 0 !important;
+            border: none !important;
+            box-shadow: none !important;
+            margin-bottom: 0 !important;
+        }
+        .main-content .card > .card-header {
+            padding: 8px 12px !important;
+            border-radius: 0 !important;
+            border-bottom: 1px solid #e2e8f0 !important;
+            background: #ffffff !important;
+        }
+        .main-content .card > .card-header h3 {
+            font-size: 0.95rem !important;
+            font-weight: 800 !important;
+        }
+        .main-content .card > .card-body {
+            padding: 0 !important;
+        }
+
+        /* 2. Barra superior compacta + Acordeón de Leyenda */
         .cal-top-bar {
-            padding: 12px;
+            border: none !important;
+            border-bottom: 1px solid #e2e8f0 !important;
+            border-radius: 0 !important;
+            box-shadow: none !important;
+            margin-bottom: 0 !important;
+            padding: 8px 10px !important;
+            gap: 8px !important;
+            background: #f8fafc !important;
         }
+
         .cal-doctor-box {
-            max-width: 100%;
+            min-width: 100% !important;
+            max-width: 100% !important;
+            gap: 8px !important;
         }
+
+        .cal-doctor-icon {
+            width: 34px !important;
+            height: 34px !important;
+            font-size: 1.05rem !important;
+            border-radius: 8px !important;
+        }
+
+        .cal-doctor-box .form-label {
+            display: none !important;
+        }
+
+        .cal-doctor-select {
+            padding: 6px 10px !important;
+            font-size: 0.82rem !important;
+            background-color: #ffffff !important;
+            height: 36px !important;
+        }
+
+        /* Activar Acordeón de Leyenda solo en móvil */
+        .cal-legend-acc {
+            width: 100%;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            background: #ffffff;
+            overflow: hidden;
+        }
+        .cal-legend-acc > .mapp-acc-trigger {
+            display: flex;
+            padding: 8px 10px;
+            font-size: 0.72rem;
+            background: #ffffff;
+        }
+        .cal-legend-acc > .mapp-acc-panel {
+            display: none;
+            padding: 8px 10px;
+            border-top: 1px solid #e2e8f0;
+            background: #ffffff;
+        }
+        .cal-legend-acc.is-open > .mapp-acc-panel {
+            display: block;
+        }
+        .cal-legend {
+            gap: 6px !important;
+        }
+        .cal-legend-chip {
+            padding: 4px 8px !important;
+            font-size: 0.67rem !important;
+        }
+
+        /* 3. Contenedor del calendario 100% ancho sin bordes */
         .calendar-container {
-            padding: 8px;
+            padding: 0 !important;
+            border: none !important;
+            border-radius: 0 !important;
+            box-shadow: none !important;
         }
-        .fc .fc-toolbar {
-            flex-direction: column;
-            gap: 10px;
+
+        #calendar {
+            margin-top: 0 !important;
         }
+
+        /* Quitar bordes exteriores izq/der de la rejilla de FullCalendar */
+        .fc-theme-standard .fc-scrollgrid {
+            border-left: none !important;
+            border-right: none !important;
+            border-radius: 0 !important;
+        }
+
+        /* 4. Toolbar estilo App Nativa: Fila 1 (< > | Título | Hoy) + Fila 2 (Segmented 100%) */
+        .fc .fc-toolbar.fc-header-toolbar {
+            display: flex !important;
+            flex-direction: row !important;
+            flex-wrap: wrap !important;
+            align-items: center !important;
+            justify-content: space-between !important;
+            padding: 10px 10px 8px 10px !important;
+            margin-bottom: 0 !important;
+            gap: 8px !important;
+            background: #ffffff;
+        }
+
+        .fc .fc-toolbar-chunk:first-child {
+            order: 1;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .fc .fc-toolbar-chunk:nth-child(2) {
+            order: 2;
+            flex: 1;
+            text-align: right;
+            min-width: 0;
+        }
+        .fc .fc-toolbar-chunk:last-child {
+            order: 3;
+            width: 100%;
+        }
+
         .fc .fc-toolbar-title {
-            font-size: 1.2rem !important;
+            font-size: 0.94rem !important;
+            font-weight: 800 !important;
+            line-height: 1.2 !important;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .fc .fc-toolbar-chunk:first-child .fc-button-primary {
+            padding: 5px 10px !important;
+            font-size: 0.75rem !important;
+            border-radius: 8px !important;
+            height: 32px !important;
+            display: inline-flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+        }
+
+        .fc-toolbar-chunk:last-child .fc-button-group {
+            width: 100% !important;
+            display: flex !important;
+            padding: 3px !important;
+            border-radius: 10px !important;
+        }
+
+        .fc-toolbar-chunk:last-child .fc-button-group .fc-button {
+            flex: 1 !important;
+            text-align: center !important;
+            padding: 6px 4px !important;
+            font-size: 0.72rem !important;
+            border-radius: 7px !important;
+        }
+
+        /* 5. Rejilla de horas ultra-aprovechada y fila de Vacunas sin encimar */
+        .fc-theme-standard th {
+            padding: 6px 0 !important;
+        }
+        .fc .fc-col-header-cell-cushion {
+            font-size: 0.7rem !important;
+        }
+        .fc .fc-timegrid-axis,
+        .fc .fc-timegrid-slot-label {
+            width: 44px !important;
+            min-width: 44px !important;
+            max-width: 44px !important;
+        }
+        .fc .fc-timegrid-slot-label-cushion {
+            font-size: 0.68rem !important;
+            padding: 0 3px !important;
+        }
+        .fc .fc-timegrid-slot {
+            height: 2.25rem !important;
         }
         .fc .fc-daygrid-more-link {
             font-size: 0.68rem !important;
@@ -804,8 +1032,9 @@
             letter-spacing: -0.02em;
         }
         .fc-custom-pill {
-            padding: 2px 4px !important;
-            gap: 3px !important;
+            padding: 2px 5px !important;
+            gap: 4px !important;
+            border-radius: 5px !important;
         }
         .fc-custom-dot {
             width: 6px !important;
@@ -814,18 +1043,7 @@
         }
         .fc-custom-time,
         .fc-custom-title {
-            font-size: 0.65rem !important;
-        }
-        /* Columna de horas compacta en móvil (2 caracteres para vacunas: AL, AC, OR) */
-        .fc .fc-timegrid-axis,
-        .fc .fc-timegrid-slot-label {
-            width: 46px !important;
-            min-width: 46px !important;
-            max-width: 46px !important;
-        }
-        .fc .fc-timegrid-slot-label-cushion {
             font-size: 0.7rem !important;
-            padding: 0 3px !important;
         }
         .divider {
             width: 36px !important;
@@ -838,13 +1056,14 @@
         .vac-short {
             display: inline !important;
         }
+
         /* Vista Agenda compacta y alineada en móvil */
         .fc .fc-list-day-cushion {
-            padding: 6px 8px !important;
-            font-size: 0.78rem !important;
+            padding: 7px 10px !important;
+            font-size: 0.76rem !important;
         }
         .fc-list-event .fc-list-event-time {
-            padding: 6px 6px !important;
+            padding: 8px 6px !important;
             font-size: 0.74rem !important;
         }
         tr.fc-list-event.hide-time td.fc-list-event-time {
@@ -870,11 +1089,70 @@
             content: 'OR';
         }
         .fc-list-event .fc-list-event-graphic {
-            padding: 6px 4px !important;
+            padding: 8px 4px !important;
         }
         .fc-list-event .fc-list-event-title {
-            padding: 6px 6px !important;
+            padding: 8px 6px !important;
             font-size: 0.8rem !important;
+        }
+
+        /* 6. Botón flotante Actualizar convertido en FAB circular discreto */
+        .refresh-btn {
+            bottom: 14px !important;
+            right: 14px !important;
+            width: 44px !important;
+            height: 44px !important;
+            padding: 0 !important;
+            border-radius: 50% !important;
+            justify-content: center !important;
+            font-size: 0 !important;
+            gap: 0 !important;
+        }
+        .refresh-btn i {
+            font-size: 1rem !important;
+            margin: 0 !important;
+        }
+
+        /* 7. Modales estilo Bottom Sheet nativo en móvil */
+        .modal {
+            padding: 0 !important;
+        }
+        .modal-content {
+            position: fixed !important;
+            bottom: 0 !important;
+            left: 0 !important;
+            right: 0 !important;
+            margin: 0 !important;
+            width: 100% !important;
+            max-width: 100% !important;
+            max-height: 90dvh !important;
+            border-radius: 20px 20px 0 0 !important;
+            padding: 18px 16px 20px 16px !important;
+            animation: sheetSlideUp 0.22s ease-out !important;
+        }
+
+        .modal2-content {
+            position: fixed !important;
+            bottom: 0 !important;
+            left: 0 !important;
+            right: 0 !important;
+            margin: 0 !important;
+            width: 100% !important;
+            max-width: 100% !important;
+            max-height: 90dvh !important;
+            border-radius: 20px 20px 0 0 !important;
+            animation: sheetSlideUp 0.22s ease-out !important;
+        }
+        .modal2-header {
+            padding: 14px 16px !important;
+        }
+        .modal2-body {
+            padding: 12px 14px !important;
+            max-height: calc(90dvh - 118px) !important;
+        }
+        .modal2-footer {
+            padding: 10px 14px !important;
+            flex-wrap: wrap;
         }
         .info-row {
             flex-direction: column;
@@ -887,7 +1165,7 @@
 
 @section('cardbody')
 
-<!-- Barra Superior Moderna: Selector de Doctor + Leyenda Visual Tintada -->
+<!-- Barra Superior Moderna: Selector de Doctor + Acordeón de Leyenda (Móvil) / Leyenda directa (PC) -->
 <div class="cal-top-bar">
     <div class="cal-doctor-box">
         <div class="cal-doctor-icon">
@@ -897,43 +1175,63 @@
             <label for="doctor-filter" class="form-label text-xs font-weight-bold text-uppercase text-muted mb-1" style="letter-spacing: 0.04em;">
                 {{ $companyLabels['label_responsable_name_singular'] ?? 'DOCTOR' }}
             </label>
-           <select id="doctor-filter" class="form-select cal-doctor-select w-100">
-    @if(count($doctors) > 1)
-        <option value="">Todos ({{ $companyLabels['label_responsable_name_plural'] ?? 'DOCTORES' }})</option>
-    @endif
-    @foreach($doctors as $doctor)
-        <option value="{{ $doctor->id }}" @if(count($doctors) === 1) selected @endif>{{ $doctor->name }}</option>
-    @endforeach
-</select>
+            <select id="doctor-filter" class="form-select cal-doctor-select w-100">
+                @if(count($doctors) > 1)
+                    <option value="">Todos ({{ $companyLabels['label_responsable_name_plural'] ?? 'DOCTORES' }})</option>
+                @endif
+                @foreach($doctors as $doctor)
+                    <option value="{{ $doctor->id }}" @if(count($doctors) === 1) selected @endif>{{ $doctor->name }}</option>
+                @endforeach
+            </select>
             @error('doctor_id')
                 <div class="invalid-feedback d-block">{{ $message }}</div>
             @enderror
         </div>
     </div>
 
-    <!-- Leyenda de Colores Pastel + Punto Sólido -->
-    <div class="cal-legend">
-        <span class="cal-legend-chip" style="background-color: #eff6ff; border-color: #bfdbfe; color: #1e3a8a;">
-            <span class="cal-legend-dot" style="background-color: #2563eb;"></span> Agendada
-        </span>
-        <span class="cal-legend-chip" style="background-color: #ecfdf5; border-color: #a7f3d0; color: #065f46;">
-            <span class="cal-legend-dot" style="background-color: #10b981;"></span> Confirmada
-        </span>
-        <span class="cal-legend-chip" style="background-color: #fefce8; border-color: #fde047; color: #854d0e;">
-            <span class="cal-legend-dot" style="background-color: #eab308;"></span> Primera Vez
-        </span>
-        <span class="cal-legend-chip" style="background-color: #fef2f2; border-color: #fecaca; color: #991b1b;">
-            <span class="cal-legend-dot" style="background-color: #ef4444;"></span> Cancelada
-        </span>
-        <span class="cal-legend-chip" style="background-color: #f5f3ff; border-color: #ddd6fe; color: #4c1d95;">
-            <span class="cal-legend-dot" style="background-color: #7c3aed;"></span> Vacuna Alergoide
-        </span>
-        <span class="cal-legend-chip" style="background-color: #fdf4ff; border-color: #f5d0fe; color: #86198f;">
-            <span class="cal-legend-dot" style="background-color: #d946ef;"></span> Vacuna Acuosa
-        </span>
-        <span class="cal-legend-chip" style="background-color: #f0fdfa; border-color: #99f6e4; color: #115e59;">
-            <span class="cal-legend-dot" style="background-color: #14b8a6;"></span> Vacuna Oral
-        </span>
+    <!-- Leyenda de Colores: En PC siempre visible, en Móvil acordeón nativo colapsado -->
+    <div class="mapp-acc cal-legend-acc">
+        <button type="button" class="mapp-acc-trigger" data-mapp-acc-toggle aria-expanded="false">
+            <span class="d-inline-flex align-items-center">
+                <i class="bi bi-palette2 mr-2" style="color: #00a884; font-size: 0.9rem;"></i>
+                <span>Colores de estatus y vacunas</span>
+                <span class="cal-legend-preview-dots">
+                    <span style="background: #2563eb;"></span>
+                    <span style="background: #10b981;"></span>
+                    <span style="background: #ef4444;"></span>
+                    <span style="background: #7c3aed;"></span>
+                </span>
+            </span>
+            <span class="mapp-acc-chevron">
+                <i class="bi bi-chevron-down"></i>
+            </span>
+        </button>
+
+        <div class="mapp-acc-panel">
+            <div class="cal-legend">
+                <span class="cal-legend-chip" style="background-color: #eff6ff; border-color: #bfdbfe; color: #1e3a8a;">
+                    <span class="cal-legend-dot" style="background-color: #2563eb;"></span> Agendada
+                </span>
+                <span class="cal-legend-chip" style="background-color: #ecfdf5; border-color: #a7f3d0; color: #065f46;">
+                    <span class="cal-legend-dot" style="background-color: #10b981;"></span> Confirmada
+                </span>
+                <span class="cal-legend-chip" style="background-color: #fefce8; border-color: #fde047; color: #854d0e;">
+                    <span class="cal-legend-dot" style="background-color: #eab308;"></span> Primera Vez
+                </span>
+                <span class="cal-legend-chip" style="background-color: #fef2f2; border-color: #fecaca; color: #991b1b;">
+                    <span class="cal-legend-dot" style="background-color: #ef4444;"></span> Cancelada
+                </span>
+                <span class="cal-legend-chip" style="background-color: #f5f3ff; border-color: #ddd6fe; color: #4c1d95;">
+                    <span class="cal-legend-dot" style="background-color: #7c3aed;"></span> Vacuna Alergoide
+                </span>
+                <span class="cal-legend-chip" style="background-color: #fdf4ff; border-color: #f5d0fe; color: #86198f;">
+                    <span class="cal-legend-dot" style="background-color: #d946ef;"></span> Vacuna Acuosa
+                </span>
+                <span class="cal-legend-chip" style="background-color: #f0fdfa; border-color: #99f6e4; color: #115e59;">
+                    <span class="cal-legend-dot" style="background-color: #14b8a6;"></span> Vacuna Oral
+                </span>
+            </div>
+        </div>
     </div>
 </div>
 
@@ -957,5 +1255,9 @@
         <livewire:appointments.update :appointmentId="0" />
     </div>
 </div>
+
+<script>
+    document.body.classList.add('mapp-edge');
+</script>
 
 @endsection

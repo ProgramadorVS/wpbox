@@ -53,6 +53,27 @@ class Company extends MyModel
         return in_array(strtolower(trim((string) $val)), ['1', 'true', 'yes', 'on'], true);
     }
 
+
+
+public function hasChecadorEnabled(): bool
+    {
+        $val = $this->getConfig('module_checador_enabled', '0');
+
+        return in_array(strtolower(trim((string) $val)), ['1', 'true', 'yes', 'on'], true);
+    }
+
+    public function getChecadorSettings(): array
+    {
+        return [
+            'minutos_antes' => max(0, min(240, (int) $this->getConfig('checador_minutos_antes', 30))),
+            'tolerancia_retardo' => max(0, min(120, (int) $this->getConfig('checador_tolerancia_retardo', 10))),
+            'minutos_despues_salida' => max(15, min(360, (int) $this->getConfig('checador_minutos_despues_salida', 120))),
+            'bloqueo_doble_min' => max(1, min(60, (int) $this->getConfig('checador_bloqueo_doble_min', 5))),
+        ];
+    }
+
+
+
     public function getPaginateCount(): int
     {
         $val = (int) $this->getConfig('company_paginate', 20);

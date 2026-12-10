@@ -94,6 +94,75 @@
         gap: 12px;
     }
 
+    .st-cron-box {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        padding: 12px 14px;
+        margin-top: 10px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+    }
+
+    .st-cron-item {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 9px;
+        padding: 8px 10px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+    }
+
+    .st-cron-meta {
+        font-size: 0.72rem;
+        font-weight: 800;
+        color: #334155;
+        margin-bottom: 3px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .st-cron-sched {
+        background: #ecfdf5;
+        color: #047857;
+        border: 1px solid #a7f3d0;
+        border-radius: 5px;
+        padding: 1px 6px;
+        font-family: monospace;
+        font-size: 0.72rem;
+    }
+
+    .st-cron-code {
+        display: block;
+        font-size: 0.78rem;
+        color: #be123c;
+        background: transparent;
+        padding: 0;
+        word-break: break-all;
+    }
+
+    .st-cron-copy {
+        flex-shrink: 0;
+        border: 1px solid #cbd5e1;
+        background: #f8fafc;
+        color: #334155;
+        border-radius: 7px;
+        padding: 4px 9px;
+        font-size: 0.74rem;
+        font-weight: 700;
+        cursor: pointer;
+    }
+
+    .st-cron-copy:hover {
+        background: #ecfdf5;
+        border-color: #00a884;
+        color: #047857;
+    }
+
     .st-img-card {
         background: #f8fafc;
         border: 1px solid #e2e8f0;
@@ -235,7 +304,11 @@
                                                     </div>
                                                 </div>
                                             @elseif ($field['ftype'] === 'select')
-                                                <div class="col-12 col-md-6 mb-3">
+                                                @php
+                                                    $isCampaignCronField = in_array(strtolower((string) ($field['key'] ?? '')), ['campaign_send_mode', 'env_campaign_send_mode'], true)
+                                                        || str_contains((string) ($field['additionalInfo'] ?? ''), 'ejecutar-cola');
+                                                @endphp
+                                                <div class="col-12 {{ $isCampaignCronField ? '' : 'col-md-6' }} mb-3">
                                                     <label class="st-label" for="field_{{ $field['key'] }}">{{ $field['name'] }}</label>
                                                     <select name="{{ $field['id'] }}" id="field_{{ $field['key'] }}" class="form-control st-select">
                                                         @foreach ($field['data'] as $optVal => $optLabel)
@@ -244,7 +317,49 @@
                                                             </option>
                                                         @endforeach
                                                     </select>
-                                                    @if (!empty($field['additionalInfo']))
+
+                                                    @if ($isCampaignCronField)
+                                                        <div class="st-cron-box">
+                                                            <div class="st-cron-item">
+                                                                <div style="min-width: 0;">
+                                                                    <div class="st-cron-meta">
+                                                                        <span class="st-cron-sched">*/5 * * * *</span>
+                                                                        <span>Cron HTTP (Encolar campañas y mensajes)</span>
+                                                                    </div>
+                                                                    <code class="st-cron-code">curl -s https://movil.alever.mx/ejecutar-cola</code>
+                                                                </div>
+                                                                <button type="button" class="st-cron-copy js-copy-cron" data-cmd="curl -s https://movil.alever.mx/ejecutar-cola" title="Copiar comando">
+                                                                    <i class="bi bi-clipboard"></i>
+                                                                </button>
+                                                            </div>
+
+                                                            <div class="st-cron-item">
+                                                                <div style="min-width: 0;">
+                                                                    <div class="st-cron-meta">
+                                                                        <span class="st-cron-sched">*/5 * * * *</span>
+                                                                        <span>Cron CLI (Procesar cola de WhatsApp)</span>
+                                                                    </div>
+                                                                    <code class="st-cron-code">/usr/local/bin/php /home/alevermx/public_html/wp/wp/artisan wpbox:process-queue --max-jobs=40 --max-time=50 &gt;/dev/null 2&gt;&amp;1</code>
+                                                                </div>
+                                                                <button type="button" class="st-cron-copy js-copy-cron" data-cmd="/usr/local/bin/php /home/alevermx/public_html/wp/wp/artisan wpbox:process-queue --max-jobs=40 --max-time=50 >/dev/null 2>&1" title="Copiar comando">
+                                                                    <i class="bi bi-clipboard"></i>
+                                                                </button>
+                                                            </div>
+
+                                                            <div class="st-cron-item">
+                                                                <div style="min-width: 0;">
+                                                                    <div class="st-cron-meta">
+                                                                        <span class="st-cron-sched">0 * * * *</span>
+                                                                        <span>Cron Recordatorios de Citas</span>
+                                                                    </div>
+                                                                    <code class="st-cron-code">curl -s "https://movil.alever.mx/webhook/wpbox/sendschuduledmessagesconfirm" &gt; /dev/null 2&gt;&amp;1</code>
+                                                                </div>
+                                                                <button type="button" class="st-cron-copy js-copy-cron" data-cmd='curl -s "https://movil.alever.mx/webhook/wpbox/sendschuduledmessagesconfirm" > /dev/null 2>&1' title="Copiar comando">
+                                                                    <i class="bi bi-clipboard"></i>
+                                                                </button>
+                                                            </div>
+                                                        </div>
+                                                    @elseif (!empty($field['additionalInfo']))
                                                         <small class="text-muted">{{ $field['additionalInfo'] }}</small>
                                                     @endif
                                                 </div>
@@ -358,6 +473,23 @@ document.addEventListener('DOMContentLoaded', function () {
 
     bindPreview('site_logo', 'siteLogoPreview');
     bindPreview('favicons', 'faviconPreview');
+
+    // Copiar comando cron al portapapeles
+    document.querySelectorAll('.js-copy-cron').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var cmd = this.getAttribute('data-cmd') || '';
+            if (!cmd) return;
+            var self = this;
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(cmd).then(function () {
+                    self.innerHTML = '<i class="bi bi-check-lg text-success"></i>';
+                    setTimeout(function () {
+                        self.innerHTML = '<i class="bi bi-clipboard"></i>';
+                    }, 1500);
+                });
+            }
+        });
+    });
 });
 </script>
 @endsection

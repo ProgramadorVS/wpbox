@@ -3,8 +3,10 @@
 namespace Modules\Agents\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Models\AgentHorario;
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Session;
 use Illuminate\Support\Str;
@@ -25,6 +27,13 @@ class Main extends Controller
         }
     }
 
+    private function isChecadorEnabled(): bool
+    {
+        $company = $this->getCompany();
+
+        return $company ? $company->hasChecadorEnabled() : false;
+    }
+
     private function getAvailableMenusForCompany(): array
     {
         $menus = User::AGENT_MENUS;
@@ -36,6 +45,10 @@ class Main extends Controller
 
         if (! $company || ! $company->hasCitasEnabled()) {
             unset($menus['citas']);
+        }
+
+        if (! $company || ! $company->hasChecadorEnabled()) {
+            unset($menus['checador']);
         }
 
         return $menus;
@@ -57,16 +70,24 @@ class Main extends Controller
         unset($fields[2]);
         $fields[] = ['name' => 'Menús Permitidos'];
 
+        $checadorEnabled = $this->isChecadorEnabled();
+
+        $query = $this->getCompany()->staff()->orderBy('name');
+        if ($checadorEnabled) {
+            $query->withCount(['horarios as horarios_activos_count' => fn ($q) => $q->where('activo', 1)]);
+        }
+
         return view($this->view_path.'index', ['setup' => [
             'title' => 'Gestión de Agentes',
             'action_link' => route($this->webroute_path.'create'),
             'action_name' => '+ Nuevo Agente',
-            'items' => $this->getCompany()->staff()->orderBy('name')->paginate(config('settings.paginate')),
+            'items' => $query->paginate(config('settings.paginate')),
             'item_names' => $this->titlePlural,
             'webroute_path' => $this->webroute_path,
             'fields' => $fields,
             'parameter_name' => $this->parameter_name,
             'available_menus' => $this->getAvailableMenusForCompany(),
+            'checador_enabled' => $checadorEnabled,
         ]]);
     }
 
@@ -87,6 +108,8 @@ class Main extends Controller
             'fields' => $this->getFields(false),
             'available_menus' => $availableMenus,
             'selected_menus' => array_values(array_intersect(User::DEFAULT_AGENT_MENUS, array_keys($availableMenus))),
+            'checador_enabled' => $this->isChecadorEnabled(),
+            'agent_item' => null,
         ]);
     }
 
@@ -94,24 +117,43 @@ class Main extends Controller
     {
         $this->authChecker();
         $availableMenus = $this->getAvailableMenusForCompany();
+        $checadorEnabled = $this->isChecadorEnabled();
 
-        $request->validate([
+        $rules = [
             'name' => 'required|string|max:255',
             'email' => 'required|string|max:255|unique:users,email',
             'password' => 'required|string|min:6',
             'allowed_menus' => 'nullable|array',
             'allowed_menus.*' => 'string|in:'.implode(',', array_keys($availableMenus)),
-        ]);
+        ];
 
-        $item = $this->provider::create([
+        if ($checadorEnabled) {
+            $rules['requiere_asistencia'] = 'nullable|boolean';
+            $rules['numero_empleado'] = 'nullable|string|max:50';
+            $rules['checador_pin'] = 'nullable|digits_between:4,6';
+        }
+
+        $request->validate($rules);
+
+        $createData = [
             'name' => $request->name,
             'email' => trim($request->email),
             'password' => Hash::make($request->password),
             'api_token' => Str::random(80),
             'company_id' => $this->getCompany()->id,
             'allowed_menus' => array_values(array_unique($request->input('allowed_menus', []))),
-        ]);
+        ];
 
+        if ($checadorEnabled) {
+            $createData['requiere_asistencia'] = $request->boolean('requiere_asistencia');
+            $numEmp = trim((string) $request->input('numero_empleado', ''));
+            $createData['numero_empleado'] = $numEmp !== '' ? $numEmp : null;
+            if ($request->filled('checador_pin')) {
+                $createData['checador_pin'] = Hash::make(trim((string) $request->input('checador_pin')));
+            }
+        }
+
+        $item = $this->provider::create($createData);
         $item->assignRole('staff');
 
         return redirect()->route($this->webroute_path.'index')->withStatus('Agente creado correctamente.');
@@ -167,6 +209,8 @@ class Main extends Controller
             'fields' => $fields,
             'available_menus' => $availableMenus,
             'selected_menus' => array_values(array_intersect($item->getAllowedAgentMenus(), array_keys($availableMenus))),
+            'checador_enabled' => $this->isChecadorEnabled(),
+            'agent_item' => $item,
         ]);
     }
 
@@ -180,14 +224,23 @@ class Main extends Controller
         }
 
         $availableMenus = $this->getAvailableMenusForCompany();
+        $checadorEnabled = $this->isChecadorEnabled();
 
-        $request->validate([
+        $rules = [
             'name' => 'required|string|max:255',
             'email' => 'required|string|max:255|unique:users,email,'.$item->id,
             'password' => 'nullable|string|min:6',
             'allowed_menus' => 'nullable|array',
             'allowed_menus.*' => 'string|in:'.implode(',', array_keys($availableMenus)),
-        ]);
+        ];
+
+        if ($checadorEnabled) {
+            $rules['requiere_asistencia'] = 'nullable|boolean';
+            $rules['numero_empleado'] = 'nullable|string|max:50';
+            $rules['checador_pin'] = 'nullable|digits_between:4,6';
+        }
+
+        $request->validate($rules);
 
         $item->name = $request->name;
         $item->email = trim($request->email);
@@ -195,6 +248,16 @@ class Main extends Controller
             $item->password = Hash::make($request->password);
         }
         $item->allowed_menus = array_values(array_unique($request->input('allowed_menus', [])));
+
+        if ($checadorEnabled) {
+            $item->requiere_asistencia = $request->boolean('requiere_asistencia');
+            $numEmp = trim((string) $request->input('numero_empleado', ''));
+            $item->numero_empleado = $numEmp !== '' ? $numEmp : null;
+            if ($request->filled('checador_pin')) {
+                $item->checador_pin = Hash::make(trim((string) $request->input('checador_pin')));
+            }
+        }
+
         $item->update();
 
         return redirect()->route($this->webroute_path.'index')->withStatus('Agente actualizado correctamente.');
@@ -212,5 +275,162 @@ class Main extends Controller
         $item->delete();
 
         return redirect()->route($this->webroute_path.'index')->withStatus('Agente eliminado correctamente.');
+    }
+
+    public function getHorarios($id)
+    {
+        $this->authChecker();
+        if (! $this->isChecadorEnabled()) {
+            return response()->json(['status' => false, 'message' => 'Módulo de Reloj Checador deshabilitado.'], 403);
+        }
+
+        $company = $this->getCompany();
+        $agent = User::where('company_id', $company->id)->findOrFail($id);
+
+        $rows = AgentHorario::where('company_id', $company->id)
+            ->where('user_id', $agent->id)
+            ->where('activo', 1)
+            ->orderBy('dia_semana')
+            ->orderBy('turno')
+            ->get()
+            ->groupBy('dia_semana');
+
+        $diasOrden = [
+            1 => 'Lunes',
+            2 => 'Martes',
+            3 => 'Miércoles',
+            4 => 'Jueves',
+            5 => 'Viernes',
+            6 => 'Sábado',
+            0 => 'Domingo',
+        ];
+
+        $horarios = [];
+        foreach ($diasOrden as $diaNum => $diaNombre) {
+            $dayRows = $rows->get($diaNum, collect());
+            $t1 = $dayRows->firstWhere('turno', 1);
+            $t2 = $dayRows->firstWhere('turno', 2);
+
+            $horarios[] = [
+                'dia' => $diaNum,
+                'nombre' => $diaNombre,
+                'activo' => (bool) $t1,
+                't1_inicio' => $t1 ? substr((string) $t1->hora_inicio, 0, 5) : '09:00',
+                't1_fin' => $t1 ? substr((string) $t1->hora_fin, 0, 5) : '14:00',
+                'tiene_t2' => (bool) $t2,
+                't2_inicio' => $t2 ? substr((string) $t2->hora_inicio, 0, 5) : '16:00',
+                't2_fin' => $t2 ? substr((string) $t2->hora_fin, 0, 5) : '19:00',
+            ];
+        }
+
+        return response()->json([
+            'status' => true,
+            'agent' => [
+                'id' => $agent->id,
+                'name' => $agent->name,
+                'requiere_asistencia' => (bool) $agent->requiere_asistencia,
+            ],
+            'horarios' => $horarios,
+        ]);
+    }
+
+    public function saveHorarios(Request $request, $id)
+    {
+        $this->authChecker();
+        if (! $this->isChecadorEnabled()) {
+            return response()->json(['status' => false, 'message' => 'Módulo de Reloj Checador deshabilitado.'], 403);
+        }
+
+        $company = $this->getCompany();
+        $agent = User::where('company_id', $company->id)->findOrFail($id);
+
+        $diasInput = $request->input('horarios', []);
+        if (! is_array($diasInput)) {
+            return response()->json(['status' => false, 'message' => 'Formato de horarios inválido.'], 422);
+        }
+
+        $toInsert = [];
+        $now = now();
+
+        foreach ($diasInput as $d) {
+            $diaNum = (int) ($d['dia'] ?? -1);
+            if ($diaNum < 0 || $diaNum > 6) {
+                continue;
+            }
+
+            $activo = ! empty($d['activo']);
+            if (! $activo) {
+                continue;
+            }
+
+            $t1Ini = substr(trim((string) ($d['t1_inicio'] ?? '')), 0, 5);
+            $t1Fin = substr(trim((string) ($d['t1_fin'] ?? '')), 0, 5);
+
+            if (! preg_match('/^\d{2}:\d{2}$/', $t1Ini) || ! preg_match('/^\d{2}:\d{2}$/', $t1Fin) || $t1Ini >= $t1Fin) {
+                return response()->json([
+                    'status' => false,
+                    'message' => 'Horario inválido en Turno 1 para '.($d['nombre'] ?? 'día '.$diaNum).'. La hora fin debe ser mayor a inicio.',
+                ], 422);
+            }
+
+            $toInsert[] = [
+                'company_id' => $company->id,
+                'user_id' => $agent->id,
+                'dia_semana' => $diaNum,
+                'turno' => 1,
+                'hora_inicio' => $t1Ini.':00',
+                'hora_fin' => $t1Fin.':00',
+                'activo' => 1,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ];
+
+            if (! empty($d['tiene_t2'])) {
+                $t2Ini = substr(trim((string) ($d['t2_inicio'] ?? '')), 0, 5);
+                $t2Fin = substr(trim((string) ($d['t2_fin'] ?? '')), 0, 5);
+
+                if (! preg_match('/^\d{2}:\d{2}$/', $t2Ini) || ! preg_match('/^\d{2}:\d{2}$/', $t2Fin) || $t2Ini >= $t2Fin) {
+                    return response()->json([
+                        'status' => false,
+                        'message' => 'Horario inválido en Turno 2 para '.($d['nombre'] ?? 'día '.$diaNum).'. La hora fin debe ser mayor a inicio.',
+                    ], 422);
+                }
+
+                if ($t2Ini < $t1Fin) {
+                    return response()->json([
+                        'status' => false,
+                        'message' => 'En '.($d['nombre'] ?? 'día '.$diaNum).', el Turno 2 no puede iniciar antes de terminar el Turno 1.',
+                    ], 422);
+                }
+
+                $toInsert[] = [
+                    'company_id' => $company->id,
+                    'user_id' => $agent->id,
+                    'dia_semana' => $diaNum,
+                    'turno' => 2,
+                    'hora_inicio' => $t2Ini.':00',
+                    'hora_fin' => $t2Fin.':00',
+                    'activo' => 1,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ];
+            }
+        }
+
+        DB::transaction(function () use ($company, $agent, $toInsert) {
+            AgentHorario::where('company_id', $company->id)
+                ->where('user_id', $agent->id)
+                ->delete();
+
+            if (! empty($toInsert)) {
+                AgentHorario::insert($toInsert);
+            }
+        });
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Horarios guardados correctamente.',
+            'turnos_count' => count($toInsert),
+        ]);
     }
 }

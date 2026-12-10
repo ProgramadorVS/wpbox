@@ -37,6 +37,25 @@
         font-size: 1rem;
     }
 
+    /* En PC los acordeones son transparentes y siempre visibles */
+    .ct-edit-acc {
+        border: none;
+        border-radius: 0;
+        background: transparent;
+        overflow: visible;
+    }
+
+    .ct-edit-acc > .mapp-acc-trigger {
+        display: none;
+    }
+
+    .ct-edit-acc > .mapp-acc-panel {
+        display: block;
+        padding: 0;
+        border-top: none;
+        background: transparent;
+    }
+
     .ct-edit-label {
         display: block;
         font-size: 0.76rem;
@@ -190,16 +209,95 @@
         font-size: 0.88rem !important;
     }
 
+    /* =========================================================
+       EXPERIENCIA APP NATIVA EN MÓVIL (< 768px) — PC INTACTO
+       ========================================================= */
     @media (max-width: 767.98px) {
+        .ct-edit-form-row {
+            margin-left: 0 !important;
+            margin-right: 0 !important;
+        }
+        .ct-edit-form-row > [class*="col-"] {
+            padding-left: 0 !important;
+            padding-right: 0 !important;
+        }
+        .ct-edit-col-main {
+            order: 1;
+        }
+        .ct-edit-col-avatar {
+            order: 2;
+        }
+
         .ct-edit-card {
-            padding: 15px;
+            border-radius: 0;
+            border-left: none;
+            border-right: none;
+            border-top: none;
+            border-bottom: 6px solid #f1f5f9;
+            box-shadow: none;
+            margin-bottom: 0;
+            padding: 14px 12px;
         }
+
+        .ct-edit-card.ct-card-has-acc {
+            padding: 0;
+        }
+
+        .ct-edit-card.ct-card-has-acc .ct-edit-card-title {
+            display: none;
+        }
+
+        .ct-edit-acc {
+            border: none;
+            border-radius: 0;
+            background: #ffffff;
+        }
+
+        .ct-edit-acc > .mapp-acc-trigger {
+            display: flex;
+            padding: 13px 12px;
+            font-size: 0.8rem;
+            background: #ffffff;
+            color: #0f172a;
+        }
+
+        .ct-edit-acc > .mapp-acc-panel {
+            display: none;
+            padding: 12px 12px 14px 12px;
+            border-top: 1px solid #f1f5f9;
+            background: #ffffff;
+        }
+
+        .ct-edit-acc.is-open > .mapp-acc-panel {
+            display: block;
+        }
+
+        .ct-avatar-preview {
+            width: 88px;
+            height: 88px;
+            font-size: 2rem;
+            margin-bottom: 10px;
+        }
+
         .ct-edit-footer {
-            flex-direction: column-reverse;
-            padding: 14px;
+            position: sticky;
+            bottom: 0;
+            z-index: 20;
+            border-radius: 0;
+            border-left: none;
+            border-right: none;
+            border-bottom: none;
+            padding: 10px 12px calc(12px + env(safe-area-inset-bottom)) 12px;
+            box-shadow: 0 -4px 14px rgba(15, 23, 42, 0.08);
+            justify-content: space-between;
+            gap: 8px;
         }
+
         .ct-edit-footer .btn {
-            width: 100%;
+            flex: 1;
+            min-height: 42px;
+            padding: 9px 12px !important;
+            font-size: 0.84rem !important;
         }
     }
 </style>
@@ -240,7 +338,7 @@
 @endphp
 
 @if ($errors->any())
-    <div class="alert alert-danger" style="border-radius: 12px;">
+    <div class="alert alert-danger m-2 m-md-0 mb-md-3" style="border-radius: 12px;">
         <ul class="mb-0 pl-3">
             @php
                 foreach ($errors->all() as $error) {
@@ -257,32 +355,47 @@
         @method('PUT')
     @endisset
 
-    <div class="row">
-        <!-- Columna Izquierda: Avatar -->
-        <div class="col-12 col-lg-4">
-            <div class="ct-edit-card">
-                <div class="ct-edit-card-title">
-                    <i class="bi bi-person-circle"></i> Foto de Perfil
-                </div>
-                <div class="ct-avatar-uploader">
-                    <div class="ct-avatar-preview" id="ctAvatarPreviewBox">
-                        @if(!empty($avatarVal))
-                            <img src="{{ $avatarVal }}" alt="Avatar" id="ctAvatarPreviewImg">
-                        @else
-                            <span id="ctAvatarInitials">{{ $initials ?: 'C' }}</span>
-                        @endif
+    <div class="row ct-edit-form-row">
+        <!-- Columna Izquierda en PC / Acordeón colapsado al final en Móvil: Avatar -->
+        <div class="col-12 col-lg-4 ct-edit-col-avatar">
+            <div class="ct-edit-card ct-card-has-acc">
+                <div class="mapp-acc ct-edit-acc">
+                    <button type="button" class="mapp-acc-trigger" data-mapp-acc-toggle aria-expanded="false">
+                        <span class="d-inline-flex align-items-center">
+                            <i class="bi bi-person-circle mr-2" style="color: #00a884; font-size: 1rem;"></i>
+                            <span>Foto de Perfil (Opcional)</span>
+                        </span>
+                        <span class="mapp-acc-chevron">
+                            <i class="bi bi-chevron-down"></i>
+                        </span>
+                    </button>
+
+                    <div class="mapp-acc-panel">
+                        <div class="ct-edit-card-title">
+                            <i class="bi bi-person-circle"></i> Foto de Perfil
+                        </div>
+                        <div class="ct-avatar-uploader">
+                            <div class="ct-avatar-preview" id="ctAvatarPreviewBox">
+                                @if(!empty($avatarVal))
+                                    <img src="{{ $avatarVal }}" alt="Avatar" id="ctAvatarPreviewImg">
+                                @else
+                                    <span id="ctAvatarInitials">{{ $initials ?: 'C' }}</span>
+                                @endif
+                            </div>
+                            <label for="avatar" class="ct-avatar-btn mb-1">
+                                <i class="bi bi-camera"></i> Cambiar imagen
+                            </label>
+                            <input type="file" name="avatar" id="avatar" accept="image/*" class="d-none">
+                            <small class="text-muted">JPG o PNG (opcional)</small>
+                        </div>
                     </div>
-                    <label for="avatar" class="ct-avatar-btn mb-1">
-                        <i class="bi bi-camera"></i> Cambiar imagen
-                    </label>
-                    <input type="file" name="avatar" id="avatar" accept="image/*" class="d-none">
-                    <small class="text-muted">JPG o PNG (opcional)</small>
                 </div>
             </div>
         </div>
 
-        <!-- Columna Derecha: Datos Principales, Clasificación y Campos Extra -->
-        <div class="col-12 col-lg-8">
+        <!-- Columna Derecha en PC / Principal arriba en Móvil -->
+        <div class="col-12 col-lg-8 ct-edit-col-main">
+            <!-- Datos Principales (siempre abierto) -->
             <div class="ct-edit-card">
                 <div class="ct-edit-card-title">
                     <i class="bi bi-person-vcard"></i> Datos Principales
@@ -307,67 +420,97 @@
                 </div>
             </div>
 
-            <div class="ct-edit-card">
-                <div class="ct-edit-card-title">
-                    <i class="bi bi-tags"></i> Clasificación y Observaciones
-                </div>
-                <div class="row">
-                    @if($groupsField)
-                    <div class="col-12 {{ $agentField ? 'col-md-7' : '' }} mb-3">
-                        <label for="groups" class="ct-edit-label">Grupos</label>
-                        <select name="groups[]" id="groups" class="ct-edit-select select2init" multiple>
-                            @php
-                                $groupsData = $groupsField['data'] ?? [];
-                                foreach ($groupsData as $gId => $gName) {
-                                    $sel = in_array($gId, $selectedGroups) ? 'selected' : '';
-                                    echo '<option value="' . e($gId) . '" ' . $sel . '>' . e($gName) . '</option>';
-                                }
-                            @endphp
-                        </select>
-                    </div>
-                    @endif
+            <!-- Clasificación y Observaciones (Acordeón abierto por defecto en Móvil) -->
+            <div class="ct-edit-card ct-card-has-acc">
+                <div class="mapp-acc ct-edit-acc is-open">
+                    <button type="button" class="mapp-acc-trigger" data-mapp-acc-toggle aria-expanded="true">
+                        <span class="d-inline-flex align-items-center">
+                            <i class="bi bi-tags mr-2" style="color: #00a884; font-size: 1rem;"></i>
+                            <span>Clasificación y Observaciones</span>
+                        </span>
+                        <span class="mapp-acc-chevron">
+                            <i class="bi bi-chevron-down"></i>
+                        </span>
+                    </button>
 
-                    @if($agentField)
-                    <div class="col-12 col-md-5 mb-3">
-                        <label for="user_id" class="ct-edit-label">Agente Asignado</label>
-                        <select name="user_id" id="user_id" class="ct-edit-select">
-                            <option value="">Selecciona un agente</option>
-                            @php
-                                $agentData = $agentField['data'] ?? [];
-                                foreach ($agentData as $uId => $uName) {
-                                    $sel = ((string) $uId === (string) $selectedAgent) ? 'selected' : '';
-                                    echo '<option value="' . e($uId) . '" ' . $sel . '>' . e($uName) . '</option>';
-                                }
-                            @endphp
-                        </select>
-                    </div>
-                    @endif
+                    <div class="mapp-acc-panel">
+                        <div class="ct-edit-card-title">
+                            <i class="bi bi-tags"></i> Clasificación y Observaciones
+                        </div>
+                        <div class="row">
+                            @if($groupsField)
+                            <div class="col-12 {{ $agentField ? 'col-md-7' : '' }} mb-3">
+                                <label for="groups" class="ct-edit-label">Grupos</label>
+                                <select name="groups[]" id="groups" class="ct-edit-select select2init" multiple>
+                                    @php
+                                        $groupsData = $groupsField['data'] ?? [];
+                                        foreach ($groupsData as $gId => $gName) {
+                                            $sel = in_array($gId, $selectedGroups) ? 'selected' : '';
+                                            echo '<option value="' . e($gId) . '" ' . $sel . '>' . e($gName) . '</option>';
+                                        }
+                                    @endphp
+                                </select>
+                            </div>
+                            @endif
 
-                    <div class="col-12">
-                        <label for="observaciones" class="ct-edit-label">Observaciones</label>
-                        <textarea name="observaciones" id="observaciones" rows="3" class="ct-edit-textarea" placeholder="Notas o comentarios relevantes del contacto...">{{ $obsVal }}</textarea>
+                            @if($agentField)
+                            <div class="col-12 col-md-5 mb-3">
+                                <label for="user_id" class="ct-edit-label">Agente Asignado</label>
+                                <select name="user_id" id="user_id" class="ct-edit-select">
+                                    <option value="">Selecciona un agente</option>
+                                    @php
+                                        $agentData = $agentField['data'] ?? [];
+                                        foreach ($agentData as $uId => $uName) {
+                                            $sel = ((string) $uId === (string) $selectedAgent) ? 'selected' : '';
+                                            echo '<option value="' . e($uId) . '" ' . $sel . '>' . e($uName) . '</option>';
+                                        }
+                                    @endphp
+                                </select>
+                            </div>
+                            @endif
+
+                            <div class="col-12">
+                                <label for="observaciones" class="ct-edit-label">Observaciones</label>
+                                <textarea name="observaciones" id="observaciones" rows="3" class="ct-edit-textarea" placeholder="Notas o comentarios relevantes del contacto...">{{ $obsVal }}</textarea>
+                            </div>
+                        </div>
                     </div>
                 </div>
             </div>
 
+            <!-- Campos Adicionales (Acordeón colapsado por defecto en Móvil) -->
             @if(count($customFields) > 0)
-            <div class="ct-edit-card">
-                <div class="ct-edit-card-title">
-                    <i class="bi bi-sliders"></i> Campos Adicionales
-                </div>
-                <div class="row">
-                    @php
-                        foreach ($customFields as $cf) {
-                            $cfId = $cf['id'] ?? '';
-                            $cfType = $cf['type'] ?? 'text';
-                            $cfName = $cf['name'] ?? '';
-                            $cfVal = $cf['value'] ?? '';
-                            echo '<div class="col-12 col-md-6 mb-3">';
-                            echo '<label class="ct-edit-label">' . e($cfName) . '</label>';
-                            echo '<input type="' . e($cfType) . '" name="' . e($cfId) . '" class="ct-edit-input" value="' . e($cfVal) . '" placeholder="' . e($cfName) . '">';
-                            echo '</div>';
-                        }
-                    @endphp
+            <div class="ct-edit-card ct-card-has-acc">
+                <div class="mapp-acc ct-edit-acc">
+                    <button type="button" class="mapp-acc-trigger" data-mapp-acc-toggle aria-expanded="false">
+                        <span class="d-inline-flex align-items-center">
+                            <i class="bi bi-sliders mr-2" style="color: #00a884; font-size: 1rem;"></i>
+                            <span>Campos Adicionales ({{ count($customFields) }})</span>
+                        </span>
+                        <span class="mapp-acc-chevron">
+                            <i class="bi bi-chevron-down"></i>
+                        </span>
+                    </button>
+
+                    <div class="mapp-acc-panel">
+                        <div class="ct-edit-card-title">
+                            <i class="bi bi-sliders"></i> Campos Adicionales
+                        </div>
+                        <div class="row">
+                            @php
+                                foreach ($customFields as $cf) {
+                                    $cfId = $cf['id'] ?? '';
+                                    $cfType = $cf['type'] ?? 'text';
+                                    $cfName = $cf['name'] ?? '';
+                                    $cfVal = $cf['value'] ?? '';
+                                    echo '<div class="col-12 col-md-6 mb-3">';
+                                    echo '<label class="ct-edit-label">' . e($cfName) . '</label>';
+                                    echo '<input type="' . e($cfType) . '" name="' . e($cfId) . '" class="ct-edit-input" value="' . e($cfVal) . '" placeholder="' . e($cfName) . '">';
+                                    echo '</div>';
+                                }
+                            @endphp
+                        </div>
+                    </div>
                 </div>
             </div>
             @endif
@@ -389,6 +532,10 @@
         </div>
     </div>
 </form>
+
+<script>
+    document.body.classList.add('mapp-edge');
+</script>
 
 @endsection
 
@@ -460,6 +607,7 @@ document.addEventListener('DOMContentLoaded', function() {
 <script type="text/javascript">
 setTimeout(() => {
     $('.select2init').select2({
+        width: '100%',
         placeholder: 'Selecciona uno o más grupos (opcional)'
     });
 }, 400);

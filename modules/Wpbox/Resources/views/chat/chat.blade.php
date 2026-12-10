@@ -30,7 +30,6 @@
                         class="avatar rounded-circle"
                         style="width: 42px; height: 42px; object-fit: cover;"
                     />
-                    
                 </div>
 
                 <div>
@@ -62,8 +61,21 @@
                 </div>
             </div>
 
-            <!-- Controles globales: Switch Bot + Agente -->
+            <!-- Controles globales: Marcar Contestado + Switch Bot + Agente -->
             <div class="d-flex align-items-center flex-wrap" style="gap: 6px;">
+                <button
+                    v-if="activeChat && activeChat.id && activeChat.is_last_message_by_contact"
+                    type="button"
+                    @click="markAsAnswered"
+                    :disabled="markingAnswered"
+                    class="btn btn-sm btn-outline-success bg-white d-inline-flex align-items-center"
+                    style="height: 31px; font-size: 0.74rem; font-weight: 700; border-radius: 6px; padding: 0 10px;"
+                    title="Quitar de No Contestados sin enviar mensaje"
+                >
+                    <span v-if="!markingAnswered">✓ Marcar contestado</span>
+                    <span v-else>⏳ Guardando...</span>
+                </button>
+
                 <div class="d-flex align-items-center bg-white border rounded px-2 py-1" style="height: 31px;">
                     <div class="form-check form-switch mb-0 d-flex align-items-center">
                         <input class="form-check-input mt-0" type="checkbox" id="enabledBotSwitch" v-model="activeChat.enabled_bot" @change="toggleEnabledBot" style="cursor: pointer;">

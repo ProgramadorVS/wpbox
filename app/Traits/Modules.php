@@ -6,13 +6,16 @@ use Akaunting\Module\Facade as Module;
 
 trait Modules
 {
-    private function vendorFields($configs, $fieldsType = 'vendor_fields', bool $includeAdminOnly = false)
+    private function vendorFields($configs, $fieldsType = 'vendor_fields', bool $includeAdminOnly = false, bool $includeDisabledModules = false)
     {
         $fields = [];
         $allowedPluginsPerPlan = auth()->user()->company ? auth()->user()->company->getPlanAttribute()['allowedPluginsPerPlan'] : null;
 
         $flowsRaw = $configs['module_flows_enabled'] ?? '0';
         $flowsEnabled = in_array(strtolower(trim((string) $flowsRaw)), ['1', 'true', 'yes', 'on'], true);
+
+        $checadorRaw = $configs['module_checador_enabled'] ?? '0';
+        $checadorEnabled = in_array(strtolower(trim((string) $checadorRaw)), ['1', 'true', 'yes', 'on'], true);
 
         foreach (Module::all() as $key => $module) {
             if (is_array($module->get($fieldsType)) && ($allowedPluginsPerPlan == null || in_array($module->get('alias'), $allowedPluginsPerPlan))) {
@@ -27,6 +30,9 @@ trait Modules
                 if ($insertThisModuleVendorFields) {
                     foreach ($module->get($fieldsType) as $key => $field) {
                         if (! $includeAdminOnly && ! empty($field['admin_only'])) {
+                            continue;
+                        }
+                        if (! $includeDisabledModules && ! $checadorEnabled && str_starts_with((string) ($field['key'] ?? ''), 'checador_')) {
                             continue;
                         }
                         if ($field['key'] == 'time_zone') {
@@ -50,7 +56,7 @@ trait Modules
                 $field['value'] = '';
             }
 
-            if (in_array($field['key'], ['module_flows_enabled', 'module_campaigns_enabled', 'module_citas_enabled'], true)) {
+            if (in_array($field['key'], ['module_flows_enabled', 'module_campaigns_enabled', 'module_citas_enabled', 'module_checador_enabled'], true)) {
                 $field['value'] = in_array(strtolower(trim((string) $field['value'])), ['1', 'true', 'yes', 'on'], true);
             }
 
@@ -65,7 +71,7 @@ trait Modules
 
     private function filterAllowedCustomConfigs(array $customInput, bool $includeAdminOnly = false): array
     {
-        $allowedFields = $this->vendorFields([], 'vendor_fields', $includeAdminOnly);
+        $allowedFields = $this->vendorFields([], 'vendor_fields', $includeAdminOnly, true);
         $allowedKeys = array_column($allowedFields, 'key');
 
         return array_intersect_key($customInput, array_flip($allowedKeys));

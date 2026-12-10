@@ -9,19 +9,19 @@
         </span>
     </div>
 
-    <!-- Buscador instantáneo por paciente, teléfono u observación -->
+    <!-- Buscador instantáneo con debounce -->
     <div class="wa-search-box">
         <span class="wa-search-icon">🔍</span>
         <input
             type="text"
             v-model="searchQuery"
-            @input="filterContacts"
+            @input="onSearchInput"
             class="wa-search-input"
             placeholder="Buscar paciente, teléfono o mensaje..."
         >
         <span
             v-if="searchQuery"
-            @click="searchQuery = ''; filterContacts()"
+            @click="clearSearch"
             style="position: absolute; right: 24px; top: 50%; transform: translateY(-50%); cursor: pointer; color: #94a3b8; font-weight: bold;"
         >✕</span>
     </div>
@@ -51,20 +51,16 @@
                     @click.prevent="groupMessages({{ $grupo['id'] }})"
                 >
                     {{ $grupo['name'] }}
-                    <span
-                        class="chip-count"
-                        v-if="groupNewCount && typeof groupNewCount === 'function'"
-                        v-text="groupNewCount({{ $grupo['id'] }})"
-                    ></span>
+                    <span class="chip-count" v-text="groupNewCounts[{{ $grupo['id'] }}] || 0"></span>
                 </div>
             @endforeach
         @endif
     </div>
 
-    <!-- Lista de conversaciones -->
-    <div class="wa-contact-list" v-cloak>
+    <!-- Lista de conversaciones con render progresivo -->
+    <div class="wa-contact-list" @scroll.passive="onContactsScroll" v-cloak>
         <div
-            v-for="contact in contacts.filter(c => c && c.id)"
+            v-for="contact in visibleContacts"
             :key="contact.id"
             class="wa-contact-item"
             :class="{ 'is-active': contact.isActive }"
@@ -83,6 +79,8 @@
                     <img
                         v-if="contact.avatar"
                         alt="avatar"
+                        loading="lazy"
+                        decoding="async"
                         :src="contact.avatar"
                         class="avatar rounded-circle shadow-sm"
                         style="width: 44px; height: 44px; object-fit: cover;"
@@ -100,7 +98,7 @@
                             @{{ contact.display_name || contact.name }}
                         </h5>
                         <span class="text-xs" style="color: #667781; white-space: nowrap; font-size: 0.72rem;">
-                            @{{ momentIt(contact.last_reply_at) }}
+                            @{{ contact._timeAgo }}
                         </span>
                     </div>
 
@@ -109,20 +107,20 @@
                             class="mb-0 text-truncate"
                             :style="{
                                 fontSize: '0.82rem',
-                                color: contact.is_last_message_by_contact === 1 ? '#111b21' : '#667781',
-                                fontWeight: contact.is_last_message_by_contact === 1 ? '700' : '400',
+                                color: contact.is_last_message_by_contact == 1 ? '#111b21' : '#667781',
+                                fontWeight: contact.is_last_message_by_contact == 1 ? '700' : '400',
                                 maxWidth: '90%'
                             }"
                         >
                             @{{ contact.last_message }}
                         </p>
-                        <span v-if="contact.is_last_message_by_contact === 1" class="wa-unread-dot" title="Mensaje pendiente de responder"></span>
+                        <span v-if="contact.is_last_message_by_contact == 1" class="wa-unread-dot" title="Mensaje pendiente de responder"></span>
                     </div>
 
-                    <!-- Etiquetas / Nichos del paciente -->
-                    <div class="d-flex flex-wrap mt-1" v-if="getGroupsForContact(contact.id).length > 0">
+                    <!-- Etiquetas / Nichos directos desde contact.groups -->
+                    <div class="d-flex flex-wrap mt-1" v-if="contact.groups && contact.groups.length > 0">
                         <span
-                            v-for="group in getGroupsForContact(contact.id)"
+                            v-for="group in contact.groups"
                             :key="group.id"
                             class="wa-niche-badge"
                         >
@@ -131,6 +129,17 @@
                     </div>
                 </div>
             </div>
+        </div>
+
+        <div v-if="contacts.length > visibleLimit" class="text-center py-2">
+            <button
+                type="button"
+                @click="loadMoreContacts"
+                class="btn btn-sm btn-light border text-muted"
+                style="border-radius: 16px; font-size: 0.74rem; font-weight: 600;"
+            >
+                Mostrar más (@{{ contacts.length - visibleLimit }} restantes)
+            </button>
         </div>
 
         <div v-if="contacts.length === 0" class="text-center p-4 mt-3">

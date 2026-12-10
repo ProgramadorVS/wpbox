@@ -23,6 +23,44 @@ class ChatController extends Controller
 {
     use Whatsapp;
 
+    private const CONTACT_CHAT_COLUMNS = [
+        'contacts.id',
+        'contacts.company_id',
+        'contacts.name',
+        'contacts.phone',
+        'contacts.avatar',
+        'contacts.expediente',
+        'contacts.observaciones',
+        'contacts.has_chat',
+        'contacts.is_last_message_by_contact',
+        'contacts.last_message',
+        'contacts.last_reply_at',
+        'contacts.last_client_reply_at',
+        'contacts.last_support_reply_at',
+        'contacts.user_id',
+        'contacts.enabled_bot',
+        'contacts.language',
+    ];
+
+    private const MESSAGE_CHAT_COLUMNS = [
+        'id',
+        'contact_id',
+        'value',
+        'header_text',
+        'header_image',
+        'header_document',
+        'header_video',
+        'header_audio',
+        'header_location',
+        'footer_text',
+        'buttons',
+        'is_message_by_contact',
+        'is_campign_messages',
+        'status',
+        'error',
+        'created_at',
+    ];
+
     private function resolveActiveContactTemplate()
     {
         $company = $this->getCompany();
@@ -91,7 +129,7 @@ class ChatController extends Controller
     private function getSiblingContactIds(int $contactId): array
     {
         $contact = Contact::select('id', 'phone')->find($contactId);
-        if (!$contact) {
+        if (! $contact) {
             return [$contactId];
         }
 
@@ -102,7 +140,7 @@ class ChatController extends Controller
 
         $ids = Contact::whereIn('phone', $variants)->pluck('id')->map(fn ($id) => (int) $id)->all();
 
-        return !empty($ids) ? $ids : [$contactId];
+        return ! empty($ids) ? $ids : [$contactId];
     }
 
     private function formatUnifiedDisplayName($siblings): string
@@ -145,21 +183,22 @@ class ChatController extends Controller
         return $names->implode(' / ');
     }
 
-    private function buildUnifiedChatList($rawContacts, array $fieldsTemplate)
+    private function buildUnifiedChatList($rawContacts)
     {
         if ($rawContacts->isEmpty()) {
             return collect([]);
         }
 
-        // 1 sola consulta para cargar todos los pacientes hermanos que compartan teléfono
+        // 1 sola consulta ligera para cargar pacientes hermanos que compartan teléfono
         $allVariants = $rawContacts
             ->flatMap(fn ($c) => $this->getPhoneVariants($c->phone))
             ->unique()
             ->values()
             ->all();
 
-        $allSiblings = !empty($allVariants)
-            ? Contact::whereIn('phone', $allVariants)
+        $allSiblings = ! empty($allVariants)
+            ? Contact::select('id', 'name', 'phone', 'expediente', 'observaciones', 'last_reply_at', 'last_client_reply_at')
+                ->whereIn('phone', $allVariants)
                 ->with(['groups:id,name,esauto'])
                 ->orderByDesc('last_reply_at')
                 ->orderByDesc('id')
@@ -184,7 +223,7 @@ class ChatController extends Controller
                 ? $siblingsByPhone->get($normPhone)
                 : collect([$contact]);
 
-            if (!$siblings->contains('id', $contact->id)) {
+            if (! $siblings->contains('id', $contact->id)) {
                 $siblings = $siblings->prepend($contact);
             }
 
@@ -209,15 +248,10 @@ class ChatController extends Controller
                 $contact->last_client_reply_at = $maxClientReply;
             }
 
-            // Unión de grupos sin duplicados
+            // Unión de grupos sin duplicados + arreglo plano de IDs para filtrado O(1) en Vue
             $mergedGroups = $siblings->flatMap(fn ($s) => $s->groups ?? collect([]))->unique('id')->values();
             $contact->setRelation('groups', $mergedGroups);
-
-            // Campos personalizados del representante
-            $contact->custom_fields = collect($fieldsTemplate)->map(function ($field) use ($contact) {
-                $field['value'] = $contact->fields->firstWhere('id', $field['id'])->pivot->value ?? null;
-                return $field;
-            })->toArray();
+            $contact->group_ids = $mergedGroups->pluck('id')->map(fn ($id) => (int) $id)->values()->all();
 
             $unified->push($contact);
         }
@@ -240,14 +274,15 @@ class ChatController extends Controller
         $targetContact = null;
 
         if ($initialContactId) {
-            $targetContact = Contact::with([
-                'groups:id,name',
-                'country:id,name,iso2',
-                'fields' => function ($q) {
-                    $q->select('custom_contacts_fields.id', 'name')
-                      ->withPivot('value');
-                }
-            ])->find($initialContactId);
+            $targetContact = Contact::select(self::CONTACT_CHAT_COLUMNS)
+                ->with([
+                    'groups:id,name,esauto',
+                    'fields' => function ($q) {
+                        $q->select('custom_contacts_fields.id', 'name')
+                          ->withPivot('value');
+                    },
+                ])
+                ->find($initialContactId);
 
             if ($targetContact) {
                 if ($onlyAssigned) {
@@ -260,7 +295,7 @@ class ChatController extends Controller
 
                 $needsSave = $targetContact->isDirty('user_id');
 
-                if (!$targetContact->has_chat || $targetContact->last_reply_at === null) {
+                if (! $targetContact->has_chat || $targetContact->last_reply_at === null) {
                     $targetContact->has_chat = 1;
                     if ($targetContact->last_reply_at === null) {
                         $targetContact->last_reply_at = now();
@@ -280,41 +315,36 @@ class ChatController extends Controller
         }
 
         $templates = Template::where('status', 'APPROVED')->select('name', 'id', 'language')->get();
-        $replies = Reply::where('type', 1)->whereNull('flow_id')->get();
+        $replies = Reply::where('type', 1)->whereNull('flow_id')->select('id', 'name', 'text')->get();
         $users = $this->getCompany()->users()->pluck('name', 'id');
         $hasContactTemplate = $this->resolveActiveContactTemplate() !== null;
 
-        // Optimización: Traer grupos únicamente con el ID de sus contactos para no saturar la RAM
-        $grupos = Group::with(['contacts' => function ($q) {
-            $q->select('contacts.id');
-        }])->get();
+        // Solo catálogo ligero de grupos (sin cargar miles de IDs pivote)
+        $grupos = Group::select('id', 'name', 'esauto')->orderBy('name')->get();
 
-        // Consulta optimizada de contactos (sin el eager loading innecesario de messages)
-        $query = Contact::whereNotNull('last_reply_at')
+        // Consulta optimizada de las 250 conversaciones más recientes
+        $query = Contact::select(self::CONTACT_CHAT_COLUMNS)
+            ->whereNotNull('last_reply_at')
             ->with([
-                'groups:id,name',
-                'country:id,name,iso2',
+                'groups:id,name,esauto',
                 'fields' => function ($q) {
                     $q->select('custom_contacts_fields.id', 'name')
                       ->withPivot('value');
-                }
+                },
             ])
-            ->select('contacts.*')
             ->orderByDesc('last_reply_at');
 
         if ($onlyAssigned) {
             $query->where('user_id', auth()->user()->id);
         }
 
-        // Límite sano de las 250 conversaciones más recientes para carga instantánea
         $contactos_respondieron = $query->limit(250)->get();
 
-        if ($targetContact && !$contactos_respondieron->contains('id', $targetContact->id)) {
+        if ($targetContact && ! $contactos_respondieron->contains('id', $targetContact->id)) {
             $contactos_respondieron->prepend($targetContact);
         }
 
-        $fieldsTemplate = $this->getFields('col-md-4', true);
-        $contactos_unificados = $this->buildUnifiedChatList($contactos_respondieron, $fieldsTemplate);
+        $contactos_unificados = $this->buildUnifiedChatList($contactos_respondieron);
 
         // Si viene ?contact_id=, mapearlo al ID representante de su hilo unificado
         if ($initialContactId) {
@@ -345,9 +375,9 @@ class ChatController extends Controller
      */
     public function chatlist($lastmessagetime)
     {
-        $shouldWeReturnChats = $lastmessagetime == "none";
+        $shouldWeReturnChats = $lastmessagetime == 'none';
 
-        if (!$shouldWeReturnChats) {
+        if (! $shouldWeReturnChats) {
             $lastUpdated = Contact::whereNotNull('last_reply_at')
                 ->orderByDesc('last_reply_at')
                 ->value('last_reply_at');
@@ -356,16 +386,15 @@ class ChatController extends Controller
         }
 
         if ($shouldWeReturnChats) {
-            $query = Contact::whereNotNull('last_reply_at')
+            $query = Contact::select(self::CONTACT_CHAT_COLUMNS)
+                ->whereNotNull('last_reply_at')
                 ->with([
-                    'groups:id,name',
-                    'country:id,name,iso2',
+                    'groups:id,name,esauto',
                     'fields' => function ($q) {
                         $q->select('custom_contacts_fields.id', 'name')
                           ->withPivot('value');
-                    }
+                    },
                 ])
-                ->select('contacts.*')
                 ->orderByDesc('last_reply_at');
 
             if (auth()->user()->hasRole('staff') && $this->getCompany()->getConfig('agent_assigned_only', 'false') != 'false') {
@@ -373,14 +402,13 @@ class ChatController extends Controller
             }
 
             $rawList = $query->limit(250)->get();
-            $fieldsTemplate = $this->getFields('col-md-4', true);
-            $chatList = $this->buildUnifiedChatList($rawList, $fieldsTemplate);
+            $chatList = $this->buildUnifiedChatList($rawList);
 
             return response()->json([
                 'data'          => $chatList,
                 'status'        => true,
                 'errMsg'        => '',
-                'last_reply_at' => $chatList->first()->last_reply_at ?? null
+                'last_reply_at' => $chatList->first()->last_reply_at ?? null,
             ]);
         } else {
             return response()->json([
@@ -407,20 +435,37 @@ class ChatController extends Controller
         ]);
     }
 
+    public function markAsAnswered(Contact $contact)
+    {
+        $siblingIds = $this->getSiblingContactIds((int) $contact->id);
+
+        Contact::whereIn('id', $siblingIds)->update([
+            'is_last_message_by_contact' => 0,
+        ]);
+
+        event(new Chatlistchange($contact->id, $contact->company_id));
+
+        return response()->json([
+            'status'  => true,
+            'message' => 'Conversación marcada como contestada.',
+        ]);
+    }
+
     public function chatmessages(Request $request, $contact)
     {
         $limit = 40;
         $beforeId = $request->query('before_id');
         $siblingIds = $this->getSiblingContactIds((int) $contact);
 
-        $query = Message::whereIn('contact_id', $siblingIds)
+        $query = Message::select(self::MESSAGE_CHAT_COLUMNS)
+            ->whereIn('contact_id', $siblingIds)
             ->where('status', '>', 0);
 
         if ($beforeId) {
             $query->where('id', '<', $beforeId);
         }
 
-        // Pedimos 1 más del límite para saber si hay más historial hacia atrás sin hacer un COUNT() extra
+        // Pedimos 1 más del límite para saber si hay más historial sin ejecutar COUNT()
         $messages = $query->orderBy('id', 'desc')
             ->limit($limit + 1)
             ->get();
@@ -441,11 +486,12 @@ class ChatController extends Controller
     public function sendMessageToContact(Request $request, \Modules\Wpbox\Models\Contact $contact)
     {
         $validator = Validator::make($request->all(), [
-            'message' => 'required|string|max:500'
+            'message' => 'required|string|max:500',
         ]);
 
         if ($validator->fails()) {
             $errorsString = implode("\n", $validator->errors()->all());
+
             return response()->json([
                 'status' => false,
                 'errMsg' => $errorsString,
@@ -471,7 +517,7 @@ class ChatController extends Controller
 
     public function sendImageMessageToContact(Request $request, Contact $contact)
     {
-        $imageUrl = "";
+        $imageUrl = '';
         if (config('settings.use_s3_as_storage', false)) {
             $path = $request->image->storePublicly('uploads/media/send/' . $contact->company_id, 's3');
             $imageUrl = Storage::disk('s3')->url($path);
@@ -482,16 +528,17 @@ class ChatController extends Controller
 
         $fileType = $request->file('image')->getMimeType();
         if (str_contains($fileType, 'image')) {
-            $messageType = "IMAGE";
+            $messageType = 'IMAGE';
         } elseif (str_contains($fileType, 'video')) {
-            $messageType = "VIDEO";
+            $messageType = 'VIDEO';
         } elseif (str_contains($fileType, 'audio')) {
-            $messageType = "AUDIO";
+            $messageType = 'AUDIO';
         } else {
-            $messageType = "IMAGE";
+            $messageType = 'IMAGE';
         }
 
         $messageSend = $contact->sendMessage($imageUrl, false, false, $messageType);
+
         return response()->json([
             'message'     => $messageSend,
             'messagetime' => $messageSend->created_at->format('Y-m-d H:i:s'),
@@ -502,7 +549,7 @@ class ChatController extends Controller
 
     public function sendDocumentMessageToContact(Request $request, Contact $contact)
     {
-        $fileURL = "";
+        $fileURL = '';
         if (config('settings.use_s3_as_storage', false)) {
             $path = $request->file->storePublicly('uploads/media/send/' . $contact->company_id, 's3');
             $fileURL = Storage::disk('s3')->url($path);
@@ -511,7 +558,8 @@ class ChatController extends Controller
             $fileURL = Storage::disk('public_media_upload')->url($path);
         }
 
-        $messageSend = $contact->sendMessage($fileURL, false, false, "DOCUMENT");
+        $messageSend = $contact->sendMessage($fileURL, false, false, 'DOCUMENT');
+
         return response()->json([
             'message'     => $messageSend,
             'messagetime' => $messageSend->created_at->format('Y-m-d H:i:s'),
@@ -536,7 +584,7 @@ class ChatController extends Controller
                     'name'        => __($customField['name']),
                     'id'          => $customField['id'],
                     'placeholder' => __($customField['name']),
-                    'required'    => false
+                    'required'    => false,
                 ];
             }
         }
@@ -547,20 +595,18 @@ class ChatController extends Controller
     public function sendDefaultContactTemplate(Request $request, Contact $contact)
     {
         try {
-            // 1. Buscar la plantilla configurada en Configuración de Chat (con respaldo en plantilla_contacto = 1)
             $template = $this->resolveActiveContactTemplate();
 
-            if (!$template) {
+            if (! $template) {
                 return response()->json([
                     'status' => false,
                     'errMsg' => 'Requiere configurar la plantilla de primera conversación. El Administrador debe configurarla en la sección Configuración → Configuración de Chat.',
                 ]);
             }
 
-            // 2. Extraer el texto de la plantilla para pintarlo en el globo del chat
-            $content = "";
-            $header_text = "";
-            $footer = "";
+            $content = '';
+            $header_text = '';
+            $footer = '';
             $buttons = [];
 
             $components = is_string($template->components)
@@ -569,18 +615,17 @@ class ChatController extends Controller
 
             foreach ($components as $component) {
                 $type = strtoupper($component['type'] ?? '');
-                if ($type === "HEADER" && strtoupper($component['format'] ?? '') === "TEXT") {
+                if ($type === 'HEADER' && strtoupper($component['format'] ?? '') === 'TEXT') {
                     $header_text = $component['text'] ?? '';
-                } elseif ($type === "BODY") {
+                } elseif ($type === 'BODY') {
                     $content = $component['text'] ?? '';
-                } elseif ($type === "FOOTER") {
+                } elseif ($type === 'FOOTER') {
                     $footer = $component['text'] ?? '';
-                } elseif ($type === "BUTTONS") {
+                } elseif ($type === 'BUTTONS') {
                     $buttons = $component['buttons'] ?? [];
                 }
             }
 
-            // 3. Obtener credenciales de WhatsApp de la empresa
             $company = $this->getCompany();
             $accessToken = $company->getConfig('whatsapp_permanent_access_token', '');
             $phoneNumberId = $company->getConfig('whatsapp_phone_number_id', '');
@@ -592,7 +637,6 @@ class ChatController extends Controller
                 ]);
             }
 
-            // 4. Enviar la plantilla directamente a Facebook Graph API (sin requerir campaña)
             $url = "https://graph.facebook.com/v19.0/{$phoneNumberId}/messages";
             $payload = [
                 'messaging_product' => 'whatsapp',
@@ -615,33 +659,31 @@ class ChatController extends Controller
             $fbMessageId = $responseData['messages'][0]['id'] ?? null;
             $errorMessage = $responseData['error']['message'] ?? null;
 
-            // 5. Guardar el mensaje en la tabla messages
             $messageSent = Message::create([
-                "contact_id"            => $contact->id,
-                "company_id"            => $contact->company_id,
-                "value"                 => $content !== "" ? $content : $template->name,
-                "header_image"          => "",
-                "header_video"          => "",
-                "header_audio"          => "",
-                "header_document"       => "",
-                "footer_text"           => $footer,
-                "buttons"               => json_encode($buttons),
-                "header_text"           => $header_text,
-                "is_message_by_contact" => false,
-                "is_campign_messages"   => true,
-                "status"                => $errorMessage ? 0 : 1,
-                "fb_message_id"         => $fbMessageId,
-                "error"                 => $errorMessage ?? "",
-                "scchuduled_at"         => now(),
-                "components"            => "[]",
+                'contact_id'            => $contact->id,
+                'company_id'            => $contact->company_id,
+                'value'                 => $content !== '' ? $content : $template->name,
+                'header_image'          => '',
+                'header_video'          => '',
+                'header_audio'          => '',
+                'header_document'       => '',
+                'footer_text'           => $footer,
+                'buttons'               => json_encode($buttons),
+                'header_text'           => $header_text,
+                'is_message_by_contact' => false,
+                'is_campign_messages'   => true,
+                'status'                => $errorMessage ? 0 : 1,
+                'fb_message_id'         => $fbMessageId,
+                'error'                 => $errorMessage ?? '',
+                'scchuduled_at'         => now(),
+                'components'            => '[]',
             ]);
 
-            // 6. Actualizar la vista previa del contacto en la columna izquierda
             $contact->has_chat = true;
             $contact->last_reply_at = now();
             $contact->last_support_reply_at = now();
             $contact->is_last_message_by_contact = false;
-            $contact->last_message = $contact->trimString($content !== "" ? $content : $template->name, 40);
+            $contact->last_message = $contact->trimString($content !== '' ? $content : $template->name, 40);
             $contact->save();
 
             if ($errorMessage) {
@@ -657,11 +699,10 @@ class ChatController extends Controller
                 'message' => $messageSent->fresh(),
                 'errMsg'  => '',
             ]);
-
         } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::error('Error en sendDefaultContactTemplate: ' . $e->getMessage(), [
+            Log::error('Error en sendDefaultContactTemplate: ' . $e->getMessage(), [
                 'line' => $e->getLine(),
-                'file' => $e->getFile()
+                'file' => $e->getFile(),
             ]);
 
             return response()->json([

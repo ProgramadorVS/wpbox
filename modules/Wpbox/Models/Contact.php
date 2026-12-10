@@ -239,9 +239,12 @@ class Contact extends ModelsContact
             $now = now();
             $this->has_chat = true;
             $this->last_reply_at = $now;
+            $this->last_message = $this->trimString($content, 40);
+
             if ($is_message_by_contact) {
                 $this->last_client_reply_at = $now;
                 $this->is_last_message_by_contact = true;
+                $this->update();
 
                 // Sincronizar ventana de 24h con otros pacientes que compartan el mismo teléfono
                 $cleanPhone = preg_replace('/\D+/', '', (string) $this->phone);
@@ -264,13 +267,16 @@ class Contact extends ModelsContact
             } else {
                 $this->last_support_reply_at = $now;
                 $this->is_last_message_by_contact = false;
+                $this->update();
+
                 $this->sendMessageToWhatsApp($messageToBeSend, $this);
 
                 event(new AgentReplies(auth()->user(), $messageToBeSend, $this));
             }
+        } else {
+            $this->last_message = $this->trimString($content, 40);
+            $this->update();
         }
-        $this->last_message = $this->trimString($content, 40);
-        $this->update();
 
         return $messageToBeSend;
     }

@@ -133,6 +133,9 @@
             max-width: none !important;
             text-align: center;
         }
+        .fc-daygrid-day-frame.has-vac-add-btn {
+            padding-top: 28px !important;
+        }
         .fc-allday-add-btn {
             position: absolute;
             top: 4px;
@@ -146,11 +149,47 @@
             border-color: #7c3aed !important;
             color: #ffffff !important;
             box-shadow: 0 2px 6px rgba(124, 58, 237, 0.28);
+            line-height: 1.25 !important;
         }
         .fc-allday-add-btn:hover {
             background: #6d28d9 !important;
         }
-        @media (max-width: 768px) {
+        /* Botones "+" en cada slot horario (ocultos por defecto; aparecen al pasar el mouse o tocar la fila) */
+        .day-slot-button {
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.18s ease, transform 0.15s ease;
+            position: absolute;
+            top: 50%;
+            right: 4px;
+            transform: translateY(-50%);
+            z-index: 10;
+            display: inline-flex !important;
+            align-items: center;
+            justify-content: center;
+        }
+        .day-slot-button.is-visible {
+            opacity: 1;
+            pointer-events: auto;
+        }
+        .day-slot-button.is-blocked {
+            cursor: not-allowed;
+        }
+
+        /* Acordeón de Estado/Notificaciones dentro del modal: en PC siempre desplegado */
+        .cal-status-acc > .mapp-acc-trigger {
+            display: none;
+        }
+        .cal-status-acc > .mapp-acc-panel {
+            display: block;
+            padding: 0;
+            border-top: none;
+        }
+
+        @media (max-width: 767.98px) {
             .fc-custom-siglas,
             .fc-vac-prefix {
                 font-size: 0.58rem;
@@ -162,7 +201,13 @@
             }
             .cal-shift-bar {
                 justify-content: center;
-                padding-right: 0;
+                padding: 6px 10px 4px 10px;
+                margin-bottom: 0;
+                background: #ffffff;
+                border-bottom: 1px solid #f1f5f9;
+            }
+            .cal-shift-label {
+                display: none;
             }
             .cal-shift-group {
                 width: 100%;
@@ -172,7 +217,33 @@
                 flex: 1;
                 text-align: center;
                 padding: 5px 6px;
-                font-size: 0.7rem;
+                font-size: 0.69rem;
+            }
+            .fc-daygrid-day-frame.has-vac-add-btn {
+                padding-top: 30px !important;
+            }
+            .fc-allday-add-btn {
+                font-size: 0.66rem !important;
+                padding: 2px 8px !important;
+            }
+            /* En móvil, colapsar Estado y Notificaciones en acordeón limpio */
+            .cal-status-acc .status-header {
+                display: none;
+            }
+            .cal-status-acc > .mapp-acc-trigger {
+                display: flex;
+                background: #f1f5f9;
+                padding: 10px 14px;
+                font-size: 0.78rem;
+                color: #334155;
+            }
+            .cal-status-acc > .mapp-acc-panel {
+                display: none;
+                padding: 0;
+                border-top: 1px solid #e2e8f0;
+            }
+            .cal-status-acc.is-open > .mapp-acc-panel {
+                display: block;
             }
         }
     </style>
@@ -192,7 +263,7 @@
     </div>
 
     <!-- Botón flotante para actualizar -->
-    <button id="refreshButton" class="refresh-btn">
+    <button id="refreshButton" class="refresh-btn" title="Actualizar calendario">
         <i class="fas fa-sync-alt"></i> Actualizar
     </button>
 
@@ -285,60 +356,72 @@
                     </div>
                 </div>
 
-                <!-- Estado y notificaciones -->
-                <div class="status-section">
+                <!-- Estado y notificaciones (PC: abierto | Móvil: acordeón nativo) -->
+                <div class="status-section mapp-acc cal-status-acc" id="modalStatusAcc">
                     <div class="status-header">
                         <i class="bi bi-activity mr-1"></i>
                         Estado de la Cita y Notificaciones
                     </div>
 
-                    <div class="status-item">
-                        <div class="status-label">
-                            <i class="bi bi-circle-fill status-indicator"></i>
-                            Status Cita:
-                        </div>
-                        <div>
-                            <span id="modalStatus"></span>
-                        </div>
-                    </div>
+                    <button type="button" class="mapp-acc-trigger" data-mapp-acc-toggle aria-expanded="false">
+                        <span class="d-inline-flex align-items-center">
+                            <i class="bi bi-whatsapp whatsapp-green mr-2"></i>
+                            <span>Estado y Notificaciones WhatsApp</span>
+                        </span>
+                        <span class="mapp-acc-chevron">
+                            <i class="bi bi-chevron-down"></i>
+                        </span>
+                    </button>
 
-                    <div class="status-item">
-                        <div class="status-label">
-                            <i class="bi bi-whatsapp whatsapp-green"></i>
-                            Cita:
+                    <div class="mapp-acc-panel">
+                        <div class="status-item">
+                            <div class="status-label">
+                                <i class="bi bi-circle-fill status-indicator"></i>
+                                Status Cita:
+                            </div>
+                            <div>
+                                <span id="modalStatus"></span>
+                            </div>
                         </div>
-                        <div>
-                            <span id="modalCita"></span>
-                        </div>
-                    </div>
 
-                    <div class="status-item">
-                        <div class="status-label">
-                            <i class="bi bi-whatsapp whatsapp-green"></i>
-                            Recordatorio:
+                        <div class="status-item">
+                            <div class="status-label">
+                                <i class="bi bi-whatsapp whatsapp-green"></i>
+                                Cita:
+                            </div>
+                            <div>
+                                <span id="modalCita"></span>
+                            </div>
                         </div>
-                        <div>
-                            <span id="modalRecordatorio"></span>
-                        </div>
-                    </div>
 
-                    <div class="status-item">
-                        <div class="status-label">
-                            <i class="bi bi-whatsapp whatsapp-green"></i>
-                            Confirmación:
+                        <div class="status-item">
+                            <div class="status-label">
+                                <i class="bi bi-whatsapp whatsapp-green"></i>
+                                Recordatorio:
+                            </div>
+                            <div>
+                                <span id="modalRecordatorio"></span>
+                            </div>
                         </div>
-                        <div>
-                            <span id="modalConfirmacion"></span>
-                        </div>
-                    </div>
 
-                    <div class="status-item">
-                        <div class="status-label">
-                            <i class="bi bi-whatsapp whatsapp-green"></i>
-                            Cancelación:
+                        <div class="status-item">
+                            <div class="status-label">
+                                <i class="bi bi-whatsapp whatsapp-green"></i>
+                                Confirmación:
+                            </div>
+                            <div>
+                                <span id="modalConfirmacion"></span>
+                            </div>
                         </div>
-                        <div>
-                            <span id="modalCancelacion"></span>
+
+                        <div class="status-item">
+                            <div class="status-label">
+                                <i class="bi bi-whatsapp whatsapp-green"></i>
+                                Cancelación:
+                            </div>
+                            <div>
+                                <span id="modalCancelacion"></span>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -647,12 +730,17 @@
 
             var b1 = blocks[0];
             var b2 = { inicio: blocks[1].inicio, fin: blocks[blocks.length - 1].fin };
+            var isCompact = window.innerWidth < 768;
 
             if (shiftBtnMorning) {
-                shiftBtnMorning.textContent = 'Mañana (' + minutesToHHMM(b1.inicio) + ' - ' + minutesToHHMM(b1.fin) + ')';
+                shiftBtnMorning.textContent = isCompact
+                    ? 'Mañana'
+                    : 'Mañana (' + minutesToHHMM(b1.inicio) + ' - ' + minutesToHHMM(b1.fin) + ')';
             }
             if (shiftBtnAfternoon) {
-                shiftBtnAfternoon.textContent = 'Tarde (' + minutesToHHMM(b2.inicio) + ' - ' + minutesToHHMM(b2.fin) + ')';
+                shiftBtnAfternoon.textContent = isCompact
+                    ? 'Tarde'
+                    : 'Tarde (' + minutesToHHMM(b2.inicio) + ' - ' + minutesToHHMM(b2.fin) + ')';
             }
 
             shiftBarEl.querySelectorAll('.cal-shift-btn').forEach(function (btn) {
@@ -886,14 +974,7 @@
                 hour12: false
             },
 
-            height: window.innerWidth < 768 ? 884.444 : 'auto',
-            windowResize: function(view) {
-                if (window.innerWidth < 768) {
-                    calendar.setOption('height', 884.444);
-                } else {
-                    calendar.setOption('height', 'auto');
-                }
-            },
+            height: 'auto',
 
             events: function(fetchInfo, successCallback, failureCallback) {
                 var doctorId = doctorFilter ? doctorFilter.value : '';
@@ -1005,6 +1086,14 @@
                 document.getElementById('modalCreatedAt').textContent = event.extendedProps.created_at_formatted || 'No disponible';
                 document.getElementById('modalNotes').textContent = event.extendedProps.note || 'Sin notas';
                 document.getElementById('modalStatus').innerHTML = '<span class="' + statusClass + '">' + statusText + '</span>';
+
+                // Reiniciar acordeón de estado cerrado al abrir cada cita en móvil
+                var statusAcc = document.getElementById('modalStatusAcc');
+                if (statusAcc) {
+                    statusAcc.classList.remove('is-open');
+                    var statusTrigger = statusAcc.querySelector('[data-mapp-acc-toggle]');
+                    if (statusTrigger) statusTrigger.setAttribute('aria-expanded', 'false');
+                }
 
                 var asisteBtn = document.getElementById('asisteToggleBtn');
                 if (asisteBtn) {
@@ -1197,6 +1286,7 @@
                 }
 
                 document.querySelectorAll('.day-slot-button, .fc-allday-add-btn').forEach(btn => btn.remove());
+                document.querySelectorAll('.has-vac-add-btn').forEach(el => el.classList.remove('has-vac-add-btn'));
                 applyViewTimeRange();
 
                 if (info.view.type === 'timeGridDay') {
@@ -1213,6 +1303,7 @@
                 }
 
                 document.querySelectorAll('.day-slot-button, .fc-allday-add-btn').forEach(btn => btn.remove());
+                document.querySelectorAll('.has-vac-add-btn').forEach(el => el.classList.remove('has-vac-add-btn'));
                 applyViewTimeRange();
 
                 if (calendar.view.type === 'timeGridDay') {
@@ -1281,6 +1372,7 @@
 
         function addDayViewButtons() {
             document.querySelectorAll('.day-slot-button, .fc-allday-add-btn').forEach(btn => btn.remove());
+            document.querySelectorAll('.has-vac-add-btn').forEach(el => el.classList.remove('has-vac-add-btn'));
 
             const view = calendar.view;
             if (view.type !== 'timeGridDay') return;
@@ -1303,7 +1395,7 @@
             const schedMeta = getActiveScheduleMeta(doctorFilter);
             const dayOfWeek = viewDate.getDay();
 
-            // 1. Botón "+ Vacuna" según los días de vacunas configurados en el doctor (independiente de si da consulta)
+            // 1. Botón "+ Vacuna" con espacio superior reservado para no encimar nombres
             if (isDayVaccinesEnabled(dayOfWeek, doctorFilter)) {
                 const bloqueoVac = obtenerBloqueoSlot(fechaStr, 0, 0, doctorActualId, 0, true);
                 const allDayCell = document.querySelector('.fc-timegrid-body .fc-daygrid-day-frame')
@@ -1326,12 +1418,13 @@
                         });
                     };
                     allDayCell.style.position = 'relative';
+                    allDayCell.classList.add('has-vac-add-btn');
                     allDayCell.appendChild(vacBtn);
                 }
             }
 
-            // 2. Botones "+" solo en bloques dentro del turno activo
-            const timeSlots = document.querySelectorAll('.fc-timegrid-slot[data-time]');
+            // 2. Botones "+" solo en el carril del horario (nunca sobre la columna de horas)
+            const timeSlots = document.querySelectorAll('.fc-timegrid-slot-lane[data-time]');
 
             timeSlots.forEach(slot => {
                 const timeStr = slot.getAttribute('data-time');
@@ -1356,23 +1449,12 @@
                 const bloqueo = obtenerBloqueoSlot(fechaStr, hours, minutes, doctorActualId, slotDurationMin, false);
 
                 const addButton = document.createElement('button');
-                addButton.innerHTML = '<i class="bi bi-plus" style="font-size: 10px;"></i>';
+                addButton.type = 'button';
+                addButton.innerHTML = '<i class="bi bi-plus" style="font-size: 12px;"></i>';
 
                 if (bloqueo) {
-                    addButton.className = 'btn btn-danger btn-sm p-0 day-slot-button';
+                    addButton.className = 'btn btn-danger btn-sm p-0 day-slot-button is-blocked';
                     addButton.title = 'DÍA/HORARIO SIN CITA: ' + (bloqueo.motivo || 'INHÁBIL');
-                    addButton.style.cssText = `
-                        width: 22px;
-                        height: 22px;
-                        border-radius: 50%;
-                        opacity: 0;
-                        transition: opacity 0.2s ease;
-                        position: absolute;
-                        top: 2px;
-                        right: 2px;
-                        z-index: 10;
-                        cursor: not-allowed;
-                    `;
                     addButton.onclick = function (e) {
                         e.stopPropagation();
                         e.preventDefault();
@@ -1380,17 +1462,7 @@
                     };
                 } else {
                     addButton.className = 'btn btn-success btn-sm p-0 day-slot-button';
-                    addButton.style.cssText = `
-                        width: 22px;
-                        height: 22px;
-                        border-radius: 50%;
-                        opacity: 0;
-                        transition: opacity 0.2s ease;
-                        position: absolute;
-                        top: 2px;
-                        right: 2px;
-                        z-index: 10;
-                    `;
+                    addButton.title = 'Agendar cita ' + String(hours).padStart(2, '0') + ':' + String(minutes).padStart(2, '0');
 
                     addButton.onclick = function (e) {
                         e.stopPropagation();
@@ -1419,12 +1491,12 @@
 
                 const showButton = () => {
                     clearTimeout(hideTimeout);
-                    addButton.style.opacity = '1';
+                    addButton.classList.add('is-visible');
                 };
 
                 const hideButton = () => {
                     hideTimeout = setTimeout(() => {
-                        addButton.style.opacity = '0';
+                        addButton.classList.remove('is-visible');
                     }, 100);
                 };
 
@@ -1432,6 +1504,14 @@
                 slot.addEventListener('mouseleave', hideButton);
                 addButton.addEventListener('mouseenter', showButton);
                 addButton.addEventListener('mouseleave', hideButton);
+
+                slot.addEventListener('click', function (e) {
+                    if (e.target.closest('.day-slot-button')) return;
+                    document.querySelectorAll('.day-slot-button.is-visible').forEach(function (b) {
+                        if (b !== addButton) b.classList.remove('is-visible');
+                    });
+                    addButton.classList.toggle('is-visible');
+                });
             });
         }
 

@@ -39,19 +39,22 @@ class CampaignsLiveIndex extends Component
 
     public $campaignTypes = [];
 
-    public function toggleCron($id)
+    public function toggleActive($id)
     {
-        $campaign = Campaign::findOrFail($id);
-        $campaign->cron = $campaign->cron == 1 ? 0 : 1;
+        $campaign = Campaign::where('company_id', auth()->user()->company_id)->findOrFail($id);
+        $campaign->is_active = ! (bool) $campaign->is_active;
         $campaign->save();
 
         $this->dispatch(
             'notify',
             type: 'success',
-            message: $campaign->cron == 1 ? 'Envío automático activado.' : 'Envío automático pausado.'
+            message: $campaign->is_active ? 'Campaña reanudada (Activa).' : 'Campaña pausada.'
         );
+    }
 
-        $this->resetPage();
+    public function toggleCron($id)
+    {
+        $this->toggleActive($id);
     }
 
     public function mount()
@@ -120,12 +123,12 @@ class CampaignsLiveIndex extends Component
             ->orderBy('name')
             ->get();
 
-$this->groups = Group::withCount(['contacts' => function ($query) {
-    $query->where('contacts.borrado', 0)
-        ->where('phone', '!=', '0000000000');
-}])
-    ->orderBy('name')
-    ->get();
+        $this->groups = Group::withCount(['contacts' => function ($query) {
+            $query->where('contacts.borrado', 0)
+                ->where('phone', '!=', '0000000000');
+        }])
+            ->orderBy('name')
+            ->get();
 
         return view('livewire.campaigns-live-index', [
             'responsesByCampaign' => $responsesByCampaign,
@@ -443,11 +446,11 @@ $this->groups = Group::withCount(['contacts' => function ($query) {
 
         $variablesValues = json_decode($campaign->variables, true);
         $variables_match = json_decode($campaign->variables_match, true);
-        
-$contacts = $group->contacts()
-    ->where('contacts.borrado', 0)
-    ->where('phone', '!=', '0000000')
-    ->get();
+
+        $contacts = $group->contacts()
+            ->where('contacts.borrado', 0)
+            ->where('phone', '!=', '0000000')
+            ->get();
 
         foreach ($contacts as $contact) {
             $exists = Message::where('campaign_id', $campaign->id)

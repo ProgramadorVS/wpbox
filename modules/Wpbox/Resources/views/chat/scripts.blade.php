@@ -13,6 +13,54 @@
     var pusherAvailable = false;
     var emojiPickerInitialized = false;
     var statusPollingInterval = null;
+    var timeAgoRefreshInterval = null;
+    var chatListThrottleTimer = null;
+    var searchDebounceTimer = null;
+
+    var formatMessageHtml = function(message) {
+        if (!message) return '';
+        const linkRegex = /https?:\/\/[^\s/$.?#].[^\s]*/g;
+        let formatted = String(message).replace(linkRegex, '<a href="$&" target="_blank" rel="noopener noreferrer" class="text-primary font-weight-bold">$&</a>');
+        formatted = formatted.replace(/\*([^*]+)\*/g, '<strong>$1</strong>');
+        formatted = formatted.replace(/\n/g, '<br>');
+        return formatted;
+    };
+
+    var safeParseButtons = function(jsonString) {
+        if (!jsonString || jsonString === '[]') return [];
+        try {
+            const parsed = typeof jsonString === 'object' ? jsonString : JSON.parse(jsonString);
+            return Array.isArray(parsed) ? parsed : [];
+        } catch (e) {
+            return [];
+        }
+    };
+
+    var enrichContactItem = function(c) {
+        if (!c || !c.id) return c;
+        c._timeAgo = c.last_reply_at ? moment.tz(c.last_reply_at, serverTimezone).fromNow() : '';
+        c._searchText = [
+            c.display_name || '',
+            c.searchable_names || '',
+            c.name || '',
+            c.phone || '',
+            c.observaciones || '',
+            c.last_message || ''
+        ].join(' ').toLowerCase();
+
+        if (!Array.isArray(c.group_ids)) {
+            c.group_ids = Array.isArray(c.groups) ? c.groups.map(g => Number(g.id)) : [];
+        }
+        return c;
+    };
+
+    var enrichContactList = function(list) {
+        if (!Array.isArray(list)) return [];
+        for (let i = 0; i < list.length; i++) {
+            enrichContactItem(list[i]);
+        }
+        return list;
+    };
 
     var findThreadByContactId = function(list, contactId) {
         if (!Array.isArray(list)) return null;
@@ -119,10 +167,11 @@
             if (data.message.is_message_by_contact == 1) {
                 thread.last_client_reply_at = data.message.created_at;
             }
+            enrichContactItem(thread);
         }
 
         chatList.reorderContacts();
-        chatList.filterContacts();
+        chatList.filterContacts(false);
 
         if (isContactInActiveChat(incomingContactId)) {
             const activeId = chatList.activeChat.id;
@@ -156,7 +205,11 @@
 
     var chatListUpdate = function(data) {
         if (!isContactInActiveChat(data.contact)) {
-            getChatsJS();
+            if (chatListThrottleTimer) return;
+            chatListThrottleTimer = setTimeout(function() {
+                chatListThrottleTimer = null;
+                getChatsJS();
+            }, 1500);
         }
     };
 
@@ -168,6 +221,16 @@
         const contactId = chatList.activeChat.id;
         const currentMessages = chatMessages[contactId];
         if (!currentMessages || currentMessages.length === 0) {
+            return;
+        }
+
+        // Solo consultar si existe algún mensaje saliente reciente aún sin leer ni fallar (status 1, 2 o 3)
+        const hasPendingStatus = currentMessages.some(m =>
+            !String(m.id).startsWith('temp_') &&
+            Number(m.is_message_by_contact) === 0 &&
+            (Number(m.status) === 1 || Number(m.status) === 2 || Number(m.status) === 3)
+        );
+        if (!hasPendingStatus) {
             return;
         }
 
@@ -197,8 +260,7 @@
             });
         }
         axios.get('/api/wpbox/chat/' + contact_id).then(function(response) {
-            var messages = response.data.data;
-            messages = messages.reverse();
+            var messages = (response.data.data || []).reverse();
             chatMessages[contact_id] = messages;
             chatHasMore[contact_id] = !!response.data.has_more;
 
@@ -220,9 +282,10 @@
         axios.get('/api/wpbox/chats/' + lastmessagetime).then(function(response) {
             if (response.data.status) {
                 var initialChatLoad = chatList.all.length == 0;
-                chatList.all = response.data.data;
-                chatList.contactos = response.data.data;
-                chatList.filterContacts();
+                var updatedList = enrichContactList(response.data.data || []);
+                chatList.all = updatedList;
+                chatList.contactos = updatedList;
+                chatList.filterContacts(false);
 
                 if (chatList.all.length > 0) {
                     if (chatList.activeChat && chatList.activeChat.id != null) {
@@ -258,9 +321,9 @@
         moment.locale('es');
         initPusher();
 
-        Vue.config.devtools = true;
+        Vue.config.devtools = false;
 
-        var initialContacts = @json($contactos);
+        var initialContacts = enrichContactList(@json($contactos));
         if (initialContacts && initialContacts.length > 0) {
             lastmessagetime = initialContacts[0].last_reply_at;
         }
@@ -282,11 +345,11 @@
                 activeChat: {},
                 selectedPatientId: null,
                 obsSaved: false,
-                contactGroups: {},
                 messages: [],
                 hasMoreMessages: false,
                 loadingOlderMessages: false,
                 sendingTemplate: false,
+                markingAnswered: false,
 
                 activeMessage: "",
                 searchQuery: "",
@@ -297,6 +360,7 @@
                 mobileChat: window.innerWidth < 768,
                 conversationsShown: true,
                 tab: "all",
+                visibleLimit: 60,
             },
 
             mounted() {
@@ -304,12 +368,30 @@
                     pollActiveChatStatuses();
                 }, 4000);
 
+                // Refrescar etiquetas "hace X minutos" solo 1 vez por minuto
+                timeAgoRefreshInterval = setInterval(() => {
+                    if (document.hidden) return;
+                    for (let i = 0; i < this.all.length; i++) {
+                        const c = this.all[i];
+                        if (c && c.last_reply_at) {
+                            c._timeAgo = moment.tz(c.last_reply_at, serverTimezone).fromNow();
+                        }
+                    }
+                }, 60000);
+
                 if (this.initialContactId) {
                     this.setCurrentChat(this.initialContactId);
                     if (window.history && window.history.replaceState) {
                         window.history.replaceState({}, document.title, window.location.pathname);
                     }
                 }
+            },
+
+            beforeDestroy() {
+                if (statusPollingInterval) clearInterval(statusPollingInterval);
+                if (timeAgoRefreshInterval) clearInterval(timeAgoRefreshInterval);
+                if (chatListThrottleTimer) clearTimeout(chatListThrottleTimer);
+                if (searchDebounceTimer) clearTimeout(searchDebounceTimer);
             },
 
             errorCaptured(err, component, info) {
@@ -332,13 +414,68 @@
                     return onlyManual.length > 0 ? onlyManual : list;
                 },
                 newCount() {
-                    return this.all.filter(contact => contact.is_last_message_by_contact).length;
+                    let total = 0;
+                    for (let i = 0; i < this.all.length; i++) {
+                        if (this.all[i] && this.all[i].is_last_message_by_contact == 1 && this.all[i].has_chat == 1) {
+                            total++;
+                        }
+                    }
+                    return total;
                 },
                 mineCount() {
-                    return this.all.filter(contact => contact.user_id == this.currentUserID).length;
+                    let total = 0;
+                    for (let i = 0; i < this.all.length; i++) {
+                        if (this.all[i] && this.all[i].user_id == this.currentUserID && this.all[i].has_chat == 1) {
+                            total++;
+                        }
+                    }
+                    return total;
                 },
                 allCount() {
                     return this.all.length;
+                },
+                // 1 sola pasada para todos los contadores de chips de grupos (cacheado por Vue)
+                groupNewCounts() {
+                    const counts = {};
+                    for (let i = 0; i < this.all.length; i++) {
+                        const c = this.all[i];
+                        if (!c || c.is_last_message_by_contact != 1 || c.has_chat != 1) continue;
+                        const gids = Array.isArray(c.group_ids) ? c.group_ids : [];
+                        for (let j = 0; j < gids.length; j++) {
+                            const gid = gids[j];
+                            counts[gid] = (counts[gid] || 0) + 1;
+                        }
+                    }
+                    return counts;
+                },
+                visibleContacts() {
+                    const result = [];
+                    const limit = this.visibleLimit;
+                    for (let i = 0; i < this.contacts.length && result.length < limit; i++) {
+                        const c = this.contacts[i];
+                        if (c && c.id) {
+                            result.push(c);
+                        }
+                    }
+                    return result;
+                },
+                // Precalcula formato HTML, botones y fechas solo cuando cambia `this.messages`
+                renderedMessages() {
+                    const list = this.messages || [];
+                    let prevDay = '';
+                    return list.map(m => {
+                        const dayLabel = m.created_at ? moment.tz(m.created_at, serverTimezone).format('dddd, D MMM, YYYY') : '';
+                        const showDate = dayLabel !== '' && dayLabel !== prevDay;
+                        if (dayLabel !== '') prevDay = dayLabel;
+
+                        return Object.assign({}, m, {
+                            _showDate: showDate,
+                            _dayLabel: dayLabel,
+                            _timeHM: m.created_at ? moment.tz(m.created_at, serverTimezone).format('HH:mm') : '',
+                            _formattedHtml: m.value ? formatMessageHtml(m.value) : '',
+                            _parsedButtons: safeParseButtons(m.buttons)
+                        });
+                    });
                 },
                 activeContact() {
                     return this.all.find(contacto => contacto.id === this.activeChat.id) || this.activeChat || {};
@@ -355,6 +492,37 @@
             },
 
             methods: {
+                openMediaUrl(url) {
+                    if (url) {
+                        window.open(url, '_blank', 'noopener,noreferrer');
+                    }
+                },
+
+                onSearchInput() {
+                    if (searchDebounceTimer) clearTimeout(searchDebounceTimer);
+                    searchDebounceTimer = setTimeout(() => {
+                        this.filterContacts(true);
+                    }, 150);
+                },
+
+                clearSearch() {
+                    if (searchDebounceTimer) clearTimeout(searchDebounceTimer);
+                    this.searchQuery = '';
+                    this.filterContacts(true);
+                },
+
+                loadMoreContacts() {
+                    this.visibleLimit += 60;
+                },
+
+                onContactsScroll(e) {
+                    const el = e.target;
+                    if (!el || this.visibleLimit >= this.contacts.length) return;
+                    if (el.scrollTop + el.clientHeight >= el.scrollHeight - 120) {
+                        this.loadMoreContacts();
+                    }
+                },
+
                 selectPatient(patientId) {
                     this.selectedPatientId = Number(patientId);
                     this.obsSaved = false;
@@ -374,10 +542,14 @@
                         });
                     });
                     const merged = Object.values(map);
+                    const mergedIds = merged.map(g => Number(g.id));
                     this.$set(this.activeChat, 'groups', merged);
+                    this.$set(this.activeChat, 'group_ids', mergedIds);
+
                     const inAll = this.all.find(c => c.id === this.activeChat.id);
                     if (inAll) {
                         this.$set(inAll, 'groups', merged);
+                        this.$set(inAll, 'group_ids', mergedIds);
                     }
                 },
 
@@ -393,7 +565,7 @@
                         if (response.data && Array.isArray(response.data.groups)) {
                             this.$set(patient, 'groups', response.data.groups);
                             this.syncThreadMergedGroups();
-                            this.filterContacts();
+                            this.filterContacts(false);
                         }
                     })
                     .catch(error => {
@@ -412,6 +584,7 @@
                     .then(() => {
                         if (Number(patient.id) === Number(this.activeChat.id)) {
                             this.$set(this.activeChat, 'observaciones', patient.observaciones || '');
+                            enrichContactItem(this.activeChat);
                         }
                         this.obsSaved = true;
                         setTimeout(() => { this.obsSaved = false; }, 1600);
@@ -419,6 +592,37 @@
                     .catch(error => {
                         console.error('Error Observacion:', error);
                     });
+                },
+
+                markAsAnswered() {
+                    if (!this.activeChat || !this.activeChat.id || this.markingAnswered) return;
+
+                    const contactId = this.activeChat.id;
+                    this.markingAnswered = true;
+
+                    axios.post('/api/wpbox/mark-answered/' + contactId)
+                        .then(response => {
+                            if (response.data && response.data.status) {
+                                this.$set(this.activeChat, 'is_last_message_by_contact', 0);
+                                const inAll = this.all.find(c => Number(c.id) === Number(contactId));
+                                if (inAll) {
+                                    this.$set(inAll, 'is_last_message_by_contact', 0);
+                                }
+                                this.filterContacts(false);
+                                if (typeof js !== 'undefined' && typeof js.notify === 'function') {
+                                    js.notify('Conversación marcada como contestada', 'success');
+                                }
+                            } else {
+                                js.notify(response.data?.errMsg || 'No se pudo actualizar el estado', 'danger');
+                            }
+                        })
+                        .catch(error => {
+                            console.error('Error marcando como contestado:', error);
+                            js.notify('Error al marcar la conversación como contestada', 'danger');
+                        })
+                        .finally(() => {
+                            this.markingAnswered = false;
+                        });
                 },
 
                 loadOlderMessages() {
@@ -502,6 +706,7 @@
                                     this.activeChat.last_message = msgText.length > 40 ? msgText.substring(0, 40) + '...' : msgText;
                                     this.activeChat.last_reply_at = response.data.message.created_at;
                                     this.activeChat.is_last_message_by_contact = 0;
+                                    enrichContactItem(this.activeChat);
                                     this.reorderContacts();
 
                                     this.$nextTick(() => {
@@ -549,40 +754,34 @@
                     const sorter = (a, b) => {
                         if (!a.last_reply_at) return 1;
                         if (!b.last_reply_at) return -1;
-                        return new Date(b.last_reply_at) - new Date(a.last_reply_at);
+                        return a.last_reply_at < b.last_reply_at ? 1 : (a.last_reply_at > b.last_reply_at ? -1 : 0);
                     };
                     this.all.sort(sorter);
                     this.contacts.sort(sorter);
                 },
 
-                groupNewCount(groupId) {
-                    const grupo = this.grupos.find(g => g.id === groupId);
-                    if (!grupo || !grupo.contacts) return 0;
-                    const groupContactIds = new Set(grupo.contacts.map(c => c.id));
-                    return this.all.filter(c => {
-                        const ids = Array.isArray(c.linked_contact_ids) ? c.linked_contact_ids : [c.id];
-                        return ids.some(id => groupContactIds.has(id)) && c.is_last_message_by_contact;
-                    }).length;
-                },
-
                 mineMessages() {
                     this.tab = "mine";
-                    this.filterContacts();
+                    this.filterContacts(true);
                 },
                 allMessages() {
                     this.tab = "all";
-                    this.filterContacts();
+                    this.filterContacts(true);
                 },
                 newMessages() {
                     this.tab = "new";
-                    this.filterContacts();
+                    this.filterContacts(true);
                 },
                 groupMessages(groupId) {
                     this.tab = `group_${groupId}`;
-                    this.filterContacts();
+                    this.filterContacts(true);
                 },
 
-                filterContacts() {
+                filterContacts(resetLimit = true) {
+                    if (resetLimit) {
+                        this.visibleLimit = 60;
+                    }
+
                     let baseList = [];
 
                     if (this.tab === "all") {
@@ -590,44 +789,28 @@
                     } else if (this.tab === "mine") {
                         baseList = this.all.filter(contact => contact.user_id == this.currentUserID && contact.has_chat == 1);
                     } else if (this.tab === "new") {
-                        baseList = this.all.filter(contact => contact.is_last_message_by_contact && contact.has_chat == 1);
+                        baseList = this.all.filter(contact => contact.is_last_message_by_contact == 1 && contact.has_chat == 1);
                     } else if (this.tab.startsWith("group_")) {
-                        const groupId = parseInt(this.tab.split('_')[1]);
+                        const groupId = parseInt(this.tab.split('_')[1], 10);
                         if (groupId) {
-                            const grupo = this.grupos.find(g => g.id === groupId);
-                            const groupContactIds = grupo && grupo.contacts ? new Set(grupo.contacts.map(c => c.id)) : new Set();
-
-                            baseList = this.all.filter(contacto => {
-                                if (contacto.has_chat != 1) return false;
-                                const inContactGroups = Array.isArray(contacto.groups) && contacto.groups.some(g => g.id === groupId);
-                                const ids = Array.isArray(contacto.linked_contact_ids) ? contacto.linked_contact_ids : [contacto.id];
-                                return inContactGroups || ids.some(id => groupContactIds.has(id));
-                            });
+                            baseList = this.all.filter(contacto =>
+                                contacto.has_chat == 1 &&
+                                Array.isArray(contacto.group_ids) &&
+                                contacto.group_ids.includes(groupId)
+                            );
                         }
                     }
 
                     if (this.searchQuery && this.searchQuery.trim() !== '') {
                         const q = this.searchQuery.toLowerCase().trim();
-                        baseList = baseList.filter(c =>
-                            (c.display_name && c.display_name.toLowerCase().includes(q)) ||
-                            (c.searchable_names && c.searchable_names.toLowerCase().includes(q)) ||
-                            (c.name && c.name.toLowerCase().includes(q)) ||
-                            (c.phone && String(c.phone).toLowerCase().includes(q)) ||
-                            (c.observaciones && c.observaciones.toLowerCase().includes(q)) ||
-                            (c.last_message && c.last_message.toLowerCase().includes(q))
-                        );
+                        baseList = baseList.filter(c => c._searchText && c._searchText.includes(q));
                     }
 
                     this.contacts = baseList.sort((a, b) => {
                         if (!a.last_reply_at) return 1;
                         if (!b.last_reply_at) return -1;
-                        return new Date(b.last_reply_at) - new Date(a.last_reply_at);
+                        return a.last_reply_at < b.last_reply_at ? 1 : (a.last_reply_at > b.last_reply_at ? -1 : 0);
                     });
-                },
-
-                getGroupsForContact(contactId) {
-                    const contacto = this.all.find(c => c.id === contactId);
-                    return contacto && contacto.groups ? contacto.groups : [];
                 },
 
                 toggleEnabledBot() {
@@ -637,15 +820,6 @@
                     .catch(error => {
                         console.error('Error updating bot enabled status:', error);
                     });
-                },
-
-                formatIt(message) {
-                    if (!message) return '';
-                    const linkRegex = /https?:\/\/[^\s/$.?#].[^\s]*/g;
-                    let formatted = message.replace(linkRegex, '<a href="$&" target="_blank" class="text-primary font-weight-bold">$&</a>');
-                    formatted = formatted.replace(/\*([^*]+)\*/g, '<strong>$1</strong>');
-                    formatted = formatted.replace(/\n/g, '<br>');
-                    return formatted;
                 },
 
                 getAssignedUser(contact) {
@@ -664,7 +838,7 @@
                             if (indexUpdate !== -1) {
                                 this.all[indexUpdate].user_id = user_id;
                             }
-                            this.filterContacts();
+                            this.filterContacts(false);
                         } else {
                             js.notify(response.data.errMsg, "danger");
                         }
@@ -710,7 +884,6 @@
                     this.activeChat = selected;
                     this.obsSaved = false;
 
-                    // Preseleccionar la píldora exacta si venía contact_id de un hermano específico
                     const requestedInLinked = Array.isArray(selected.linked_contacts)
                         && selected.linked_contacts.some(lc => Number(lc.id) === Number(contact_id));
                     this.selectedPatientId = requestedInLinked
@@ -729,30 +902,10 @@
                 getChats() {
                     getChatsJS();
                 },
-                momentIt(date) {
-                    if (!date) return '';
-                    return moment.tz(date, serverTimezone).fromNow();
-                },
-                momentHM(date) {
-                    if (!date) return '';
-                    return moment.tz(date, serverTimezone).format('HH:mm');
-                },
-                momentDay(date) {
-                    if (!date) return '';
-                    return moment.tz(date, serverTimezone).format('dddd, D MMM, YYYY');
-                },
                 scrollToBottomOfChat() {
                     const scrollableDiv = this.$refs.scrollableDiv;
                     if (scrollableDiv) {
                         scrollableDiv.scrollTop = scrollableDiv.scrollHeight;
-                    }
-                },
-                parseJSON(jsonString) {
-                    if (!jsonString) return [];
-                    try {
-                        return typeof jsonString === 'object' ? jsonString : JSON.parse(jsonString);
-                    } catch (e) {
-                        return [];
                     }
                 },
                 setMessage(message) {
@@ -808,6 +961,7 @@
                     this.activeChat.last_message = message.length > 40 ? message.substring(0, 40) + '...' : message;
                     this.activeChat.last_reply_at = nowFormatted;
                     this.activeChat.is_last_message_by_contact = 0;
+                    enrichContactItem(this.activeChat);
                     this.reorderContacts();
 
                     this.$nextTick(() => {

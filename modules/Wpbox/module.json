@@ -99,6 +99,13 @@
             "admin_only": true
         },
         {
+            "title": "Habilitar módulo de Reloj Checador (Asistencias)",
+            "key": "module_checador_enabled",
+            "ftype": "bool",
+            "value": false,
+            "admin_only": true
+        },
+        {
             "separator": "Configuración General",
             "title": "Registros por página en tablas (Paginación - mínimo 5, máximo 200)",
             "key": "company_paginate",
@@ -106,6 +113,36 @@
             "type": "number",
             "value": "20",
             "icon": "📄"
+        },
+        {
+            "separator": "Reloj Checador",
+            "icon": "🕒",
+            "title": "Minutos antes permitidos para checar entrada",
+            "key": "checador_minutos_antes",
+            "ftype": "input",
+            "type": "number",
+            "value": "30"
+        },
+        {
+            "title": "Minutos de tolerancia para retardo en entrada",
+            "key": "checador_tolerancia_retardo",
+            "ftype": "input",
+            "type": "number",
+            "value": "10"
+        },
+        {
+            "title": "Minutos después permitidos tras la hora de salida",
+            "key": "checador_minutos_despues_salida",
+            "ftype": "input",
+            "type": "number",
+            "value": "120"
+        },
+        {
+            "title": "Minutos de bloqueo anti-doble firma (pide confirmación antes de pasar a la siguiente firma)",
+            "key": "checador_bloqueo_doble_min",
+            "ftype": "input",
+            "type": "number",
+            "value": "5"
         },
         {
             "separator": "Configuración de Chat",

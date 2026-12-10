@@ -216,8 +216,8 @@ class CompaniesController extends Controller
             $customInput = [];
         }
 
-        if ($isAdmin) {
-            foreach (['module_flows_enabled', 'module_campaigns_enabled', 'module_citas_enabled'] as $boolKey) {
+if ($isAdmin) {
+            foreach (['module_flows_enabled', 'module_campaigns_enabled', 'module_citas_enabled', 'module_checador_enabled'] as $boolKey) {
                 $raw = $customInput[$boolKey] ?? null;
                 $customInput[$boolKey] = in_array(strtolower(trim((string) $raw)), ['1', 'true', 'yes', 'on'], true)
                     ? 'true'
@@ -240,6 +240,9 @@ class CompaniesController extends Controller
             }
             $company->setMultipleConfig($allowedCustom);
         }
+
+
+
 
         return redirect()->route('admin.companies.edit', $company->id)->withStatus(__('Company successfully updated.'));
     }

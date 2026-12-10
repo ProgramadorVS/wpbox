@@ -270,8 +270,8 @@ class Main extends Controller
             $items->where(function ($query) use ($search) {
                 $query->where('contacts.name', 'like', '%'.$search.'%')
                     ->orWhere('contacts.expediente', 'like', '%'.$search.'%')
-                    ->orWhere('contacts.phone', 'like', '%'.$search.'%')
-                    ->orWhere('contacts.email', 'like', '%'.$search.'%');
+                    ->orWhere('contacts.phone', 'like', '%'.$search.'%');
+                  
             });
         }
 

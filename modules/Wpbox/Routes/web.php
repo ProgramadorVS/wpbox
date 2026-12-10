@@ -133,6 +133,7 @@ Route::group([
                 Route::post('assign/{contact}', 'ChatController@assignContact');
                 Route::post('setlanguage/{contact}', 'ChatController@setLanguage');
                 Route::post('send-contact-template/{contact}', 'ChatController@sendDefaultContactTemplate');
+                Route::post('mark-answered/{contact}', 'ChatController@markAsAnswered');
             });
 
             Route::post('updateContact', 'APIController@updateContact');

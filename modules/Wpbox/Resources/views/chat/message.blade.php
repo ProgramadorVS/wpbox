@@ -13,7 +13,7 @@
 </div>
 
 <div
-    v-for="(message, indexMessage) in messages"
+    v-for="(message, indexMessage) in renderedMessages"
     :key="message.id || indexMessage"
     class="row mb-2 mx-0"
     :class="[
@@ -23,11 +23,8 @@
     v-cloak
 >
     <!-- Píldora separadora de fecha estilo WhatsApp -->
-    <div
-        class="col-12 text-center my-2"
-        v-if="indexMessage == 0 || momentDay(message.created_at) != momentDay(messages[indexMessage - 1].created_at)"
-    >
-        <span class="wa-date-pill">@{{ momentDay(message.created_at) }}</span>
+    <div class="col-12 text-center my-2" v-if="message._showDate">
+        <span class="wa-date-pill">@{{ message._dayLabel }}</span>
     </div>
 
     <!-- Globo de Mensaje con ancho adaptable en móvil y escritorio -->
@@ -45,9 +42,11 @@
             <img
                 class="mb-2 rounded img-fluid inChatImage"
                 style="cursor: pointer;"
+                loading="lazy"
+                decoding="async"
                 v-if="message.header_image"
                 :src="message.header_image"
-                @click="window.open(message.header_image, '_blank')"
+                @click="openMediaUrl(message.header_image)"
             />
 
             <!-- Documento adjunto -->
@@ -55,6 +54,7 @@
                 v-if="message.header_document"
                 :href="message.header_document"
                 target="_blank"
+                rel="noopener noreferrer"
                 class="btn btn-sm btn-light border d-flex align-items-center mb-2 text-left"
                 style="border-radius: 8px;"
             >
@@ -66,6 +66,7 @@
                 v-if="message.header_location"
                 :href="message.header_location"
                 target="_blank"
+                rel="noopener noreferrer"
                 class="btn btn-sm btn-light border d-flex align-items-center mb-2 text-left"
                 style="border-radius: 8px;"
             >
@@ -74,14 +75,14 @@
 
             <!-- Video -->
             <div v-if="message.header_video" class="mb-2">
-                <video style="max-width: 100%; max-height: 260px; border-radius: 8px;" controls>
+                <video style="max-width: 100%; max-height: 260px; border-radius: 8px;" controls preload="none">
                     <source :src="message.header_video" type="video/mp4">
                 </video>
             </div>
 
             <!-- Audio -->
             <div v-if="message.header_audio" class="mb-1">
-                <audio style="max-width: 100%; width: 240px; height: 38px;" controls>
+                <audio style="max-width: 100%; width: 240px; height: 38px;" controls preload="none">
                     <source :src="message.header_audio" type="audio/mpeg">
                 </audio>
             </div>
@@ -98,7 +99,7 @@
             <!-- Cuerpo del Mensaje -->
             <div
                 v-if="message.value"
-                v-html="formatIt(message.value)"
+                v-html="message._formattedHtml"
                 style="color: #111b21; word-break: break-word;"
             ></div>
 
@@ -112,12 +113,13 @@
             </div>
 
             <!-- Botones interactivos de plantilla WhatsApp -->
-            <div v-if="parseJSON(message.buttons).length > 0" class="mt-2 pt-1 border-top">
+            <div v-if="message._parsedButtons.length > 0" class="mt-2 pt-1 border-top">
                 <a
-                    v-for="(button, indexButton) in parseJSON(message.buttons)"
+                    v-for="(button, indexButton) in message._parsedButtons"
                     :key="indexButton"
                     :href="button.type == 'URL' ? button.url : (button.name == 'cta_url' ? button.parameters.url : (button.type == 'reply' ? '#' : ''))"
                     target="_blank"
+                    rel="noopener noreferrer"
                     class="btn btn-sm btn-white btn-block text-center font-weight-bold mb-1"
                     style="color: #00a884; background: rgba(255,255,255,0.85); border-radius: 6px; box-shadow: 0 1px 1px rgba(0,0,0,0.05);"
                 >
@@ -127,7 +129,7 @@
 
             <!-- Hora y Check Real con SVG de alto contraste -->
             <div class="wa-bubble-meta">
-                <span>@{{ momentHM(message.created_at) }}</span>
+                <span>@{{ message._timeHM }}</span>
                 <template v-if="message.is_message_by_contact == 0">
                     <!-- Status 4: Leído (Doble palomita AZUL INTENSO #0066ff) -->
                     <span v-if="message.status == 4" class="d-inline-flex align-items-center" title="Leído por el paciente">

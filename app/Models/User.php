@@ -48,6 +48,9 @@ class User extends Authenticatable
         'password',
         'company_id',
         'allowed_menus',
+        'requiere_asistencia',
+        'checador_pin',
+        'numero_empleado',
     ];
 
     protected $hidden = [
@@ -55,6 +58,7 @@ class User extends Authenticatable
         'remember_token',
         'two_factor_recovery_codes',
         'two_factor_secret',
+        'checador_pin',
     ];
 
     public function company()
@@ -66,9 +70,25 @@ class User extends Authenticatable
         }
     }
 
+    public function horarios()
+    {
+        return $this->hasMany(AgentHorario::class, 'user_id');
+    }
+
+    public function attendanceLogs()
+    {
+        return $this->hasMany(AttendanceLog::class, 'user_id');
+    }
+
+    public function attendanceExceptions()
+    {
+        return $this->hasMany(AttendanceException::class, 'user_id');
+    }
+
     protected $casts = [
         'email_verified_at' => 'datetime',
         'allowed_menus' => 'array',
+        'requiere_asistencia' => 'boolean',
     ];
 
     protected $appends = [
@@ -107,6 +127,10 @@ class User extends Authenticatable
 
     public function hasAgentMenuAccess(string $menuKey): bool
     {
+        if ($menuKey === 'checador') {
+            return (bool) ($this->company && $this->company->hasChecadorEnabled());
+        }
+
         if ($menuKey === 'campaigns' && $this->company && ! $this->company->hasCampaignsEnabled()) {
             return false;
         }
@@ -203,6 +227,7 @@ class User extends Authenticatable
             $flowsEnabled = $company ? $company->hasFlowsEnabled() : false;
             $campaignsEnabled = $company ? $company->hasCampaignsEnabled() : false;
             $citasEnabled = $company ? $company->hasCitasEnabled() : false;
+            $checadorEnabled = $company ? $company->hasChecadorEnabled() : false;
 
             foreach (Module::all() as $key => $module) {
                 if ($module->get('alias') === 'flowmaker' && ! $flowsEnabled) {
@@ -220,6 +245,9 @@ class User extends Authenticatable
                         if ((($menu['id'] ?? '') === 'citasMenu' || ($menu['route'] ?? '') === 'appointments.index') && ! $citasEnabled) {
                             continue;
                         }
+                        if ((($menu['id'] ?? '') === 'checadorMenu' || ($menu['menu_key'] ?? '') === 'checador') && ! $checadorEnabled) {
+                            continue;
+                        }
                         if (isset($menu['onlyin'])) {
                             if (config('app.'.$menu['onlyin'])) {
                                 array_push($menus, $menu);
@@ -232,9 +260,17 @@ class User extends Authenticatable
             }
         } elseif ($this->hasRole('staff')) {
             $allowedMenus = $this->getAllowedAgentMenus();
+            $checadorEnabled = $this->company ? $this->company->hasChecadorEnabled() : false;
+
             foreach (Module::all() as $key => $module) {
                 if (is_array($module->get('staffmenus'))) {
                     foreach ($module->get('staffmenus') as $key => $menu) {
+                        if (($menu['menu_key'] ?? '') === 'checador') {
+                            if ($checadorEnabled) {
+                                array_push($menus, $menu);
+                            }
+                            continue;
+                        }
                         if (isset($menu['menu_key'])) {
                             if (in_array($menu['menu_key'], $allowedMenus, true)) {
                                 array_push($menus, $menu);

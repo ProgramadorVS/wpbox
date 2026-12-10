@@ -162,7 +162,7 @@ class DashboardController extends Controller
         ]);
     }
 
-   /**
+    /**
      * Endpoint ligero AJAX para actualizar KPIs, gráficas y tabla de Últimas 10 Campañas en vivo (Play/Pausa).
      */
     public function campaignsLive(Request $request)
@@ -1029,7 +1029,7 @@ class DashboardController extends Controller
         $startOfPrevMonth = $now->copy()->subMonthNoOverflow()->startOfMonth();
         $endOfPrevMonth = $now->copy()->subMonthNoOverflow()->endOfMonth();
 
-        // 1. Modo de Bot Activo + Badge de Chats Pendientes para acceso rápido
+        // 1. Modo de Bot Activo + Badge de Chats Pendientes para acceso rápido (alineado 1:1 con el Chat)
         $botModeKey = (string) $company->getConfig('whatsapp_bot_mode', 'auto');
         $botModes = [
             'gemini' => [
@@ -1064,17 +1064,35 @@ class DashboardController extends Controller
         $botInfo = $botModes[$botModeKey] ?? $botModes['auto'];
 
         $onlyAssigned = $user->hasRole('staff') && $company->getConfig('agent_assigned_only', 'false') != 'false';
-        $unreadQuery = DB::table('contacts')
+        $recentChatsQuery = DB::table('contacts')
+            ->select('id', 'phone', 'has_chat', 'is_last_message_by_contact')
             ->where('company_id', $company->id)
-            ->where('has_chat', 1)
-            ->where('is_last_message_by_contact', 1)
-            ->whereNotNull('last_reply_at');
+            ->whereNull('deleted_at')
+            ->whereNotNull('last_reply_at')
+            ->orderByDesc('last_reply_at')
+            ->limit(250);
 
         if ($onlyAssigned) {
-            $unreadQuery->where('user_id', auth()->id());
+            $recentChatsQuery->where('user_id', auth()->id());
         }
 
-        $unreadChatsCount = (int) $unreadQuery->distinct()->count('phone');
+        $recentChats = $recentChatsQuery->get();
+        $seenPhones = [];
+        $unreadChatsCount = 0;
+
+        foreach ($recentChats as $chatRow) {
+            $normPhone = preg_replace('/\D+/', '', (string) $chatRow->phone);
+            $groupKey = $normPhone !== '' ? $normPhone : 'id_'.$chatRow->id;
+
+            if (isset($seenPhones[$groupKey])) {
+                continue;
+            }
+            $seenPhones[$groupKey] = true;
+
+            if ((int) $chatRow->has_chat === 1 && (int) $chatRow->is_last_message_by_contact === 1) {
+                $unreadChatsCount++;
+            }
+        }
 
         // 2. Contactos / Pacientes + tendencia vs mes anterior
         $contactLabelPlural = $company->getConfig('label_contact_name_plural', 'Pacientes');

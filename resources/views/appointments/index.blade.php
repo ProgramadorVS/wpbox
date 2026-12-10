@@ -16,6 +16,50 @@
         padding: 1.1rem;
     }
 
+    /* En PC, los acordeones son transparentes y conservan el layout original */
+    @media (min-width: 768px) {
+        .ap-kpi-acc {
+            border: none;
+            border-radius: 0;
+            background: transparent;
+            overflow: visible;
+            margin-bottom: 14px;
+        }
+        .ap-kpi-acc > .mapp-acc-trigger {
+            display: none !important;
+        }
+        .ap-kpi-acc > .mapp-acc-panel {
+            display: block !important;
+            padding: 0 !important;
+            border-top: none !important;
+            background: transparent !important;
+        }
+
+        .ap-filters-acc-col,
+        .ap-filters-acc,
+        .ap-filters-acc > .mapp-acc-panel,
+        .ap-filters-acc-row {
+            display: contents !important;
+        }
+        .ap-filters-acc > .mapp-acc-trigger {
+            display: none !important;
+        }
+
+        .ap-wa-acc {
+            border: 1px solid var(--ap-border);
+            border-radius: 12px;
+            background: #ffffff;
+        }
+        .ap-wa-acc > .mapp-acc-trigger {
+            display: none !important;
+        }
+        .ap-wa-acc > .mapp-acc-panel {
+            display: block !important;
+            padding: 14px 16px !important;
+            border-top: none !important;
+        }
+    }
+
     /* Chips resumen superiores */
     .ap-kpi-bar {
         display: flex;
@@ -315,8 +359,8 @@
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 10px;
-        padding: 13px 14px;
+        gap: 11px;
+        padding: 12px 12px;
         border-bottom: 1px solid #e2e8f0;
         background: #ffffff;
         cursor: pointer;
@@ -332,7 +376,7 @@
     }
 
     .ap-mobile-title {
-        font-size: 0.9rem;
+        font-size: 0.88rem;
         font-weight: 700;
         color: #0f172a;
         line-height: 1.25;
@@ -340,9 +384,9 @@
     }
 
     .ap-mobile-meta {
-        font-size: 0.75rem;
+        font-size: 0.74rem;
         color: #64748b;
-        margin-top: 4px;
+        margin-top: 3px;
         display: flex;
         flex-wrap: wrap;
         gap: 6px;
@@ -350,16 +394,22 @@
     }
 
     .ap-mobile-arrow {
-        width: 28px;
-        height: 28px;
+        width: 26px;
+        height: 26px;
         border-radius: 50%;
-        background: #e2e8f0;
-        color: #475569;
+        background: #f1f5f9;
+        color: #64748b;
         display: inline-flex;
         align-items: center;
         justify-content: center;
         flex-shrink: 0;
-        font-size: 0.9rem;
+        font-size: 0.82rem;
+    }
+
+    .ap-pagination-wrap {
+        margin-top: 18px;
+        display: flex;
+        justify-content: flex-end;
     }
 
     /* Modal / Ficha de Detalle de Cita (PC y Móvil) */
@@ -470,27 +520,157 @@
         word-break: break-word;
     }
 
+    /* =========================================================
+       EXPERIENCIA APP NATIVA EN MÓVIL (< 768px) — PC INTACTO
+       ========================================================= */
     @media (max-width: 767.98px) {
-        .card-body {
-            padding: 0.75rem;
+        /* 1. Acordeón de Resumen + Exportar Excel */
+        .ap-kpi-wrap {
+            padding: 10px 12px;
+            background: #ffffff;
+            border-bottom: 1px solid #e2e8f0;
         }
-        .ap-filter-card {
-            padding: 12px;
+        .ap-kpi-acc {
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            background: #ffffff;
+            margin-bottom: 0;
+        }
+        .ap-kpi-acc > .mapp-acc-trigger {
+            display: flex;
+            padding: 9px 12px;
+            font-size: 0.76rem;
+            background: #f8fafc;
+        }
+        .ap-kpi-acc > .mapp-acc-panel {
+            padding: 10px;
+            background: #ffffff;
+        }
+        .ap-kpi-mini-dots {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            margin-left: 6px;
+            font-size: 0.68rem;
+            font-weight: 800;
+        }
+        .ap-kpi-mini-pill {
+            padding: 1px 6px;
+            border-radius: 999px;
+            line-height: 1.3;
         }
         .ap-kpi-chip {
             flex: 1 1 calc(50% - 8px);
             justify-content: center;
-            font-size: 0.74rem;
-            padding: 5px 8px;
+            font-size: 0.73rem;
+            padding: 6px 8px;
         }
+        .ap-excel-btn {
+            width: 100%;
+            min-height: 38px;
+        }
+
+        /* 2. Buscador rápido + Acordeón de Filtros avanzados */
+        .ap-filter-card {
+            border: none;
+            border-bottom: 1px solid #e2e8f0;
+            border-radius: 0;
+            padding: 10px 12px;
+            margin-bottom: 0;
+            background: #f8fafc;
+        }
+        .ap-filter-card label[for="contact-filter"] {
+            display: none !important;
+        }
+        .ap-filters-acc-col {
+            margin-top: 2px;
+        }
+        .ap-filters-acc {
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            background: #ffffff;
+        }
+        .ap-filters-acc > .mapp-acc-trigger {
+            display: flex;
+            padding: 9px 12px;
+            font-size: 0.75rem;
+            background: #ffffff;
+        }
+        .ap-filters-acc > .mapp-acc-panel {
+            padding: 10px 10px 8px 10px;
+            background: #ffffff;
+        }
+        .ap-filter-badge {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 18px;
+            height: 18px;
+            padding: 0 5px;
+            border-radius: 999px;
+            background: #00a884;
+            color: #ffffff;
+            font-size: 0.65rem;
+            font-weight: 800;
+            margin-left: 6px;
+        }
+        .ap-input,
+        .ap-select {
+            height: 38px;
+            font-size: 0.8rem !important;
+        }
+
+        /* 3. Lista móvil de borde a borde */
+        .ap-mobile-list {
+            border: none;
+            border-radius: 0;
+            border-bottom: 1px solid #e2e8f0;
+        }
+        .ap-avatar-sm {
+            width: 38px;
+            height: 38px;
+            font-size: 0.78rem;
+        }
+        .ap-empty-state {
+            border: none !important;
+            border-radius: 0 !important;
+        }
+        .ap-pagination-wrap {
+            justify-content: center;
+            padding: 12px 10px 18px 10px;
+            margin-top: 0;
+            background: #ffffff;
+        }
+
+        /* 4. Ficha detalle pantalla completa nativa + acordeón WhatsApp */
         .ap-detail-overlay {
             padding: 0;
+            overflow: hidden;
         }
         .ap-detail-sheet {
             max-width: 100%;
-            height: 100vh;
-            max-height: 100vh;
+            height: 100%;
+            height: 100dvh;
+            max-height: 100%;
+            max-height: 100dvh;
             border-radius: 0;
+        }
+        .ap-detail-body {
+            min-height: 0;
+            padding: 12px;
+            -webkit-overflow-scrolling: touch;
+        }
+        .ap-wa-acc .ap-wa-desktop-title {
+            display: none;
+        }
+        .ap-wa-acc > .mapp-acc-trigger {
+            display: flex;
+            padding: 11px 14px;
+            font-size: 0.78rem;
+            background: #f1f5f9;
+        }
+        .ap-wa-acc > .mapp-acc-panel {
+            padding: 10px 14px;
         }
     }
 </style>
@@ -498,4 +678,8 @@
 
 @section('cardbody')
     <livewire:appointments.appointment-list />
+
+    <script>
+        document.body.classList.add('mapp-edge');
+    </script>
 @endsection

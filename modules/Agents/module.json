@@ -26,6 +26,35 @@
             "name": "Agents",
             "route": "agent.index",
             "icon": "ni ni-single-02 text-blue"
+        },
+        {
+            "id": "checadorMenu",
+            "menu_key": "checador",
+            "name": "Reloj Checador",
+            "icon": "ni ni-watch-time text-green",
+            "route": "asistencias.kiosco",
+            "isGroup": true,
+            "menus": [
+                {
+                    "name": "Kiosco Checador",
+                    "icon": "ni ni-watch-time text-green",
+                    "route": "asistencias.kiosco"
+                },
+                {
+                    "name": "Monitor y Reportes",
+                    "icon": "ni ni-chart-bar-32 text-primary",
+                    "route": "asistencias.index"
+                }
+            ]
+        }
+    ],
+    "staffmenus": [
+        {
+            "id": "checadorMenu",
+            "menu_key": "checador",
+            "name": "Reloj Checador",
+            "icon": "ni ni-watch-time text-green",
+            "route": "asistencias.kiosco"
         }
     ]
 }
