@@ -181,6 +181,7 @@
         .dsc-chip.partial { background: #fffbeb; color: #b45309; border: 1px solid #fde68a; }
         .dsc-chip.vac-no { background: #fef2f2; color: #991b1b; }
         .dsc-chip.vac-si { background: #ecfdf5; color: #065f46; }
+        .dsc-chip.rh { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
 
         .dsc-del-btn {
             width: 32px;
@@ -211,6 +212,15 @@
         }
 
         .dsc-mobile-item:last-child { border-bottom: none; }
+
+        .dsc-conflict-list {
+            margin: 8px 0 0 0;
+            padding-left: 18px;
+            max-height: 190px;
+            overflow-y: auto;
+            font-size: 0.78rem;
+            font-weight: 600;
+        }
     </style>
 
     <div class="dsc-wrap">
@@ -224,7 +234,7 @@
                             Registrar Días / Horarios Sin Cita
                         </h3>
                         <div class="dsc-card-sub">
-                            Bloquea días festivos, vacaciones o congresos por {{ strtolower($companyLabels['singular'] ?? 'doctor') }}.
+                            Bloquea congresos, cirugías o rangos de horas por {{ strtolower($companyLabels['singular'] ?? 'doctor') }}.
                         </div>
                     </div>
 
@@ -237,7 +247,19 @@
                         @endif
                         @if (session()->has('error'))
                             <div class="alert alert-danger alert-dismissible fade show" style="border-radius: 10px; font-size: 0.84rem;" role="alert">
-                                <i class="bi bi-exclamation-triangle-fill mr-1"></i> {{ session('error') }}
+                                <div class="font-weight-bold">
+                                    <i class="bi bi-exclamation-triangle-fill mr-1"></i> {{ session('error') }}
+                                </div>
+                                @if (!empty($citasConflicto))
+                                    <ul class="dsc-conflict-list">
+                                        @foreach (array_slice($citasConflicto, 0, 12) as $c)
+                                            <li>{{ $c['resumen'] }}</li>
+                                        @endforeach
+                                        @if (count($citasConflicto) > 12)
+                                            <li>... y {{ count($citasConflicto) - 12 }} cita(s) activa(s) más.</li>
+                                        @endif
+                                    </ul>
+                                @endif
                                 <button type="button" class="close" data-dismiss="alert"><span>&times;</span></button>
                             </div>
                         @endif
@@ -246,7 +268,7 @@
                             <!-- 1. Selección de Doctor / Responsable -->
                             <div class="form-group mb-3">
                                 <label class="dsc-label">{{ $companyLabels['singular'] ?? 'Doctor' }} <span class="text-danger">*</span></label>
-                                <select wire:model="doctor_id" class="dsc-select">
+                                <select wire:model.live="doctor_id" class="dsc-select">
                                     @if(count($doctores) > 1)
                                         <option value="">-- Seleccione {{ $companyLabels['singular'] ?? 'Doctor' }} --</option>
                                     @endif
@@ -271,8 +293,8 @@
                                 <label class="dsc-label">Horario que se bloqueará</label>
                                 <select wire:model.live="tipo_bloqueo" class="dsc-select">
                                     <option value="todo_el_dia">Día Completo (Cerrado todo el día)</option>
-                                    <option value="manana">Solo Turno Matutino (10:00 a 14:00)</option>
-                                    <option value="tarde">Solo Turno Vespertino (17:00 a 20:00)</option>
+                                    <option value="manana">Solo Turno Matutino (Turno 1)</option>
+                                    <option value="tarde">Solo Turno Vespertino (Turno 2)</option>
                                     <option value="personalizado">Rango de Horas Específico</option>
                                 </select>
                             </div>
@@ -295,7 +317,7 @@
                             <!-- 4. Motivo -->
                             <div class="form-group mb-3">
                                 <label class="dsc-label">Motivo</label>
-                                <input type="text" wire:model="motivo" class="dsc-input text-uppercase" placeholder="Ej. DÍA FESTIVO / CONGRESO / VACACIONES">
+                                <input type="text" wire:model="motivo" class="dsc-input text-uppercase" placeholder="Ej. CONGRESO / CIRUGÍA / JUNTA">
                             </div>
 
                             <!-- 5. ¿Bloquea Vacunas? -->
@@ -373,6 +395,7 @@
                                         @php
                                             \Carbon\Carbon::setLocale('es');
                                             $fechaObj = \Carbon\Carbon::parse($item->fecha);
+                                            $esDesdeAsistencias = ! empty($item->attendance_exception_id);
                                         @endphp
                                         <tr>
                                             <td style="white-space: nowrap;">
@@ -402,15 +425,23 @@
                                                     <span class="dsc-chip vac-si">Sí Vacunas</span>
                                                 @endif
                                             </td>
-                                            <td><span class="small text-muted font-weight-bold">{{ $item->motivo }}</span></td>
-                                            <td class="text-right">
-                                                <button wire:click="eliminar({{ $item->id }})"
-                                                        wire:confirm="¿Eliminar este bloqueo? El horario volverá a estar disponible."
-                                                        type="button"
-                                                        class="dsc-del-btn"
-                                                        title="Quitar bloqueo">
-                                                    <i class="bi bi-trash"></i>
-                                                </button>
+                                            <td>
+                                                <span class="small text-muted font-weight-bold">{{ $item->motivo }}</span>
+                                            </td>
+                                            <td class="text-right" style="white-space: nowrap;">
+                                                @if($esDesdeAsistencias)
+                                                    <span class="dsc-chip rh" title="Se administra desde Permisos y Vacaciones">
+                                                        <i class="bi bi-lock-fill"></i> Desde Asistencias
+                                                    </span>
+                                                @else
+                                                    <button wire:click="eliminar({{ $item->id }})"
+                                                            wire:confirm="¿Eliminar este bloqueo? El horario volverá a estar disponible."
+                                                            type="button"
+                                                            class="dsc-del-btn"
+                                                            title="Quitar bloqueo">
+                                                        <i class="bi bi-trash"></i>
+                                                    </button>
+                                                @endif
                                             </td>
                                         </tr>
                                     @endforeach
@@ -424,6 +455,7 @@
                                 @php
                                     \Carbon\Carbon::setLocale('es');
                                     $fechaObj = \Carbon\Carbon::parse($item->fecha);
+                                    $esDesdeAsistencias = ! empty($item->attendance_exception_id);
                                 @endphp
                                 <div class="dsc-mobile-item">
                                     <div style="min-width: 0; flex: 1;">
@@ -442,18 +474,23 @@
                                             @else
                                                 <span class="dsc-chip vac-si">Sí Vacunas</span>
                                             @endif
+                                            @if($esDesdeAsistencias)
+                                                <span class="dsc-chip rh"><i class="bi bi-lock-fill"></i> Desde Asistencias</span>
+                                            @endif
                                         </div>
                                         @if(!empty($item->motivo))
                                             <div class="small text-muted mt-1">{{ $item->motivo }}</div>
                                         @endif
                                     </div>
-                                    <button wire:click="eliminar({{ $item->id }})"
-                                            wire:confirm="¿Eliminar este bloqueo? El horario volverá a estar disponible."
-                                            type="button"
-                                            class="dsc-del-btn"
-                                            title="Quitar bloqueo">
-                                        <i class="bi bi-trash"></i>
-                                    </button>
+                                    @if(! $esDesdeAsistencias)
+                                        <button wire:click="eliminar({{ $item->id }})"
+                                                wire:confirm="¿Eliminar este bloqueo? El horario volverá a estar disponible."
+                                                type="button"
+                                                class="dsc-del-btn"
+                                                title="Quitar bloqueo">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    @endif
                                 </div>
                             @endforeach
                         </div>

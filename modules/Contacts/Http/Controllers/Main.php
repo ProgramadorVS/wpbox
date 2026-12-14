@@ -271,7 +271,6 @@ class Main extends Controller
                 $query->where('contacts.name', 'like', '%'.$search.'%')
                     ->orWhere('contacts.expediente', 'like', '%'.$search.'%')
                     ->orWhere('contacts.phone', 'like', '%'.$search.'%');
-                  
             });
         }
 
@@ -766,6 +765,36 @@ class Main extends Controller
             'status' => 'blocked',
             'message' => "No se eliminó ningún contacto: {$blockedCount} tienen historial de citas o mensajes. Usa la opción Inactivar para ocultarlos sin perder reportes.",
         ], 409);
+    }
+
+    public function bulkinactivate($ids)
+    {
+        $this->authChecker();
+        $ids = array_values(array_filter(array_map('intval', explode(',', (string) $ids))));
+
+        if (empty($ids)) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'No se seleccionaron contactos.',
+            ], 422);
+        }
+
+        $updated = $this->provider::withTrashed()
+            ->whereIn('id', $ids)
+            ->where('borrado', 0)
+            ->update(['borrado' => 1]);
+
+        if ($updated > 0) {
+            return response()->json([
+                'status' => 'success',
+                'message' => "Se inactivaron {$updated} contacto(s) correctamente. Ya no aparecerán en citas ni nuevas campañas, pero su historial se conserva.",
+            ], 200);
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Los contactos seleccionados ya se encontraban inactivos.',
+        ], 200);
     }
 
     public function removeagent($ids)

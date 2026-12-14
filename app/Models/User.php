@@ -32,6 +32,7 @@ class User extends Authenticatable
         'chat' => 'Chat',
         'citas' => 'Citas',
         'campaigns' => 'Campañas',
+        'permisos' => 'Permisos y Vacaciones',
     ];
 
     public const DEFAULT_AGENT_MENUS = [
@@ -49,6 +50,8 @@ class User extends Authenticatable
         'company_id',
         'allowed_menus',
         'requiere_asistencia',
+        'can_login',
+        'requiere_aprobacion_permisos',
         'checador_pin',
         'numero_empleado',
     ];
@@ -61,6 +64,18 @@ class User extends Authenticatable
         'checador_pin',
     ];
 
+    protected $casts = [
+        'email_verified_at' => 'datetime',
+        'allowed_menus' => 'array',
+        'requiere_asistencia' => 'boolean',
+        'can_login' => 'boolean',
+        'requiere_aprobacion_permisos' => 'boolean',
+    ];
+
+    protected $appends = [
+        'profile_photo_url',
+    ];
+
     public function company()
     {
         if ($this->hasRole('owner')) {
@@ -68,6 +83,38 @@ class User extends Authenticatable
         } else {
             return $this->hasOne(Company::class, 'id', 'company_id');
         }
+    }
+
+    public function resolveCompanyId(): ?int
+    {
+        if ($this->hasRole('owner')) {
+            $ownerCompanyId = $this->company?->id;
+            if ($ownerCompanyId) {
+                return (int) $ownerCompanyId;
+            }
+        }
+
+        if (! empty($this->company_id)) {
+            return (int) $this->company_id;
+        }
+
+        $sessionCompanyId = session('company_id');
+
+        return $sessionCompanyId ? (int) $sessionCompanyId : null;
+    }
+
+    public function doctor()
+    {
+        return $this->hasOne(Doctor::class, 'user_id')->withoutGlobalScopes();
+    }
+
+    public function requiresPermissionApproval(): bool
+    {
+        if ($this->hasRole('owner') || $this->hasRole('admin')) {
+            return false;
+        }
+
+        return (bool) ($this->requiere_aprobacion_permisos ?? true);
     }
 
     public function horarios()
@@ -84,16 +131,6 @@ class User extends Authenticatable
     {
         return $this->hasMany(AttendanceException::class, 'user_id');
     }
-
-    protected $casts = [
-        'email_verified_at' => 'datetime',
-        'allowed_menus' => 'array',
-        'requiere_asistencia' => 'boolean',
-    ];
-
-    protected $appends = [
-        'profile_photo_url',
-    ];
 
     public function plan()
     {
@@ -118,6 +155,10 @@ class User extends Authenticatable
             $allowedKeys = array_values(array_diff($allowedKeys, ['citas']));
         }
 
+        if (! $company || ! $company->hasChecadorEnabled()) {
+            $allowedKeys = array_values(array_diff($allowedKeys, ['permisos']));
+        }
+
         if ($this->allowed_menus === null) {
             return array_values(array_intersect(self::DEFAULT_AGENT_MENUS, $allowedKeys));
         }
@@ -129,6 +170,10 @@ class User extends Authenticatable
     {
         if ($menuKey === 'checador') {
             return (bool) ($this->company && $this->company->hasChecadorEnabled());
+        }
+
+        if ($menuKey === 'permisos' && (! $this->company || ! $this->company->hasChecadorEnabled())) {
+            return false;
         }
 
         if ($menuKey === 'campaigns' && $this->company && ! $this->company->hasCampaignsEnabled()) {
@@ -245,7 +290,7 @@ class User extends Authenticatable
                         if ((($menu['id'] ?? '') === 'citasMenu' || ($menu['route'] ?? '') === 'appointments.index') && ! $citasEnabled) {
                             continue;
                         }
-                        if ((($menu['id'] ?? '') === 'checadorMenu' || ($menu['menu_key'] ?? '') === 'checador') && ! $checadorEnabled) {
+                        if ((($menu['id'] ?? '') === 'checadorMenu' || in_array(($menu['menu_key'] ?? ''), ['checador', 'permisos'], true)) && ! $checadorEnabled) {
                             continue;
                         }
                         if (isset($menu['onlyin'])) {
@@ -267,6 +312,12 @@ class User extends Authenticatable
                     foreach ($module->get('staffmenus') as $key => $menu) {
                         if (($menu['menu_key'] ?? '') === 'checador') {
                             if ($checadorEnabled) {
+                                array_push($menus, $menu);
+                            }
+                            continue;
+                        }
+                        if (($menu['menu_key'] ?? '') === 'permisos') {
+                            if ($checadorEnabled && in_array('permisos', $allowedMenus, true)) {
                                 array_push($menus, $menu);
                             }
                             continue;

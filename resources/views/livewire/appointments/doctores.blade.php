@@ -227,6 +227,19 @@
             white-space: nowrap;
         }
 
+        .doc-chk-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 2px 8px;
+            border-radius: 6px;
+            font-size: 0.68rem;
+            font-weight: 700;
+            background: #ecfdf5;
+            color: #047857;
+            border: 1px solid #a7f3d0;
+        }
+
         .doc-sched-chip {
             display: inline-flex;
             align-items: center;
@@ -243,6 +256,7 @@
 
         .doc-sched-chip.ok { background: #ecfdf5; border-color: #a7f3d0; color: #065f46; }
         .doc-sched-chip.empty { background: #fffbeb; border-color: #fde68a; color: #92400e; }
+        .doc-sched-chip.chk { background: #eff6ff; border-color: #bfdbfe; color: #1d4ed8; }
         .doc-sched-chip:hover { filter: brightness(0.95); }
 
         .doc-status-btn {
@@ -279,6 +293,7 @@
 
         .doc-icon-btn:hover { transform: translateY(-1px); }
         .doc-icon-btn.sched:hover { background: #ecfdf5; border-color: #a7f3d0; color: #059669; }
+        .doc-icon-btn.chk:hover { background: #eff6ff; border-color: #bfdbfe; color: #1d4ed8; }
         .doc-icon-btn.edit:hover { background: #fefce8; border-color: #fde047; color: #b45309; }
         .doc-icon-btn.del:hover { background: #fef2f2; border-color: #fecaca; color: #dc2626; }
 
@@ -324,7 +339,7 @@
         .doc-modal-sheet {
             background: #ffffff;
             width: 100%;
-            max-width: 520px;
+            max-width: 560px;
             border-radius: 16px;
             overflow: hidden;
             box-shadow: 0 24px 60px rgba(15, 23, 42, 0.3);
@@ -381,7 +396,7 @@
         .doc-modal-body {
             padding: 18px 20px;
             background: #f8fafc;
-            max-height: 75vh;
+            max-height: 76vh;
             overflow-y: auto;
         }
 
@@ -390,6 +405,14 @@
             border: 1px solid var(--doc-border);
             border-radius: 12px;
             padding: 16px;
+        }
+
+        .doc-checador-panel {
+            background: #f0fdfa;
+            border: 1px solid #99f6e4;
+            border-radius: 12px;
+            padding: 14px 16px;
+            margin-top: 12px;
         }
 
         .doc-label {
@@ -588,7 +611,7 @@
                                         <th class="text-center">Horarios</th>
                                         <th class="text-center">Estatus</th>
                                         @if($canManage)
-                                            <th class="text-right" style="width: 148px;">Acciones</th>
+                                            <th class="text-right" style="width: 175px;">Acciones</th>
                                         @endif
                                     </tr>
                                 </thead>
@@ -601,6 +624,8 @@
                                                 : strtoupper(substr($parts[0] ?? 'D', 0, 1) . substr($parts[1] ?? '', 0, 1));
                                             $durMin = $doc->getDuracionMinutos();
                                             $turnosCount = (int) ($doc->horarios_activos_count ?? 0);
+                                            $checaActivo = $checadorEnabled && $doc->user && $doc->user->requiere_asistencia;
+                                            $tieneHorarioChecadorPropio = $isOwner && $checaActivo && ! $doc->usa_horario_doctor;
                                         @endphp
                                         <tr>
                                             <td class="text-center text-muted font-weight-bold">{{ $doctores->firstItem() + $key }}</td>
@@ -609,15 +634,22 @@
                                                     <span class="doc-avatar {{ $doc->activo ? '' : 'inactive' }}">{{ $initials }}</span>
                                                     <div>
                                                         <div class="font-weight-bold text-dark">{{ $doc->name }}</div>
-                                                        @if($isMedico)
-                                                            <div class="small text-muted" style="font-size: 0.72rem;">
-                                                                @if($doc->maneja_vacunas)
-                                                                    <i class="bi bi-shield-plus text-primary"></i> Con Vacunas
-                                                                @else
-                                                                    <i class="bi bi-calendar2-event text-muted"></i> Solo Consultas
-                                                                @endif
-                                                            </div>
-                                                        @endif
+                                                        <div class="d-flex flex-wrap align-items-center mt-1" style="gap: 6px;">
+                                                            @if($isMedico)
+                                                                <span class="small text-muted" style="font-size: 0.72rem;">
+                                                                    @if($doc->maneja_vacunas)
+                                                                        <i class="bi bi-shield-plus text-primary"></i> Con Vacunas
+                                                                    @else
+                                                                        <i class="bi bi-calendar2-event text-muted"></i> Solo Consultas
+                                                                    @endif
+                                                                </span>
+                                                            @endif
+                                                            @if($checaActivo)
+                                                                <span class="doc-chk-chip" title="Habilitado en Reloj Checador">
+                                                                    <i class="bi bi-fingerprint"></i> Checador
+                                                                </span>
+                                                            @endif
+                                                        </div>
                                                     </div>
                                                 </div>
                                             </td>
@@ -635,20 +667,31 @@
                                                 </span>
                                             </td>
                                             <td class="text-center">
-                                                @if($canManage)
-                                                    <button type="button"
-                                                            wire:click="openScheduleModal({{ $doc->id }})"
-                                                            class="doc-sched-chip {{ $turnosCount > 0 ? 'ok' : 'empty' }}"
-                                                            title="Configurar días, turnos y vacunas">
-                                                        <i class="bi bi-calendar-week"></i>
-                                                        {{ $turnosCount > 0 ? $turnosCount . ' turnos' : 'Configurar' }}
-                                                    </button>
-                                                @else
-                                                    <span class="doc-sched-chip {{ $turnosCount > 0 ? 'ok' : 'empty' }}" style="cursor: default;">
-                                                        <i class="bi bi-calendar-week"></i>
-                                                        {{ $turnosCount > 0 ? $turnosCount . ' turnos' : 'Sin definir' }}
-                                                    </span>
-                                                @endif
+                                                <div class="d-flex flex-column align-items-center" style="gap: 4px;">
+                                                    @if($canManage)
+                                                        <button type="button"
+                                                                wire:click="openScheduleModal({{ $doc->id }})"
+                                                                class="doc-sched-chip {{ $turnosCount > 0 ? 'ok' : 'empty' }}"
+                                                                title="Configurar días, turnos de citas y vacunas">
+                                                            <i class="bi bi-calendar-week"></i>
+                                                            {{ $turnosCount > 0 ? $turnosCount . ' turnos' : 'Configurar' }}
+                                                        </button>
+                                                    @else
+                                                        <span class="doc-sched-chip {{ $turnosCount > 0 ? 'ok' : 'empty' }}" style="cursor: default;">
+                                                            <i class="bi bi-calendar-week"></i>
+                                                            {{ $turnosCount > 0 ? $turnosCount . ' turnos' : 'Sin definir' }}
+                                                        </span>
+                                                    @endif
+
+                                                    @if($tieneHorarioChecadorPropio)
+                                                        <button type="button"
+                                                                wire:click="openChecadorScheduleModal({{ $doc->id }})"
+                                                                class="doc-sched-chip chk"
+                                                                title="Configurar horario laboral independiente para el Reloj Checador">
+                                                            <i class="bi bi-fingerprint"></i> Horario Checador
+                                                        </button>
+                                                    @endif
+                                                </div>
                                             </td>
                                             <td class="text-center">
                                                 @if($canManage)
@@ -671,9 +714,17 @@
                                                     <button wire:click="openScheduleModal({{ $doc->id }})"
                                                             type="button"
                                                             class="doc-icon-btn sched mr-1"
-                                                            title="Horarios de atención">
+                                                            title="Horarios de atención (Citas)">
                                                         <i class="bi bi-clock-history"></i>
                                                     </button>
+                                                    @if($tieneHorarioChecadorPropio)
+                                                        <button wire:click="openChecadorScheduleModal({{ $doc->id }})"
+                                                                type="button"
+                                                                class="doc-icon-btn chk mr-1"
+                                                                title="Horario laboral de Reloj Checador">
+                                                            <i class="bi bi-fingerprint"></i>
+                                                        </button>
+                                                    @endif
                                                     <button wire:click="edit({{ $doc->id }})"
                                                             type="button"
                                                             class="doc-icon-btn edit mr-1"
@@ -701,6 +752,8 @@
                         @foreach($doctores as $key => $doc)
                             @php
                                 $durMin = $doc->getDuracionMinutos();
+                                $checaActivo = $checadorEnabled && $doc->user && $doc->user->requiere_asistencia;
+                                $tieneHorarioChecadorPropio = $isOwner && $checaActivo && ! $doc->usa_horario_doctor;
                             @endphp
                             <div class="doc-mobile-item">
                                 <div style="min-width: 0; flex: 1;">
@@ -713,6 +766,9 @@
                                             <i class="bi bi-clock text-primary"></i>
                                             {{ $durMin === 60 ? '1 hora' : $durMin . ' min' }}
                                         </span>
+                                        @if($checaActivo)
+                                            <span class="doc-chk-chip"><i class="bi bi-fingerprint"></i> Checador</span>
+                                        @endif
                                         @if($canManage)
                                             <button wire:click="toggleActivo({{ $doc->id }})"
                                                     type="button"
@@ -728,9 +784,14 @@
                                 </div>
                                 @if($canManage)
                                     <div class="d-flex align-items-center" style="gap: 6px;">
-                                        <button wire:click="openScheduleModal({{ $doc->id }})" type="button" class="doc-icon-btn sched" title="Horarios">
+                                        <button wire:click="openScheduleModal({{ $doc->id }})" type="button" class="doc-icon-btn sched" title="Horarios Citas">
                                             <i class="bi bi-clock-history"></i>
                                         </button>
+                                        @if($tieneHorarioChecadorPropio)
+                                            <button wire:click="openChecadorScheduleModal({{ $doc->id }})" type="button" class="doc-icon-btn chk" title="Horario Checador">
+                                                <i class="bi bi-fingerprint"></i>
+                                            </button>
+                                        @endif
                                         <button wire:click="edit({{ $doc->id }})" type="button" class="doc-icon-btn edit" title="Editar">
                                             <i class="bi bi-pencil"></i>
                                         </button>
@@ -825,6 +886,83 @@
                                     </div>
                                 </div>
                             </div>
+
+                            {{-- Sección Reloj Checador: estrictamente visible solo para Owner --}}
+                            @if($isOwner && $checadorEnabled)
+                                <div class="doc-checador-panel">
+                                    <div class="d-flex align-items-center justify-content-between mb-2">
+                                        <span class="font-weight-bold text-dark" style="font-size: 0.84rem;">
+                                            <i class="bi bi-fingerprint text-success mr-1"></i> Reloj Checador y Asistencias
+                                        </span>
+                                        <span class="badge badge-light border text-muted" style="font-size: 0.66rem;">Solo Administrador</span>
+                                    </div>
+
+                                    <div class="form-group mb-3">
+                                        <label class="doc-label">Vincular a Usuario del Sistema (opcional)</label>
+                                        <select wire:model.live="user_id" class="doc-select">
+                                            <option value="">-- Sin usuario web (crear automático si checa) --</option>
+                                            @foreach($linkableUsers as $u)
+                                                <option value="{{ $u->id }}">{{ $u->name }} ({{ $u->email }})</option>
+                                            @endforeach
+                                        </select>
+                                        <small class="text-muted">Si este {{ strtolower($companyLabels['singular'] ?? 'doctor') }} ya tiene cuenta (Dueño o Agente), selecciónala aquí para unificarlo.</small>
+                                        @error('user_id') <span class="text-danger small d-block mt-1">{{ $message }}</span> @enderror
+                                    </div>
+
+                                    <div class="custom-control custom-checkbox mb-2">
+                                        <input type="checkbox" class="custom-control-input" id="docReqAsist" wire:model.live="requiere_asistencia">
+                                        <label class="custom-control-label font-weight-bold text-dark" style="font-size: 0.84rem;" for="docReqAsist">
+                                            Requiere checar asistencia en el Kiosco
+                                        </label>
+                                    </div>
+
+                                    @if($requiere_asistencia)
+                                        <div class="row mt-2">
+                                            <div class="col-6 form-group mb-2">
+                                                <label class="doc-label">PIN Checador (4-6 dígitos)</label>
+                                                <input type="password"
+                                                       inputmode="numeric"
+                                                       maxlength="6"
+                                                       wire:model="checador_pin"
+                                                       class="doc-input"
+                                                       autocomplete="new-password"
+                                                       placeholder="{{ $hasExistingPin ? 'Dejar vacío para conservar' : 'Ej. 1234' }}">
+                                                @error('checador_pin') <span class="text-danger small d-block mt-1">{{ $message }}</span> @enderror
+                                            </div>
+
+                                            <div class="col-6 form-group mb-2">
+                                                <label class="doc-label">No. Empleado (opcional)</label>
+                                                <input type="text"
+                                                       maxlength="50"
+                                                       wire:model="numero_empleado"
+                                                       class="doc-input"
+                                                       placeholder="Ej. DOC-01">
+                                            </div>
+                                        </div>
+
+                                        <div class="custom-control custom-checkbox mt-1">
+                                            <input type="checkbox" class="custom-control-input" id="docUsaHor" wire:model.live="usa_horario_doctor">
+                                            <label class="custom-control-label small font-weight-bold text-dark" for="docUsaHor">
+                                                Usar sus mismos Horarios de Atención (Citas) en el Reloj Checador
+                                            </label>
+                                        </div>
+
+                                        @if(! $usa_horario_doctor)
+                                            <div class="alert alert-info py-2 px-3 small mt-2 mb-1" style="border-radius: 9px;">
+                                                <i class="bi bi-info-circle mr-1"></i>
+                                                Al guardar, aparecerá el botón <strong>Horario Checador</strong> (<i class="bi bi-fingerprint"></i>) en la tabla para capturar sus horas de entrada y salida independientes de las citas.
+                                            </div>
+                                        @endif
+
+                                        <div class="custom-control custom-checkbox mt-1">
+                                            <input type="checkbox" class="custom-control-input" id="docReqAprob" wire:model="requiere_aprobacion_permisos">
+                                            <label class="custom-control-label small text-muted font-weight-bold" for="docReqAprob">
+                                                Sus permisos / vacaciones requieren aprobación del administrador
+                                            </label>
+                                        </div>
+                                    @endif
+                                </div>
+                            @endif
                         </div>
 
                         <div class="doc-modal-footer">
@@ -841,14 +979,19 @@
             </div>
         @endif
 
-        <!-- MODAL 2: HORARIOS DE ATENCIÓN POR DÍA -->
+        <!-- MODAL 2: HORARIOS (CITAS O RELOJ CHECADOR) -->
         @if($showScheduleModal && $canManage)
             <div class="doc-modal-overlay" wire:keydown.escape.window="closeScheduleModal" wire:click.self="closeScheduleModal">
                 <div class="doc-modal-sheet wide">
                     <div class="doc-modal-header">
                         <h4>
-                            <i class="bi bi-clock-history"></i>
-                            Horarios de Atención · {{ $scheduleDoctorName }}
+                            @if($scheduleMode === 'checador')
+                                <i class="bi bi-fingerprint"></i>
+                                Horario Reloj Checador · {{ $scheduleDoctorName }}
+                            @else
+                                <i class="bi bi-clock-history"></i>
+                                Horarios de Atención (Citas) · {{ $scheduleDoctorName }}
+                            @endif
                         </h4>
                         <button type="button" wire:click="closeScheduleModal" class="doc-modal-close" title="Cerrar">
                             <i class="bi bi-x-lg"></i>
@@ -860,7 +1003,7 @@
                             @if(!$scheduleHasSavedData)
                                 <div class="alert alert-info py-2 px-3 small mb-3" style="border-radius: 10px;">
                                     <i class="bi bi-info-circle mr-1"></i>
-                                    Aún no hay horarios guardados para este registro. Te precargamos una plantilla sugerida: ajústala y presiona <strong>Guardar Horarios</strong>.
+                                    Aún no hay horarios guardados. Te precargamos una plantilla sugerida: ajústala y presiona <strong>Guardar Horarios</strong>.
                                 </div>
                             @endif
 
@@ -872,9 +1015,13 @@
 
                             <div class="d-flex flex-wrap align-items-center justify-content-between mb-3" style="gap: 8px;">
                                 <small class="text-muted">
-                                    Activa cada día laboral y define 1 o 2 turnos.
-                                    @if($scheduleManejaVacunas)
-                                        Puedes habilitar <strong>Vacunas</strong> incluso en días sin consulta.
+                                    @if($scheduleMode === 'checador')
+                                        Define los turnos laborales exclusivos para el <strong>Reloj Checador</strong> (no modifica las horas de consulta).
+                                    @else
+                                        Activa cada día laboral y define 1 o 2 turnos.
+                                        @if($scheduleManejaVacunas)
+                                            Puedes habilitar <strong>Vacunas</strong> incluso en días sin consulta.
+                                        @endif
                                     @endif
                                 </small>
                                 <button type="button" wire:click="copyMondayToWeekdays" class="btn btn-sm btn-outline-primary" style="border-radius: 8px; font-weight: 700;">
@@ -890,9 +1037,9 @@
                                     $vacunasDia = $scheduleManejaVacunas && !empty($dia['vacunas']);
                                     $rowClass = $activoDia ? '' : ($vacunasDia ? 'vac-only' : 'off');
                                 @endphp
-                                <div class="sched-day-row {{ $rowClass }}" wire:key="sched-day-{{ $diaNum }}">
+                                <div class="sched-day-row {{ $rowClass }}" wire:key="sched-day-{{ $scheduleMode }}-{{ $diaNum }}">
                                     <div class="d-flex flex-wrap align-items-center justify-content-between" style="gap: 10px;">
-                                        <!-- Día + Switch Consultas -->
+                                        <!-- Día + Switch -->
                                         <div class="d-flex align-items-center" style="min-width: 118px; gap: 8px;">
                                             <div class="custom-control custom-checkbox m-0">
                                                 <input type="checkbox"
@@ -941,12 +1088,14 @@
                                                         <i class="bi bi-shield-plus mr-1"></i>Solo aplicación de vacunas (Sin consultas)
                                                     </span>
                                                 @else
-                                                    <span class="small text-muted font-weight-bold">Cerrado / Sin atención</span>
+                                                    <span class="small text-muted font-weight-bold">
+                                                        {{ $scheduleMode === 'checador' ? 'Día de descanso / Sin turno' : 'Cerrado / Sin atención' }}
+                                                    </span>
                                                 @endif
                                             </div>
                                         @endif
 
-                                        <!-- Opción independiente de Vacunas para ese día -->
+                                        <!-- Opción independiente de Vacunas (solo modo Citas) -->
                                         @if($scheduleManejaVacunas)
                                             <label class="sched-vac-pill {{ $vacunasDia ? 'on' : '' }}" for="sched-vac-{{ $diaNum }}">
                                                 <input type="checkbox"

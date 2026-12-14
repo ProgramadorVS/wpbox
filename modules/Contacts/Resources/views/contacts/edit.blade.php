@@ -521,11 +521,11 @@
                 </a>
                 @if (isset($setup['isupdate']))
                     <button type="submit" class="btn ct-btn-save">
-                        <i class="bi bi-check-lg mr-1"></i> {{ __('Update') }}
+                        <i class="bi bi-check-lg mr-1"></i> Actualizar
                     </button>
                 @else
                     <button type="submit" class="btn ct-btn-save">
-                        <i class="bi bi-plus-lg mr-1"></i> {{ __('Insert') }}
+                        <i class="bi bi-plus-lg mr-1"></i> Guardar
                     </button>
                 @endif
             </div>

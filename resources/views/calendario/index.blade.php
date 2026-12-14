@@ -813,6 +813,11 @@
         color: #000 !important;
     }
 
+    /* Asegurar que SweetAlert2 siempre quede al frente de todos los modales y dropdowns del calendario */
+    .swal2-container {
+        z-index: 20000 !important;
+    }
+
     /* =========================================================
        EXPERIENCIA APP NATIVA EN MÓVIL (< 768px) — PC INTACTO
        ========================================================= */

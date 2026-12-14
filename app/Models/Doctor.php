@@ -22,6 +22,8 @@ class Doctor extends Model
         'duracion_cita' => 'integer',
         'maneja_vacunas' => 'boolean',
         'dias_vacunas' => 'array',
+        'user_id' => 'integer',
+        'usa_horario_doctor' => 'boolean',
     ];
 
     protected static function booted()
@@ -30,7 +32,7 @@ class Doctor extends Model
 
         static::creating(function ($model) {
             $company_id = session('company_id', null);
-            if ($company_id) {
+            if ($company_id && empty($model->company_id)) {
                 $model->company_id = $company_id;
             }
             if (! isset($model->activo)) {
@@ -41,6 +43,9 @@ class Doctor extends Model
             }
             if (! isset($model->maneja_vacunas)) {
                 $model->maneja_vacunas = 1;
+            }
+            if (! isset($model->usa_horario_doctor)) {
+                $model->usa_horario_doctor = 1;
             }
         });
     }
@@ -104,6 +109,11 @@ class Doctor extends Model
         return $this->belongsTo(Company::class);
     }
 
+    public function user()
+    {
+        return $this->belongsTo(User::class, 'user_id');
+    }
+
     public function appointments()
     {
         return $this->hasMany(Appointment::class, 'doctor_id');
@@ -123,6 +133,7 @@ class Doctor extends Model
     {
         return $this->hasMany(DoctorHorario::class, 'doctor_id')
             ->orderBy('dia_semana')
+            ->orderBy('turno')
             ->orderBy('hora_inicio');
     }
 
@@ -142,6 +153,7 @@ class Doctor extends Model
 
         if ($turnosDia->isEmpty()) {
             $nombreDia = DoctorHorario::DIAS_SEMANA[$diaSemana] ?? 'ese día';
+
             return [
                 'ok' => false,
                 'mensaje' => "Este responsable no tiene horario de atención configurado para {$nombreDia}.",
@@ -155,7 +167,7 @@ class Doctor extends Model
         foreach ($turnosDia as $turno) {
             $tIni = Carbon::createFromFormat('H:i', substr((string) $turno->hora_inicio, 0, 5));
             $tFin = Carbon::createFromFormat('H:i', substr((string) $turno->hora_fin, 0, 5));
-            $rangosTexto[] = $tIni->format('H:i') . ' - ' . $tFin->format('H:i');
+            $rangosTexto[] = $tIni->format('H:i').' - '.$tFin->format('H:i');
 
             if ($ini->gte($tIni) && $fin->lte($tFin)) {
                 return ['ok' => true, 'mensaje' => null];
@@ -164,7 +176,7 @@ class Doctor extends Model
 
         return [
             'ok' => false,
-            'mensaje' => 'Horario fuera de turno. Horarios disponibles ese día: ' . implode(', ', $rangosTexto) . '.',
+            'mensaje' => 'Horario fuera de turno. Horarios disponibles ese día: '.implode(', ', $rangosTexto).'.',
         ];
     }
 }

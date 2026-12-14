@@ -2,7 +2,7 @@
 
 namespace App\Models;
 
-use Carbon\Carbon;
+use App\Services\DoctorBlockService;
 use Illuminate\Database\Eloquent\Model;
 
 class DiaSinCita extends Model
@@ -33,23 +33,25 @@ class DiaSinCita extends Model
 
     /**
      * Verifica si todo el día está bloqueado para consultas de un doctor específico
+     * (incluye bloqueos en dias_sin_citas, festivos globales y excepciones autorizadas del doctor).
      */
     public static function esDiaCompletoSinCita(int $doctorId, string $fecha, ?int $companyId = null): ?self
     {
-        $query = self::where('doctor_id', $doctorId)
-            ->whereDate('fecha', $fecha)
-            ->where('todo_el_dia', 1);
+        return app(DoctorBlockService::class)->getFullDayBlockAsModel($doctorId, $fecha, $companyId, false);
+    }
 
-        if ($companyId) {
-            $query->where('company_id', $companyId);
-        }
-
-        return $query->first();
+    /**
+     * Verifica si las vacunas están bloqueadas en una fecha para un doctor específico
+     * (incluye dias_sin_citas, festivos globales y excepciones autorizadas con bloquea_vacunas = 1).
+     */
+    public static function esVacunaBloqueada(int $doctorId, string $fecha, ?int $companyId = null): ?self
+    {
+        return app(DoctorBlockService::class)->getFullDayBlockAsModel($doctorId, $fecha, $companyId, true);
     }
 
     /**
      * Verifica si un bloque de hora cae dentro de un bloqueo (total o parcial) del doctor,
-     * respetando la duración configurada de su consulta.
+     * respetando la duración configurada de su consulta, festivos globales y permisos por turno.
      */
     public static function estaHoraBloqueada(
         int $doctorId,
@@ -58,43 +60,6 @@ class DiaSinCita extends Model
         ?int $companyId = null,
         ?int $duracionMinutos = null
     ): ?self {
-        $query = self::where('doctor_id', $doctorId)
-            ->whereDate('fecha', $fecha);
-
-        if ($companyId) {
-            $query->where('company_id', $companyId);
-        }
-
-        $bloqueos = $query->get();
-        if ($bloqueos->isEmpty()) {
-            return null;
-        }
-
-        if ($duracionMinutos === null) {
-            $duracionDb = Doctor::withoutGlobalScopes()->where('id', $doctorId)->value('duracion_cita');
-            $duracionMinutos = $duracionDb ? (int) $duracionDb : 20;
-        }
-
-        $duracionMinutos = max(5, $duracionMinutos);
-
-        $slotInicio = Carbon::createFromFormat('H:i', substr(trim($horaSlot), 0, 5));
-        $slotFin = $slotInicio->copy()->addMinutes($duracionMinutos);
-
-        foreach ($bloqueos as $bloqueo) {
-            if ($bloqueo->todo_el_dia) {
-                return $bloqueo;
-            }
-
-            if ($bloqueo->hora_inicio && $bloqueo->hora_fin) {
-                $bIni = Carbon::createFromFormat('H:i', substr($bloqueo->hora_inicio, 0, 5));
-                $bFin = Carbon::createFromFormat('H:i', substr($bloqueo->hora_fin, 0, 5));
-
-                if ($slotInicio->lt($bFin) && $slotFin->gt($bIni)) {
-                    return $bloqueo;
-                }
-            }
-        }
-
-        return null;
+        return app(DoctorBlockService::class)->getSlotBlockAsModel($doctorId, $fecha, $horaSlot, $companyId, $duracionMinutos);
     }
 }

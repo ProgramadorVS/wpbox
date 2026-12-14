@@ -73,6 +73,27 @@
                 rgba(226, 232, 240, 0.18) 12px
             );
         }
+        /* Días festivos, excepciones de reloj checador y Días sin Cita (Background Events) */
+        .fc .fc-bg-event.fc-blocked-day-bg {
+            background: repeating-linear-gradient(
+                -45deg,
+                rgba(239, 68, 68, 0.11),
+                rgba(239, 68, 68, 0.11) 6px,
+                rgba(254, 202, 202, 0.24) 6px,
+                rgba(254, 202, 202, 0.24) 12px
+            ) !important;
+            opacity: 1 !important;
+        }
+        .fc .fc-bg-event.fc-blocked-day-bg .fc-event-title {
+            font-size: 0.65rem;
+            font-weight: 800;
+            color: #b91c1c;
+            padding: 3px 6px;
+            opacity: 0.85;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
         /* Barra compacta de selector de turno (Todo el día / Mañana / Tarde) */
         .cal-shift-bar {
             display: none;
@@ -154,22 +175,36 @@
         .fc-allday-add-btn:hover {
             background: #6d28d9 !important;
         }
-        /* Botones "+" en cada slot horario (ocultos por defecto; aparecen al pasar el mouse o tocar la fila) */
+        /* Botones "+" en cada slot horario (izquierda y derecha, fijos sin brinco al pasar el mouse) */
         .day-slot-button {
             width: 22px;
             height: 22px;
             border-radius: 50%;
             opacity: 0;
             pointer-events: none;
-            transition: opacity 0.18s ease, transform 0.15s ease;
+            transition: opacity 0.18s ease;
             position: absolute;
             top: 50%;
-            right: 4px;
-            transform: translateY(-50%);
+            transform: translateY(-50%) !important;
             z-index: 10;
             display: inline-flex !important;
             align-items: center;
             justify-content: center;
+            margin: 0 !important;
+        }
+        .day-slot-button.is-left {
+            left: 6px;
+            right: auto;
+        }
+        .day-slot-button.is-right {
+            right: 6px;
+            left: auto;
+        }
+        .day-slot-button:hover,
+        .day-slot-button:focus,
+        .day-slot-button:active {
+            transform: translateY(-50%) !important;
+            box-shadow: none !important;
         }
         .day-slot-button.is-visible {
             opacity: 1;
@@ -616,6 +651,88 @@
         };
     }
 
+    function buildBlockedBackgroundEvents(doctorFilterEl) {
+        if (!Array.isArray(window.diasSinCita) || window.diasSinCita.length === 0) {
+            return [];
+        }
+
+        var selectedDoctorId = (doctorFilterEl && doctorFilterEl.value && doctorFilterEl.value !== 'all')
+            ? Number(doctorFilterEl.value)
+            : null;
+        var activeDoctorIds = Object.keys(window.doctorsConfig || {}).map(Number);
+
+        // Filtrar bloqueos relevantes para la selección actual
+        var relevant = window.diasSinCita.filter(function (b) {
+            if (!b || !b.fecha) return false;
+            var docId = b.doctor_id ? Number(b.doctor_id) : null;
+            if (selectedDoctorId) {
+                return docId === null || docId === selectedDoctorId;
+            }
+            return true;
+        });
+
+        // Agrupar por fecha + rango horario para deduplicar festivos globales con N filas (1 por doctor)
+        var grouped = {};
+        relevant.forEach(function (b) {
+            var dateStr = String(b.fecha).substring(0, 10);
+            var isFullDay = Boolean(b.todo_el_dia);
+            var ini = isFullDay ? '00:00' : String(b.hora_inicio || '00:00').substring(0, 5);
+            var fin = isFullDay ? '23:59' : String(b.hora_fin || '23:59').substring(0, 5);
+            var key = dateStr + '|' + (isFullDay ? 'FULL' : (ini + '-' + fin));
+
+            if (!grouped[key]) {
+                grouped[key] = {
+                    dateStr: dateStr,
+                    isFullDay: isFullDay,
+                    ini: ini,
+                    fin: fin,
+                    motivo: String(b.motivo || 'DÍA SIN CITA').trim(),
+                    hasGlobal: false,
+                    doctorIds: {}
+                };
+            }
+
+            if (!b.doctor_id) {
+                grouped[key].hasGlobal = true;
+            } else {
+                grouped[key].doctorIds[Number(b.doctor_id)] = true;
+            }
+        });
+
+        var bgEvents = [];
+        Object.keys(grouped).forEach(function (key) {
+            var item = grouped[key];
+
+            // Si está seleccionado "Todos", solo pintar en rojo cuando es global o aplica a todos los doctores activos
+            if (!selectedDoctorId && !item.hasGlobal && activeDoctorIds.length > 0) {
+                var coversAll = activeDoctorIds.every(function (id) {
+                    return !!item.doctorIds[id];
+                });
+                if (!coversAll) return;
+            }
+
+            var ev = {
+                id: 'blocked-bg-' + key,
+                title: item.motivo,
+                display: 'background',
+                classNames: ['fc-blocked-day-bg']
+            };
+
+            if (item.isFullDay) {
+                ev.start = item.dateStr;
+                ev.allDay = true;
+            } else {
+                ev.start = item.dateStr + 'T' + item.ini + ':00';
+                ev.end = item.dateStr + 'T' + item.fin + ':00';
+                ev.allDay = false;
+            }
+
+            bgEvents.push(ev);
+        });
+
+        return bgEvents;
+    }
+
     function getEventThemePalette(event) {
         var tipocita = Number(event.extendedProps?.tipocita || 1);
         var statusId = Number(event.extendedProps?.status_id || 1);
@@ -862,6 +979,7 @@
             },
 
             eventClassNames: function(arg) {
+                if (arg.event.display === 'background') return [];
                 var tipocita = Number(arg.event.extendedProps.tipocita || 1);
                 if (tipocita === 2) return ['hide-time', 'vac-alergoide'];
                 if (tipocita === 3) return ['hide-time', 'vac-acuosa'];
@@ -877,6 +995,9 @@
             },
 
             eventContent: function(arg) {
+                if (arg.event.display === 'background') {
+                    return;
+                }
                 if (arg.view.type === 'listWeek') {
                     return;
                 }
@@ -934,6 +1055,13 @@
             },
 
             eventDidMount: function(arg) {
+                if (arg.event.display === 'background') {
+                    if (arg.event.title) {
+                        arg.el.setAttribute('title', arg.event.title);
+                    }
+                    return;
+                }
+
                 if (arg.view.type === 'listWeek') {
                     var theme = getEventThemePalette(arg.event);
                     var dotEl = arg.el.querySelector('.fc-list-event-dot');
@@ -985,7 +1113,10 @@
 
                 fetch(url)
                     .then(response => response.json())
-                    .then(events => successCallback(events))
+                    .then(events => {
+                        var blockedBgEvents = buildBlockedBackgroundEvents(doctorFilter);
+                        successCallback((Array.isArray(events) ? events : []).concat(blockedBgEvents));
+                    })
                     .catch(error => failureCallback(error));
             },
 
@@ -996,6 +1127,10 @@
             },
 
             eventClick: function (info) {
+                if (info.event.display === 'background') {
+                    return;
+                }
+
                 var event = info.event;
                 var start = event.start;
                 var end = event.end;
@@ -1423,8 +1558,47 @@
                 }
             }
 
-            // 2. Botones "+" solo en el carril del horario (nunca sobre la columna de horas)
+            // 2. Botones "+" a la izquierda y a la derecha de cada carril horario
             const timeSlots = document.querySelectorAll('.fc-timegrid-slot-lane[data-time]');
+
+            const createSlotBtn = (sideClass, bloqueo, hours, minutes) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.innerHTML = '<i class="bi bi-plus" style="font-size: 12px;"></i>';
+
+                if (bloqueo) {
+                    btn.className = 'btn btn-danger btn-sm p-0 day-slot-button is-blocked ' + sideClass;
+                    btn.title = 'DÍA/HORARIO SIN CITA: ' + (bloqueo.motivo || 'INHÁBIL');
+                    btn.onclick = function (e) {
+                        e.stopPropagation();
+                        e.preventDefault();
+                        return false;
+                    };
+                } else {
+                    btn.className = 'btn btn-success btn-sm p-0 day-slot-button ' + sideClass;
+                    btn.title = 'Agendar cita ' + String(hours).padStart(2, '0') + ':' + String(minutes).padStart(2, '0');
+                    btn.onclick = function (e) {
+                        e.stopPropagation();
+                        e.preventDefault();
+
+                        let hStart = String(hours).padStart(2, '0');
+                        let mStart = String(minutes).padStart(2, '0');
+                        let horaStr = `${hStart}:${mStart}`;
+
+                        window.selectedSlotDate = fechaStr;
+                        window.selectedSlotTime = horaStr;
+
+                        Livewire.dispatch('setSlotDateTime', {
+                            fecha: fechaStr,
+                            hora: horaStr,
+                            tipocita: 1,
+                            doctor_id: doctorActualId
+                        });
+                    };
+                }
+
+                return btn;
+            };
 
             timeSlots.forEach(slot => {
                 const timeStr = slot.getAttribute('data-time');
@@ -1447,70 +1621,45 @@
                 }
 
                 const bloqueo = obtenerBloqueoSlot(fechaStr, hours, minutes, doctorActualId, slotDurationMin, false);
-
-                const addButton = document.createElement('button');
-                addButton.type = 'button';
-                addButton.innerHTML = '<i class="bi bi-plus" style="font-size: 12px;"></i>';
-
-                if (bloqueo) {
-                    addButton.className = 'btn btn-danger btn-sm p-0 day-slot-button is-blocked';
-                    addButton.title = 'DÍA/HORARIO SIN CITA: ' + (bloqueo.motivo || 'INHÁBIL');
-                    addButton.onclick = function (e) {
-                        e.stopPropagation();
-                        e.preventDefault();
-                        return false;
-                    };
-                } else {
-                    addButton.className = 'btn btn-success btn-sm p-0 day-slot-button';
-                    addButton.title = 'Agendar cita ' + String(hours).padStart(2, '0') + ':' + String(minutes).padStart(2, '0');
-
-                    addButton.onclick = function (e) {
-                        e.stopPropagation();
-                        e.preventDefault();
-
-                        let hStart = String(hours).padStart(2, '0');
-                        let mStart = String(minutes).padStart(2, '0');
-                        let horaStr = `${hStart}:${mStart}`;
-
-                        window.selectedSlotDate = fechaStr;
-                        window.selectedSlotTime = horaStr;
-
-                        Livewire.dispatch('setSlotDateTime', {
-                            fecha: fechaStr,
-                            hora: horaStr,
-                            tipocita: 1,
-                            doctor_id: doctorActualId
-                        });
-                    };
-                }
+                const leftButton = createSlotBtn('is-left', bloqueo, hours, minutes);
+                const rightButton = createSlotBtn('is-right', bloqueo, hours, minutes);
 
                 slot.style.position = 'relative';
-                slot.appendChild(addButton);
+                slot.appendChild(leftButton);
+                slot.appendChild(rightButton);
 
                 let hideTimeout;
 
-                const showButton = () => {
+                const showButtons = () => {
                     clearTimeout(hideTimeout);
-                    addButton.classList.add('is-visible');
+                    leftButton.classList.add('is-visible');
+                    rightButton.classList.add('is-visible');
                 };
 
-                const hideButton = () => {
+                const hideButtons = () => {
                     hideTimeout = setTimeout(() => {
-                        addButton.classList.remove('is-visible');
+                        leftButton.classList.remove('is-visible');
+                        rightButton.classList.remove('is-visible');
                     }, 100);
                 };
 
-                slot.addEventListener('mouseenter', showButton);
-                slot.addEventListener('mouseleave', hideButton);
-                addButton.addEventListener('mouseenter', showButton);
-                addButton.addEventListener('mouseleave', hideButton);
+                slot.addEventListener('mouseenter', showButtons);
+                slot.addEventListener('mouseleave', hideButtons);
+                leftButton.addEventListener('mouseenter', showButtons);
+                leftButton.addEventListener('mouseleave', hideButtons);
+                rightButton.addEventListener('mouseenter', showButtons);
+                rightButton.addEventListener('mouseleave', hideButtons);
 
                 slot.addEventListener('click', function (e) {
                     if (e.target.closest('.day-slot-button')) return;
+                    const willShow = !rightButton.classList.contains('is-visible');
                     document.querySelectorAll('.day-slot-button.is-visible').forEach(function (b) {
-                        if (b !== addButton) b.classList.remove('is-visible');
+                        b.classList.remove('is-visible');
                     });
-                    addButton.classList.toggle('is-visible');
+                    if (willShow) {
+                        leftButton.classList.add('is-visible');
+                        rightButton.classList.add('is-visible');
+                    }
                 });
             });
         }

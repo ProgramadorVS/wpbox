@@ -112,6 +112,21 @@
                             {{ $companyLabels['label_contact_name_singular'] }}
                         </label>
 
+                        @if($inactivateFeedback !== '')
+                            <div
+                                wire:key="inactivate-fb-{{ $inactivateFeedbackKey }}"
+                                x-data="{ show: true }"
+                                x-init="setTimeout(() => { show = false; $wire.clearInactivateFeedback(); }, 2000)"
+                                x-show="show"
+                                x-transition.opacity.duration.300ms
+                                class="alert {{ $inactivateFeedbackType === 'danger' ? 'alert-danger' : 'alert-success' }} py-1 px-2 small mb-2 d-flex align-items-center"
+                                style="border-radius: 8px; font-weight: 600;"
+                            >
+                                <i class="bi {{ $inactivateFeedbackType === 'danger' ? 'bi-exclamation-triangle-fill' : 'bi-check-circle-fill' }} mr-2"></i>
+                                <span>{{ $inactivateFeedback }}</span>
+                            </div>
+                        @endif
+
                         @if($selectedContact)
                             <div class="d-flex align-items-center justify-content-between p-2 px-3 rounded"
                                  style="background: #ecfdf5; border: 1px solid #a7f3d0;">
@@ -158,26 +173,50 @@
                                     <div class="position-absolute w-100 bg-white shadow-lg rounded mt-1 border"
                                          style="max-height: 220px; overflow-y: auto; z-index: 9999;">
                                         @forelse($contactResults as $contact)
-                                            <button type="button"
-                                                    wire:key="create-contact-{{ $contact['id'] }}"
-                                                    wire:click="selectContact({{ $contact['id'] }})"
-                                                    class="w-100 text-left px-3 py-2 border-0 border-bottom bg-white"
-                                                    style="color: #0f172a; cursor: pointer; display: block;"
-                                                    onmouseover="this.style.backgroundColor='#f1f5f9'"
-                                                    onmouseout="this.style.backgroundColor='#ffffff'">
-                                                <div class="font-weight-bold" style="font-size: 0.86rem;">
-                                                    {{ $contact['name'] }}
-                                                    @if((int) ($contact['esprimeravez'] ?? 0) === 1)
-                                                        <span class="badge badge-info ml-1">Primera vez</span>
-                                                    @endif
-                                                </div>
-                                                <div class="small text-muted">
-                                                    @if(!empty($contact['expediente']))
-                                                        Exp: {{ $contact['expediente'] }} ·
-                                                    @endif
-                                                    Tel: {{ strlen((string) ($contact['phone'] ?? '')) > 3 ? substr((string) $contact['phone'], 3) : ($contact['phone'] ?? 'N/A') }}
-                                                </div>
-                                            </button>
+                                            @php
+                                                $esPrimeraVezRow = strtoupper(trim((string) ($contact['expediente'] ?? ''))) === 'PRIMERA VEZ'
+                                                    || (int) ($contact['esprimeravez'] ?? 0) === 1;
+                                            @endphp
+                                            <div wire:key="create-contact-{{ $contact['id'] }}"
+                                                 class="d-flex align-items-center justify-content-between border-bottom bg-white"
+                                                 style="transition: background-color 0.12s;"
+                                                 onmouseover="this.style.backgroundColor='#f1f5f9'"
+                                                 onmouseout="this.style.backgroundColor='#ffffff'">
+                                                <button type="button"
+                                                        wire:click="selectContact({{ $contact['id'] }})"
+                                                        class="flex-fill text-left px-3 py-2 border-0 bg-transparent"
+                                                        style="color: #0f172a; cursor: pointer; min-width: 0;">
+                                                    <div class="font-weight-bold" style="font-size: 0.86rem;">
+                                                        {{ $contact['name'] }}
+                                                        @if($esPrimeraVezRow)
+                                                            <span class="badge badge-info ml-1">Primera vez</span>
+                                                        @endif
+                                                    </div>
+                                                    <div class="small text-muted">
+                                                        @if(!empty($contact['expediente']))
+                                                            Exp: {{ $contact['expediente'] }} ·
+                                                        @endif
+                                                        Tel: {{ strlen((string) ($contact['phone'] ?? '')) > 3 ? substr((string) $contact['phone'], 3) : ($contact['phone'] ?? 'N/A') }}
+                                                    </div>
+                                                </button>
+
+                                                @if($esPrimeraVezRow)
+                                                    <button type="button"
+                                                            wire:click.stop="inactivarContactoPrimeraVez({{ $contact['id'] }})"
+                                                            wire:loading.attr="disabled"
+                                                            wire:target="inactivarContactoPrimeraVez({{ $contact['id'] }})"
+                                                            class="btn btn-sm btn-outline-danger mr-2 flex-shrink-0"
+                                                            style="border-radius: 8px; padding: 3px 8px; font-size: 0.72rem; font-weight: 700;"
+                                                            title="Inactivar paciente de Primera Vez">
+                                                        <span wire:loading.remove wire:target="inactivarContactoPrimeraVez({{ $contact['id'] }})">
+                                                            <i class="bi bi-person-slash"></i>
+                                                        </span>
+                                                        <span wire:loading wire:target="inactivarContactoPrimeraVez({{ $contact['id'] }})">
+                                                            <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+                                                        </span>
+                                                    </button>
+                                                @endif
+                                            </div>
                                         @empty
                                             <div class="px-3 py-2 text-muted small">
                                                 Sin coincidencias para "<strong>{{ $contactSearch }}</strong>".

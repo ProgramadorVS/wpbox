@@ -4,11 +4,12 @@ namespace Modules\Agents\Http\Controllers;
 
 use App\Exports\AttendanceReportExport;
 use App\Http\Controllers\Controller;
-use App\Models\AgentHorario;
 use App\Models\AttendanceException;
 use App\Models\AttendanceLog;
 use App\Models\Company;
 use App\Models\User;
+use App\Services\AttendanceScheduleService;
+use App\Services\DoctorBlockService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -19,6 +20,12 @@ use Maatwebsite\Excel\Facades\Excel;
 
 class AttendanceController extends Controller
 {
+    public function __construct(
+        private AttendanceScheduleService $scheduleService,
+        private DoctorBlockService $blockService
+    ) {
+    }
+
     private function resolveCompany(): ?Company
     {
         if (method_exists($this, 'getCompany')) {
@@ -31,6 +38,13 @@ class AttendanceController extends Controller
         return auth()->user()?->company;
     }
 
+    private function isOwnerOrAdmin(): bool
+    {
+        $user = auth()->user();
+
+        return (bool) ($user && ($user->hasRole('owner') || $user->hasRole('admin')));
+    }
+
     private function authorizeChecador(bool $ownerOnly = false): Company
     {
         $user = auth()->user();
@@ -40,12 +54,32 @@ class AttendanceController extends Controller
             abort(403, 'El módulo de Reloj Checador no está habilitado para esta compañía.');
         }
 
-        if ($ownerOnly && ! $user->hasRole('owner') && ! $user->hasRole('admin')) {
+        if ($ownerOnly && ! $this->isOwnerOrAdmin()) {
             abort(403, 'Solo el administrador de la compañía puede acceder a esta sección.');
         }
 
         if (! $ownerOnly && ! $user->hasAgentMenuAccess('checador')) {
             abort(403, 'No tienes permiso para acceder al Reloj Checador.');
+        }
+
+        return $company;
+    }
+
+    private function authorizePermisos(): Company
+    {
+        $user = auth()->user();
+        $company = $this->resolveCompany();
+
+        if (! $user || ! $company || ! $company->hasChecadorEnabled()) {
+            abort(403, 'El módulo de Reloj Checador no está habilitado para esta compañía.');
+        }
+
+        if ($this->isOwnerOrAdmin()) {
+            return $company;
+        }
+
+        if (! $user->hasAgentMenuAccess('permisos')) {
+            abort(403, 'No tienes permiso para acceder al módulo de Permisos y Vacaciones.');
         }
 
         return $company;
@@ -90,7 +124,6 @@ class AttendanceController extends Controller
             return (int) $ex->turno === $turnoNum;
         };
 
-        // 1. Prioridad: excepción individual exacta para ese turno
         if ($turnoNum !== null) {
             $empExact = $exceptions->first(function (AttendanceException $ex) use ($userId, $dateStr, $turnoNum) {
                 return (int) $ex->user_id === $userId
@@ -105,7 +138,6 @@ class AttendanceController extends Controller
             }
         }
 
-        // 2. Excepción individual de todo el día (o compatible)
         $empAny = $exceptions->first(function (AttendanceException $ex) use ($userId, $dateStr, $matchesTurno) {
             return (int) $ex->user_id === $userId
                 && $ex->fecha_inicio->toDateString() <= $dateStr
@@ -117,7 +149,6 @@ class AttendanceController extends Controller
             return $empAny;
         }
 
-        // 3. Excepción global de la compañía (ej. Día Festivo)
         return $exceptions->first(function (AttendanceException $ex) use ($dateStr, $matchesTurno) {
             return $ex->user_id === null
                 && $ex->fecha_inicio->toDateString() <= $dateStr
@@ -166,13 +197,9 @@ class AttendanceController extends Controller
         $todayStr = $now->toDateString();
         $nowTimeStr = $now->format('H:i:s');
 
-        $schedulesByDay = AgentHorario::where('company_id', $company->id)
-            ->where('user_id', $employee->id)
-            ->where('activo', 1)
-            ->orderBy('dia_semana')
-            ->orderBy('turno')
-            ->get()
-            ->groupBy('dia_semana')
+        $schedulesByDay = $this->scheduleService
+            ->getSchedulesByUserAndDay($company->id, [$employee->id])
+            ->get($employee->id, collect())
             ->map(fn ($rows) => $rows->keyBy(fn ($h) => (int) $h->turno));
 
         $logsByDate = AttendanceLog::where('company_id', $company->id)
@@ -193,6 +220,10 @@ class AttendanceController extends Controller
                 $q->whereNull('user_id')->orWhere('user_id', $employee->id);
             })
             ->get();
+
+        $clinicalBlocksByDate = $this->blockService
+            ->getDoctorBlocksForAttendance($company->id, [$employee->id], $weekStart->toDateString(), $weekEnd->toDateString())
+            ->get($employee->id, collect());
 
         $diasNombre = [
             0 => 'Domingo',
@@ -222,6 +253,7 @@ class AttendanceController extends Controller
 
             $daySchedules = $schedulesByDay->get($dow, collect());
             $dayLogs = $logsByDate->get($dateStr, collect());
+            $dayClinicalBlocks = $clinicalBlocksByDate->get($dateStr, collect());
 
             $turnosData = [];
             $turnosKeys = collect(array_unique(array_merge(
@@ -247,7 +279,6 @@ class AttendanceController extends Controller
                 foreach ($turnosKeys as $tNum) {
                     /** @var AttendanceLog|null $log */
                     $log = $dayLogs->get($tNum);
-                    /** @var AgentHorario|null $sched */
                     $sched = $daySchedules->get($tNum);
 
                     $horarioStr = $sched
@@ -288,6 +319,9 @@ class AttendanceController extends Controller
                         ];
                     } elseif ($sched) {
                         $turnoException = $this->matchException($exceptions, $employee->id, $dateStr, (int) $tNum);
+                        $clinicalBlock = (! $turnoException && $dayClinicalBlocks->isNotEmpty())
+                            ? $this->blockService->findClinicalBlockCoveringShift($dayClinicalBlocks, (string) $sched->hora_inicio, (string) $sched->hora_fin)
+                            : null;
 
                         if ($turnoException) {
                             $tipoLabel = AttendanceException::TIPOS[$turnoException->tipo] ?? ucfirst($turnoException->tipo);
@@ -298,6 +332,16 @@ class AttendanceController extends Controller
                                 'salida' => null,
                                 'retardo_min' => 0,
                                 'estatus_label' => $tipoLabel,
+                                'color' => 'info',
+                            ];
+                        } elseif ($clinicalBlock) {
+                            $turnosData[] = [
+                                'turno' => (int) $tNum,
+                                'horario' => $horarioStr,
+                                'entrada' => null,
+                                'salida' => null,
+                                'retardo_min' => 0,
+                                'estatus_label' => 'Día sin cita',
                                 'color' => 'info',
                             ];
                         } elseif ($isPast || ($isToday && (string) $sched->hora_fin < $nowTimeStr)) {
@@ -350,67 +394,6 @@ class AttendanceController extends Controller
         ];
     }
 
-    private function buildEmployeeSchedulesMap(Company $company, array $employeeIds, int $todayDayOfWeek): array
-    {
-        if (empty($employeeIds)) {
-            return [];
-        }
-
-        $diasOrden = [
-            1 => 'Lunes',
-            2 => 'Martes',
-            3 => 'Miércoles',
-            4 => 'Jueves',
-            5 => 'Viernes',
-            6 => 'Sábado',
-            0 => 'Domingo',
-        ];
-
-        $grouped = AgentHorario::where('company_id', $company->id)
-            ->whereIn('user_id', $employeeIds)
-            ->where('activo', 1)
-            ->orderBy('dia_semana')
-            ->orderBy('turno')
-            ->get()
-            ->groupBy('user_id')
-            ->map(fn ($rows) => $rows->groupBy('dia_semana'));
-
-        $map = [];
-        foreach ($employeeIds as $uid) {
-            $userDays = $grouped->get($uid, collect());
-            $week = [];
-            $todayTurnos = [];
-
-            foreach ($diasOrden as $diaNum => $diaNombre) {
-                $dayRows = $userDays->get($diaNum, collect());
-                $turnos = $dayRows->map(fn (AgentHorario $h) => [
-                    'turno' => (int) $h->turno,
-                    'inicio' => substr((string) $h->hora_inicio, 0, 5),
-                    'fin' => substr((string) $h->hora_fin, 0, 5),
-                ])->values()->all();
-
-                if ($diaNum === $todayDayOfWeek) {
-                    $todayTurnos = $turnos;
-                }
-
-                $week[] = [
-                    'dia' => $diaNum,
-                    'nombre' => $diaNombre,
-                    'is_today' => $diaNum === $todayDayOfWeek,
-                    'turnos' => $turnos,
-                ];
-            }
-
-            $map[(string) $uid] = [
-                'today_name' => $diasOrden[$todayDayOfWeek] ?? '',
-                'today' => $todayTurnos,
-                'week' => $week,
-            ];
-        }
-
-        return $map;
-    }
-
     private function resolveDateRange(Request $request, Carbon $now): array
     {
         $defaultStart = $now->day <= 15
@@ -453,12 +436,7 @@ class AttendanceController extends Controller
         ?string $filterStatus,
         Carbon $now
     ): array {
-        $employees = User::where('company_id', $company->id)
-            ->where('requiere_asistencia', 1)
-            ->when($filterUserId, fn ($q) => $q->where('id', $filterUserId))
-            ->orderBy('name')
-            ->get(['id', 'name', 'numero_empleado']);
-
+        $employees = $this->scheduleService->getChecadorEmployees($company, $filterUserId);
         $employeeIds = $employees->pluck('id')->all();
 
         if (empty($employeeIds)) {
@@ -477,14 +455,7 @@ class AttendanceController extends Controller
             ];
         }
 
-        $schedulesByUser = AgentHorario::where('company_id', $company->id)
-            ->whereIn('user_id', $employeeIds)
-            ->where('activo', 1)
-            ->orderBy('dia_semana')
-            ->orderBy('turno')
-            ->get()
-            ->groupBy('user_id')
-            ->map(fn ($items) => $items->groupBy('dia_semana'));
+        $schedulesByUser = $this->scheduleService->getSchedulesByUserAndDay($company->id, $employeeIds);
 
         $logsByUserDate = AttendanceLog::where('company_id', $company->id)
             ->whereIn('user_id', $employeeIds)
@@ -508,6 +479,13 @@ class AttendanceController extends Controller
             })
             ->get();
 
+        $clinicalBlocksByUser = $this->blockService->getDoctorBlocksForAttendance(
+            $company->id,
+            $employeeIds,
+            $startDate->toDateString(),
+            $endDate->toDateString()
+        );
+
         $diasNombre = [0 => 'Dom', 1 => 'Lun', 2 => 'Mar', 3 => 'Mié', 4 => 'Jue', 5 => 'Vie', 6 => 'Sáb'];
         $todayStr = $now->toDateString();
         $nowTimeStr = $now->format('H:i:s');
@@ -523,6 +501,7 @@ class AttendanceController extends Controller
             foreach ($employees as $emp) {
                 $daySchedules = $schedulesByUser->get($emp->id)?->get($dayOfWeek, collect())?->keyBy(fn ($h) => (int) $h->turno) ?? collect();
                 $dayLogs = $logsByUserDate->get($emp->id)?->get($dateStr, collect()) ?? collect();
+                $dayClinicalBlocks = $clinicalBlocksByUser->get($emp->id)?->get($dateStr, collect()) ?? collect();
 
                 if ($dayLogs->isNotEmpty()) {
                     $turnos = collect(array_unique(array_merge(
@@ -533,7 +512,6 @@ class AttendanceController extends Controller
                     foreach ($turnos as $turnoNum) {
                         /** @var AttendanceLog|null $log */
                         $log = $dayLogs->get($turnoNum);
-                        /** @var AgentHorario|null $sched */
                         $sched = $daySchedules->get($turnoNum);
 
                         if ($log) {
@@ -589,11 +567,16 @@ class AttendanceController extends Controller
                             ];
                         } elseif ($sched) {
                             $turnoException = $this->matchException($exceptions, $emp->id, $dateStr, (int) $turnoNum);
+                            $clinicalBlock = (! $turnoException && $dayClinicalBlocks->isNotEmpty())
+                                ? $this->blockService->findClinicalBlockCoveringShift($dayClinicalBlocks, (string) $sched->hora_inicio, (string) $sched->hora_fin)
+                                : null;
 
                             if ($turnoException) {
                                 $tipoKey = strtoupper($turnoException->tipo);
                                 $tipoLabel = AttendanceException::TIPOS[$turnoException->tipo] ?? ucfirst($turnoException->tipo);
                                 $rows[] = $this->makeNoPunchRow($dateStr, $fechaFmt, $diaNombre, $emp, (int) $turnoNum, $sched, $tipoKey, $tipoLabel, $turnoException->motivo);
+                            } elseif ($clinicalBlock) {
+                                $rows[] = $this->makeNoPunchRow($dateStr, $fechaFmt, $diaNombre, $emp, (int) $turnoNum, $sched, 'PERMISO', 'Día sin cita', $clinicalBlock->motivo);
                             } elseif ($dateStr < $todayStr || ($dateStr === $todayStr && (string) $sched->hora_fin < $nowTimeStr)) {
                                 $rows[] = $this->makeNoPunchRow($dateStr, $fechaFmt, $diaNombre, $emp, (int) $turnoNum, $sched, 'FALTA', 'Falta', null);
                             }
@@ -603,11 +586,16 @@ class AttendanceController extends Controller
                     if ($daySchedules->isNotEmpty()) {
                         foreach ($daySchedules as $turnoNum => $sched) {
                             $turnoException = $this->matchException($exceptions, $emp->id, $dateStr, (int) $turnoNum);
+                            $clinicalBlock = (! $turnoException && $dayClinicalBlocks->isNotEmpty())
+                                ? $this->blockService->findClinicalBlockCoveringShift($dayClinicalBlocks, (string) $sched->hora_inicio, (string) $sched->hora_fin)
+                                : null;
 
                             if ($turnoException) {
                                 $tipoKey = strtoupper($turnoException->tipo);
                                 $tipoLabel = AttendanceException::TIPOS[$turnoException->tipo] ?? ucfirst($turnoException->tipo);
                                 $rows[] = $this->makeNoPunchRow($dateStr, $fechaFmt, $diaNombre, $emp, (int) $turnoNum, $sched, $tipoKey, $tipoLabel, $turnoException->motivo);
+                            } elseif ($clinicalBlock) {
+                                $rows[] = $this->makeNoPunchRow($dateStr, $fechaFmt, $diaNombre, $emp, (int) $turnoNum, $sched, 'PERMISO', 'Día sin cita', $clinicalBlock->motivo);
                             } elseif ($dateStr < $todayStr || ($dateStr === $todayStr && (string) $sched->hora_fin < $nowTimeStr)) {
                                 $rows[] = $this->makeNoPunchRow($dateStr, $fechaFmt, $diaNombre, $emp, (int) $turnoNum, $sched, 'FALTA', 'Falta', null);
                             }
@@ -698,7 +686,7 @@ class AttendanceController extends Controller
         string $diaNombre,
         User $emp,
         ?int $turnoNum,
-        ?AgentHorario $sched,
+        $sched,
         string $estatusGeneral,
         string $estatusLabel,
         ?string $motivo
@@ -729,9 +717,17 @@ class AttendanceController extends Controller
         ];
     }
 
+    /**
+     * Página 1: Monitor de Asistencias (solo Owner/Admin).
+     */
     public function index(Request $request)
     {
         $company = $this->authorizeChecador(true);
+
+        if ($request->input('tab') === 'excepciones') {
+            return redirect()->route('asistencias.excepciones.index');
+        }
+
         $now = $this->companyNow($company);
 
         [$startDate, $endDate] = $this->resolveDateRange($request, $now);
@@ -739,11 +735,35 @@ class AttendanceController extends Controller
         $filterStatus = strtoupper(trim((string) $request->input('estatus', 'TODOS')));
 
         $report = $this->buildReportData($company, $startDate, $endDate, $filterUserId, $filterStatus, $now);
+        $employees = $this->scheduleService->getChecadorEmployees($company);
 
-        $employees = User::where('company_id', $company->id)
-            ->where('requiere_asistencia', 1)
-            ->orderBy('name')
-            ->get(['id', 'name', 'numero_empleado']);
+        $pendingExceptionsCount = AttendanceException::where('company_id', $company->id)
+            ->where('estatus', 'pendiente')
+            ->count();
+
+        return view('agents::asistencias.index', [
+            'company' => $company,
+            'rows' => $report['rows'],
+            'kpis' => $report['kpis'],
+            'employees' => $employees,
+            'pendingExceptionsCount' => $pendingExceptionsCount,
+            'filters' => [
+                'fecha_inicio' => $startDate->toDateString(),
+                'fecha_fin' => $endDate->toDateString(),
+                'user_id' => $filterUserId,
+                'estatus' => $filterStatus,
+            ],
+        ]);
+    }
+
+    /**
+     * Página 2: Permisos, Vacaciones, Festivos e Incapacidades (Owner/Admin y Staff con permiso 'permisos').
+     */
+    public function exceptionsIndex()
+    {
+        $company = $this->authorizePermisos();
+        $isOwner = $this->isOwnerOrAdmin();
+        $employees = $this->scheduleService->getChecadorEmployees($company);
 
         $exceptions = AttendanceException::with(['user:id,name', 'autorizadoPor:id,name'])
             ->where('company_id', $company->id)
@@ -754,23 +774,15 @@ class AttendanceController extends Controller
 
         $pendingExceptionsCount = $exceptions->where('estatus', 'pendiente')->count();
 
-        return view('agents::asistencias.index', [
+        return view('agents::asistencias.excepciones', [
             'company' => $company,
-            'rows' => $report['rows'],
-            'kpis' => $report['kpis'],
+            'isOwner' => $isOwner,
             'employees' => $employees,
             'exceptions' => $exceptions,
             'pendingExceptionsCount' => $pendingExceptionsCount,
             'tiposExcepcion' => AttendanceException::TIPOS,
             'estatusExcepcion' => AttendanceException::ESTATUS,
             'turnosExcepcion' => AttendanceException::TURNOS,
-            'activeTab' => $request->input('tab', 'monitor') === 'excepciones' ? 'excepciones' : 'monitor',
-            'filters' => [
-                'fecha_inicio' => $startDate->toDateString(),
-                'fecha_fin' => $endDate->toDateString(),
-                'user_id' => $filterUserId,
-                'estatus' => $filterStatus,
-            ],
         ]);
     }
 
@@ -782,7 +794,6 @@ class AttendanceController extends Controller
         $log->delete();
 
         $query = array_filter([
-            'tab' => 'monitor',
             'fecha_inicio' => $request->input('fecha_inicio'),
             'fecha_fin' => $request->input('fecha_fin'),
             'user_id' => $request->input('user_id'),
@@ -812,7 +823,8 @@ class AttendanceController extends Controller
 
     public function storeException(Request $request): RedirectResponse
     {
-        $company = $this->authorizeChecador(true);
+        $company = $this->authorizePermisos();
+        $isOwner = $this->isOwnerOrAdmin();
         $now = $this->companyNow($company);
 
         $request->validate([
@@ -822,8 +834,10 @@ class AttendanceController extends Controller
             'fecha_inicio' => 'required|date',
             'fecha_fin' => 'required|date|after_or_equal:fecha_inicio',
             'motivo' => 'nullable|string|max:255',
+            'pin' => 'nullable|digits_between:4,6',
         ], [
             'fecha_fin.after_or_equal' => 'La fecha final debe ser igual o posterior a la fecha inicial.',
+            'pin.digits_between' => 'El NIP debe tener entre 4 y 6 dígitos numéricos.',
         ]);
 
         $tipo = (string) $request->input('tipo');
@@ -832,35 +846,81 @@ class AttendanceController extends Controller
 
         if ($tipo !== 'festivo' && ! $userId) {
             return redirect()
-                ->route('asistencias.index', ['tab' => 'excepciones'])
+                ->route('asistencias.excepciones.index')
                 ->withErrors(['user_id' => 'Selecciona un empleado para registrar '.$tipo.'.'])
-                ->withInput();
+                ->withInput($request->except('pin'));
         }
 
-        if ($userId) {
-            $exists = User::where('company_id', $company->id)->where('id', $userId)->exists();
-            if (! $exists) {
+        $finalUserId = ($tipo === 'festivo' && ! $userId) ? null : $userId;
+
+        if ($finalUserId !== null) {
+            $targetUser = User::find($finalUserId);
+            if (! $targetUser || ! $this->scheduleService->userBelongsToCompany($company, $targetUser)) {
                 abort(403, 'Empleado no pertenece a esta compañía.');
             }
+
+            if (! $isOwner) {
+                $pin = trim((string) $request->input('pin', ''));
+                if ($pin === '') {
+                    return redirect()
+                        ->route('asistencias.excepciones.index')
+                        ->withErrors(['pin' => 'Ingresa el NIP del colaborador seleccionado para confirmar la solicitud.'])
+                        ->withInput($request->except('pin'));
+                }
+
+                [, $pinError] = $this->validateEmployeeAndPin($company, $finalUserId, $pin);
+                if ($pinError) {
+                    return redirect()
+                        ->route('asistencias.excepciones.index')
+                        ->withErrors(['pin' => $pinError])
+                        ->withInput($request->except('pin'));
+                }
+            }
+        }
+
+        // Bloquear si aplica a doctor(es) con citas activas (no canceladas) en esas fechas/turnos
+        $conflicts = $this->blockService->getAffectedAppointments(
+            $company->id,
+            (string) $request->input('fecha_inicio'),
+            (string) $request->input('fecha_fin'),
+            $finalUserId,
+            $turno,
+            true
+        );
+
+        if ($conflicts->isNotEmpty()) {
+            $total = $conflicts->count();
+            $header = "No se puede registrar porque hay {$total} ".($total === 1 ? 'cita activa asignada' : 'citas activas asignadas').' en esas fechas. Cancélalas o reagéndalas primero:';
+
+            return redirect()
+                ->route('asistencias.excepciones.index')
+                ->withErrors($this->blockService->buildConflictErrorLines($conflicts, $header))
+                ->withInput($request->except('pin'));
         }
 
         AttendanceException::create([
             'company_id' => $company->id,
-            'user_id' => $tipo === 'festivo' && ! $userId ? null : $userId,
+            'user_id' => $finalUserId,
             'tipo' => $tipo,
             'turno' => $turno,
             'fecha_inicio' => $request->input('fecha_inicio'),
             'fecha_fin' => $request->input('fecha_fin'),
             'motivo' => trim(strip_tags((string) $request->input('motivo', ''))) ?: null,
-            'estatus' => 'autorizada',
-            'autorizado_por' => auth()->id(),
-            'autorizado_at' => $now,
+            'estatus' => $isOwner ? 'autorizada' : 'pendiente',
+            'afecta_citas' => true,
+            'bloquea_vacunas' => true,
+            'autorizado_por' => $isOwner ? auth()->id() : null,
+            'autorizado_at' => $isOwner ? $now : null,
             'created_by_user_id' => auth()->id(),
         ]);
 
+        $msg = $isOwner
+            ? 'Excepción registrada y autorizada automáticamente.'
+            : 'Solicitud registrada correctamente. Queda pendiente de autorización por el administrador.';
+
         return redirect()
-            ->route('asistencias.index', ['tab' => 'excepciones'])
-            ->withStatus('Excepción registrada y autorizada automáticamente.');
+            ->route('asistencias.excepciones.index')
+            ->withStatus($msg);
     }
 
     public function changeExceptionStatus(Request $request, int $id): RedirectResponse
@@ -876,6 +936,27 @@ class AttendanceController extends Controller
         $exc = AttendanceException::where('company_id', $company->id)->findOrFail($id);
         $newStatus = (string) $request->input('estatus');
         $comentario = trim(strip_tags((string) $request->input('comentario_owner', '')));
+
+        // Antes de autorizar, verificar que no existan citas activas agendadas en ese periodo
+        if ($newStatus === 'autorizada' && $exc->afecta_citas) {
+            $conflicts = $this->blockService->getAffectedAppointments(
+                $company->id,
+                $exc->fecha_inicio->toDateString(),
+                $exc->fecha_fin->toDateString(),
+                $exc->user_id,
+                $exc->turno,
+                (bool) $exc->bloquea_vacunas
+            );
+
+            if ($conflicts->isNotEmpty()) {
+                $total = $conflicts->count();
+                $header = "No se puede autorizar porque hay {$total} ".($total === 1 ? 'cita activa asignada' : 'citas activas asignadas').' en esas fechas. Cancélalas o reagéndalas primero:';
+
+                return redirect()
+                    ->route('asistencias.excepciones.index')
+                    ->withErrors($this->blockService->buildConflictErrorLines($conflicts, $header));
+            }
+        }
 
         $exc->estatus = $newStatus;
         if ($request->has('comentario_owner')) {
@@ -895,19 +976,25 @@ class AttendanceController extends Controller
         $label = AttendanceException::ESTATUS[$newStatus] ?? $newStatus;
 
         return redirect()
-            ->route('asistencias.index', ['tab' => 'excepciones'])
+            ->route('asistencias.excepciones.index')
             ->withStatus('Solicitud actualizada a: '.$label.'.');
     }
 
     public function destroyException(int $id): RedirectResponse
     {
-        $company = $this->authorizeChecador(true);
+        $company = $this->authorizePermisos();
+        $isOwner = $this->isOwnerOrAdmin();
 
         $exc = AttendanceException::where('company_id', $company->id)->findOrFail($id);
+
+        if (! $isOwner && $exc->estatus !== 'pendiente') {
+            abort(403, 'Solo puedes eliminar solicitudes que aún están pendientes.');
+        }
+
         $exc->delete();
 
         return redirect()
-            ->route('asistencias.index', ['tab' => 'excepciones'])
+            ->route('asistencias.excepciones.index')
             ->withStatus('Excepción eliminada correctamente.');
     }
 
@@ -916,14 +1003,10 @@ class AttendanceController extends Controller
         $company = $this->authorizeChecador(false);
         $now = $this->companyNow($company);
 
-        $employees = User::where('company_id', $company->id)
-            ->where('requiere_asistencia', 1)
-            ->orderBy('name')
-            ->get(['id', 'name', 'numero_empleado', 'checador_pin']);
-
+        $employees = $this->scheduleService->getChecadorEmployees($company);
         $todayLogs = $this->buildTodayFeed($company, $now->toDateString());
-        $employeeSchedules = $this->buildEmployeeSchedulesMap(
-            $company,
+        $employeeSchedules = $this->scheduleService->buildKioscoSchedulesMap(
+            $company->id,
             $employees->pluck('id')->all(),
             $now->dayOfWeek
         );
@@ -939,7 +1022,7 @@ class AttendanceController extends Controller
             'serverNowIso' => $now->toIso8601String(),
             'serverDateFormatted' => $now->locale('es')->translatedFormat('l, d \d\e F \d\e Y'),
             'settings' => $company->getChecadorSettings(),
-            'canOpenMonitor' => auth()->user()->hasRole('owner') || auth()->user()->hasRole('admin'),
+            'canOpenMonitor' => $this->isOwnerOrAdmin(),
         ]);
     }
 
@@ -972,6 +1055,7 @@ class AttendanceController extends Controller
     public function storeKioscoRequest(Request $request): JsonResponse
     {
         $company = $this->authorizeChecador(false);
+        $now = $this->companyNow($company);
 
         $request->validate([
             'user_id' => 'required|integer',
@@ -998,7 +1082,6 @@ class AttendanceController extends Controller
         $fechaFin = (string) $request->input('fecha_fin');
         $turno = $request->filled('turno') ? (int) $request->input('turno') : null;
 
-        // Permitir Turno 1 y Turno 2 separados en la misma fecha; bloquear mismo turno o contra Todo el día
         $overlap = AttendanceException::where('company_id', $company->id)
             ->where('user_id', $employee->id)
             ->whereIn('estatus', ['pendiente', 'autorizada'])
@@ -1020,6 +1103,28 @@ class AttendanceController extends Controller
             ], 422);
         }
 
+        $conflicts = $this->blockService->getAffectedAppointments(
+            $company->id,
+            $fechaIni,
+            $fechaFin,
+            $employee->id,
+            $turno,
+            true
+        );
+
+        if ($conflicts->isNotEmpty()) {
+            $total = $conflicts->count();
+            $detalle = $conflicts->take(5)->pluck('resumen')->implode(' | ');
+            $extra = $total > 5 ? ' (+'.($total - 5).' más)' : '';
+
+            return response()->json([
+                'status' => false,
+                'message' => "No se puede registrar porque tienes {$total} ".($total === 1 ? 'cita activa asignada' : 'citas activas asignadas').". Cancélala(s) o reagéndala(s) primero: {$detalle}{$extra}",
+            ], 422);
+        }
+
+        $autoApprove = ! $employee->requiresPermissionApproval();
+
         AttendanceException::create([
             'company_id' => $company->id,
             'user_id' => $employee->id,
@@ -1028,12 +1133,23 @@ class AttendanceController extends Controller
             'fecha_inicio' => $fechaIni,
             'fecha_fin' => $fechaFin,
             'motivo' => trim(strip_tags((string) $request->input('motivo'))),
-            'estatus' => 'pendiente',
+            'estatus' => $autoApprove ? 'autorizada' : 'pendiente',
+            'afecta_citas' => true,
+            'bloquea_vacunas' => true,
+            'autorizado_por' => $autoApprove ? $employee->id : null,
+            'autorizado_at' => $autoApprove ? $now : null,
             'created_by_user_id' => $employee->id,
         ]);
 
         $tipoLabel = AttendanceException::TIPOS_EMPLEADO[$request->input('tipo')] ?? $request->input('tipo');
         $turnoTxt = $turno ? ' (Solo Turno '.$turno.')' : ' (Todo el día)';
+
+        if ($autoApprove) {
+            return response()->json([
+                'status' => true,
+                'message' => 'Registro de '.$tipoLabel.$turnoTxt.' aplicado y autorizado automáticamente.',
+            ]);
+        }
 
         return response()->json([
             'status' => true,
@@ -1144,21 +1260,20 @@ class AttendanceController extends Controller
 
     private function validateEmployeeAndPin(Company $company, int $userId, string $pin): array
     {
-        $employee = User::where('company_id', $company->id)
-            ->where('id', $userId)
+        $employee = User::where('id', $userId)
             ->where('requiere_asistencia', 1)
             ->first();
 
-        if (! $employee) {
+        if (! $employee || ! $this->scheduleService->userBelongsToCompany($company, $employee)) {
             return [null, 'Empleado no válido o no habilitado para checar asistencia.'];
         }
 
         if (empty($employee->checador_pin)) {
-            return [null, 'Este empleado aún no tiene un PIN configurado. Pide al administrador asignarlo en Agentes.'];
+            return [null, 'Este colaborador aún no tiene un NIP/PIN configurado. Pide al administrador asignarlo en Agentes o Doctores.'];
         }
 
         if (! Hash::check($pin, $employee->checador_pin)) {
-            return [null, 'PIN incorrecto. Verifica e intenta nuevamente.'];
+            return [null, 'NIP incorrecto para el colaborador seleccionado. Verifica e intenta nuevamente.'];
         }
 
         return [$employee, null];
@@ -1190,13 +1305,8 @@ class AttendanceController extends Controller
             ->first();
 
         if ($todayOpen && $todayOpen->hora_salida_prog) {
-            $nextSchedule = AgentHorario::where('company_id', $company->id)
-                ->where('user_id', $employee->id)
-                ->where('dia_semana', $now->dayOfWeek)
-                ->where('activo', 1)
-                ->where('turno', '>', $todayOpen->turno)
-                ->orderBy('turno')
-                ->first();
+            $daySchedules = $this->scheduleService->getDaySchedulesForUser($company->id, $employee->id, $now->dayOfWeek);
+            $nextSchedule = $daySchedules->first(fn ($h) => (int) $h->turno > (int) $todayOpen->turno);
 
             if ($nextSchedule) {
                 $t2Start = Carbon::parse($today.' '.$nextSchedule->hora_inicio, $now->timezone);
@@ -1368,12 +1478,8 @@ class AttendanceController extends Controller
             ]);
         }
 
-        $schedules = AgentHorario::where('company_id', $company->id)
-            ->where('user_id', $employee->id)
-            ->where('dia_semana', $now->dayOfWeek)
-            ->where('activo', 1)
-            ->orderBy('turno')
-            ->get();
+        // Horarios unificados del colaborador (doctor_horarios o agent_horarios)
+        $schedules = $this->scheduleService->getDaySchedulesForUser($company->id, $employee->id, $now->dayOfWeek);
 
         if ($schedules->isEmpty()) {
             return response()->json([
@@ -1452,7 +1558,6 @@ class AttendanceController extends Controller
             ]);
         }
 
-        // Revisar excepción solo si aplica a todo el día o al turno específico que está por firmar
         $exceptionToday = AttendanceException::where('company_id', $company->id)
             ->where('estatus', 'autorizada')
             ->whereDate('fecha_inicio', '<=', $today)

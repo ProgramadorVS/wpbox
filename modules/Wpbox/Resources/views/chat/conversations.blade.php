@@ -72,7 +72,9 @@
                     <div
                         v-if="(contact.display_name || contact.name) && (!contact.avatar)"
                         class="avatar avatar-content rounded-circle d-flex align-items-center justify-content-center font-weight-bold text-white"
-                        style="width: 44px; height: 44px; background: linear-gradient(135deg, #00a884, #0284c7); font-size: 1rem;"
+                        :style="contact.is_inactive_only
+                            ? 'width: 44px; height: 44px; background: linear-gradient(135deg, #dc2626, #ef4444); font-size: 1rem;'
+                            : 'width: 44px; height: 44px; background: linear-gradient(135deg, #00a884, #0284c7); font-size: 1rem;'"
                     >
                         @{{ (contact.display_name || contact.name)[0] }}
                     </div>
@@ -90,13 +92,22 @@
                 <!-- Contenido del contacto -->
                 <div style="flex: 1; min-width: 0;">
                     <div class="d-flex justify-content-between align-items-baseline mb-1">
-                        <h5
-                            class="mb-0 text-truncate font-weight-bold"
-                            style="font-size: 0.9rem; color: #111b21; max-width: 72%;"
-                            :title="contact.display_name || contact.name"
-                        >
-                            @{{ contact.display_name || contact.name }}
-                        </h5>
+                        <div class="d-flex align-items-center" style="min-width: 0; max-width: 74%; gap: 5px;">
+                            <h5
+                                class="mb-0 text-truncate font-weight-bold"
+                                style="font-size: 0.9rem; color: #111b21;"
+                                :title="contact.display_name || contact.name"
+                            >
+                                @{{ contact.display_name || contact.name }}
+                            </h5>
+                            <span
+                                v-if="contact.is_inactive_only"
+                                class="badge badge-danger flex-shrink-0"
+                                style="font-size: 0.6rem; font-weight: 800; padding: 2px 5px;"
+                            >
+                                INACTIVO
+                            </span>
+                        </div>
                         <span class="text-xs" style="color: #667781; white-space: nowrap; font-size: 0.72rem;">
                             @{{ contact._timeAgo }}
                         </span>

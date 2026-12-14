@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
+use Modules\Embedwhatsapp\Models\Whatsappwidget;
 use ZipArchive;
 
 class AppsController extends Controller
@@ -85,7 +86,36 @@ class AppsController extends Controller
         return $cleanId;
     }
 
-    public function companyApps(): View
+    private function loadCompanyWidget(Company $company): array
+    {
+        $record = Whatsappwidget::where('company_id', $company->id)->first();
+
+        if (! $record) {
+            return [
+                'logo' => '',
+                'phone_number' => (string) ($company->phone ?? ''),
+                'header_text' => (string) ($company->name ?: 'Nombre de tu empresa'),
+                'header_subtext' => 'En línea · Respuesta rápida',
+                'widget_text' => "Hola 👋\n¿En qué podemos ayudarte hoy?",
+                'button_text' => 'Chatear por WhatsApp',
+                'widget_type' => '1',
+                'input_field_placeholder' => 'Escribe tu mensaje...',
+                'button_color' => '#14c656',
+                'header_color' => '#006654',
+                'url' => null,
+            ];
+        }
+
+        $id = $record->getAttributes()['id'];
+        $imageLink = $record->getImageLinkAttribute();
+        $data = $record->toArray();
+        $data['logo'] = $imageLink;
+        $data['url'] = rtrim((string) config('app.url'), '/').'/popup/whatsapp?id='.$id;
+
+        return $data;
+    }
+
+    public function companyApps(Request $request): View
     {
         $company = $this->getCompany();
 
@@ -132,9 +162,13 @@ class AppsController extends Controller
             }
         }
 
+        $activeTab = (string) $request->query('tab', 'company_info');
+
         return view('apps.company', [
             'company' => $company,
             'separators' => $separators,
+            'widget' => $this->loadCompanyWidget($company),
+            'activeTab' => $activeTab,
         ]);
     }
 
@@ -207,15 +241,13 @@ class AppsController extends Controller
     {
         $this->adminOnly();
 
-        // 1. Get all available apps
         $appsLink = 'https://gist.githubusercontent.com/dimovdaniel/b1621923f8bb30327a6a53a7d6562216/raw/apps.json';
 
         $installed = [];
         foreach (Module::all() as $key => $module) {
             array_push($installed, $module->alias);
         }
-        $installedAsString = implode(',', $installed);
-        // Code
+
         $response = (new \GuzzleHttp\Client())->get($appsLink);
 
         $rawApps = [];
@@ -223,7 +255,6 @@ class AppsController extends Controller
             $rawApps = json_decode($response->getBody());
         }
 
-        // 2. Merge info
         foreach ($rawApps as $key => &$app) {
             $app->installed = Module::has($app->alias);
 
@@ -234,7 +265,6 @@ class AppsController extends Controller
                     $app->version = '1.0';
                 }
 
-                // Check if app needs update
                 if ($app->latestVersion) {
                     $app->updateAvailable = $app->latestVersion != $app->version.'';
                 } else {
@@ -246,7 +276,6 @@ class AppsController extends Controller
             }
         }
 
-        // Filter apps by type
         $apps = [];
         $newRawApps = unserialize(serialize($rawApps));
         foreach ($newRawApps as $key => $app) {
@@ -264,7 +293,6 @@ class AppsController extends Controller
                 array_push($apps, $app);
             }
 
-            // remove
             if ($alreadyAdded && isset($app->rulenot) && $app->rulenot) {
                 $alreadyRemoved = false;
                 $rulesNot = explode(',', $app->rulenot);
@@ -277,13 +305,12 @@ class AppsController extends Controller
             }
         }
 
-        // 3. Return view
         return view('apps.index', compact('apps'));
     }
 
     public function remove($alias): RedirectResponse
     {
-        if (! auth()->user()->hasRole('admin') || strlen($alias) < 2 || (config('settings.is_demo') || config('settings.is_demo'))) {
+        if (! auth()->user()->hasRole('admin') || strlen($alias) < 2 || config('settings.is_demo')) {
             abort(404);
         }
         $destination = Module::get($alias)->getPath();
@@ -300,12 +327,8 @@ class AppsController extends Controller
     {
         $this->adminOnly();
         if ($request->has('file_url')) {
-            // Get the file content from URL
             $fileContent = file_get_contents($request->file_url);
-
-            // Store the file content to storage/app/appupload
             $fullPath = storage_path('app/appupload/'.basename($request->file_url));
-
             file_put_contents($fullPath, $fileContent);
         } else {
             $path = $request->appupload->storeAs('appupload', $request->appupload->getClientOriginalName());
@@ -315,11 +338,9 @@ class AppsController extends Controller
         $zip = new ZipArchive;
 
         if ($zip->open($fullPath)) {
-            // Modules folder - for plugins
             $destination = public_path('../modules');
             $message = __('App is installed');
 
-            // If it is language pack
             if (strpos($fullPath, '_lang') !== false) {
                 $destination = public_path('../resources/lang');
                 $message = __('Language pack is installed');
@@ -328,10 +349,7 @@ class AppsController extends Controller
                 $message = __('Update is installed. Please go to settings.');
             }
 
-            // Extract file
             $zip->extractTo($destination);
-
-            // Close ZipArchive
             $zip->close();
 
             return redirect()->route('admin.apps.index')->withStatus($message);

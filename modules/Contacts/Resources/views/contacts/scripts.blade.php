@@ -470,6 +470,47 @@ $(document).ready(function() {
         });
     });
 
+    $('#inactivate-selected').click(function(e) {
+        e.preventDefault();
+        var selectedIds = getSelectedIds();
+        if (selectedIds.length === 0) return;
+
+        Swal.fire({
+            title: '¿Inactivar contactos seleccionados?',
+            text: 'Se marcarán como inactivos (' + selectedIds.length + '). Ya no aparecerán en citas ni nuevas campañas, pero conservarán intactos sus reportes, mensajes y citas pasadas.',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#f59e0b',
+            cancelButtonColor: '#64748b',
+            confirmButtonText: 'Sí, inactivar',
+            cancelButtonText: 'Cancelar'
+        }).then(function(result) {
+            if (result.isConfirmed) {
+                $.ajax({
+                    url: '/contacts/contacts/bulkinactivate/' + selectedIds.join(','),
+                    type: 'GET',
+                    success: function(res) {
+                        Swal.fire({
+                            icon: 'success',
+                            title: 'Contactos inactivados',
+                            text: res.message,
+                            timer: 1800,
+                            showConfirmButton: false
+                        }).then(function() {
+                            location.reload();
+                        });
+                    },
+                    error: function(xhr) {
+                        var msg = (xhr.responseJSON && xhr.responseJSON.message)
+                            ? xhr.responseJSON.message
+                            : 'No se pudieron inactivar los contactos seleccionados.';
+                        Swal.fire('Error', msg, 'error');
+                    }
+                });
+            }
+        });
+    });
+
     $('#delete-selected').click(function(e) {
         e.preventDefault();
         var selectedIds = getSelectedIds();

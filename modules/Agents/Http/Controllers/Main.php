@@ -5,6 +5,7 @@ namespace Modules\Agents\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Models\AgentHorario;
 use App\Models\User;
+use App\Services\AttendanceScheduleService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -48,7 +49,7 @@ class Main extends Controller
         }
 
         if (! $company || ! $company->hasChecadorEnabled()) {
-            unset($menus['checador']);
+            unset($menus['permisos']);
         }
 
         return $menus;
@@ -71,17 +72,33 @@ class Main extends Controller
         $fields[] = ['name' => 'Menús Permitidos'];
 
         $checadorEnabled = $this->isChecadorEnabled();
+        $company = $this->getCompany();
 
-        $query = $this->getCompany()->staff()->orderBy('name');
+        $query = $company->staff()
+            ->where('can_login', 1)
+            ->orderBy('name');
+
         if ($checadorEnabled) {
             $query->withCount(['horarios as horarios_activos_count' => fn ($q) => $q->where('activo', 1)]);
+        }
+
+        $items = $query->paginate(config('settings.paginate'));
+
+        // Si algún agente está vinculado a un doctor con horario unificado, reflejar su conteo real de turnos
+        if ($checadorEnabled) {
+            $scheduleService = app(AttendanceScheduleService::class);
+            foreach ($items as $agent) {
+                if ($scheduleService->usesDoctorSchedule($company->id, $agent->id)) {
+                    $agent->horarios_activos_count = $scheduleService->countActiveShiftsForUser($company->id, $agent->id);
+                }
+            }
         }
 
         return view($this->view_path.'index', ['setup' => [
             'title' => 'Gestión de Agentes',
             'action_link' => route($this->webroute_path.'create'),
             'action_name' => '+ Nuevo Agente',
-            'items' => $query->paginate(config('settings.paginate')),
+            'items' => $items,
             'item_names' => $this->titlePlural,
             'webroute_path' => $this->webroute_path,
             'fields' => $fields,
@@ -141,6 +158,8 @@ class Main extends Controller
             'password' => Hash::make($request->password),
             'api_token' => Str::random(80),
             'company_id' => $this->getCompany()->id,
+            'can_login' => true,
+            'requiere_aprobacion_permisos' => true,
             'allowed_menus' => array_values(array_unique($request->input('allowed_menus', []))),
         ];
 
@@ -168,7 +187,7 @@ class Main extends Controller
 
         $agent = User::findOrFail($id);
 
-        if ((int) $agent->company_id !== (int) $this->getCompany()->id) {
+        if ((int) $agent->company_id !== (int) $this->getCompany()->id || ! $agent->can_login) {
             abort(403, 'Unauthorized action.');
         }
 
@@ -287,26 +306,12 @@ class Main extends Controller
         $company = $this->getCompany();
         $agent = User::where('company_id', $company->id)->findOrFail($id);
 
-        $rows = AgentHorario::where('company_id', $company->id)
-            ->where('user_id', $agent->id)
-            ->where('activo', 1)
-            ->orderBy('dia_semana')
-            ->orderBy('turno')
-            ->get()
-            ->groupBy('dia_semana');
-
-        $diasOrden = [
-            1 => 'Lunes',
-            2 => 'Martes',
-            3 => 'Miércoles',
-            4 => 'Jueves',
-            5 => 'Viernes',
-            6 => 'Sábado',
-            0 => 'Domingo',
-        ];
+        $scheduleService = app(AttendanceScheduleService::class);
+        $usesDoctor = $scheduleService->usesDoctorSchedule($company->id, $agent->id);
+        $rows = $scheduleService->getSchedulesByUserAndDay($company->id, [$agent->id])->get($agent->id, collect());
 
         $horarios = [];
-        foreach ($diasOrden as $diaNum => $diaNombre) {
+        foreach (AttendanceScheduleService::DIAS_ORDEN as $diaNum => $diaNombre) {
             $dayRows = $rows->get($diaNum, collect());
             $t1 = $dayRows->firstWhere('turno', 1);
             $t2 = $dayRows->firstWhere('turno', 2);
@@ -325,6 +330,7 @@ class Main extends Controller
 
         return response()->json([
             'status' => true,
+            'uses_doctor_schedule' => $usesDoctor,
             'agent' => [
                 'id' => $agent->id,
                 'name' => $agent->name,
@@ -343,6 +349,14 @@ class Main extends Controller
 
         $company = $this->getCompany();
         $agent = User::where('company_id', $company->id)->findOrFail($id);
+
+        $scheduleService = app(AttendanceScheduleService::class);
+        if ($scheduleService->usesDoctorSchedule($company->id, $agent->id)) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Este colaborador usa sus horarios del módulo de Doctores. Edítalos ahí o desactiva la opción "Usar horarios de atención" en Doctores.',
+            ], 422);
+        }
 
         $diasInput = $request->input('horarios', []);
         if (! is_array($diasInput)) {

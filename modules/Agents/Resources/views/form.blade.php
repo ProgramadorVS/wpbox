@@ -54,14 +54,17 @@
     /* Tarjetas seleccionables para Menús Permitidos */
     .agf-menus-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+        grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
         gap: 10px;
+        align-items: stretch;
     }
 
     .agf-menu-card {
         position: relative;
         margin: 0;
         cursor: pointer;
+        display: flex;
+        height: 100%;
     }
 
     .agf-menu-card input[type="checkbox"] {
@@ -75,14 +78,26 @@
         align-items: center;
         justify-content: space-between;
         gap: 8px;
-        padding: 11px 13px;
+        width: 100%;
+        height: 100%;
+        min-height: 46px;
+        padding: 10px 13px;
         border-radius: 11px;
         border: 1.5px solid #e2e8f0;
         background: #ffffff;
         color: #334155;
-        font-size: 0.84rem;
+        font-size: 0.83rem;
         font-weight: 700;
+        line-height: 1.2;
         transition: all 0.15s ease;
+    }
+
+    .agf-menu-card-label {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        min-width: 0;
+        white-space: nowrap;
     }
 
     .agf-menu-card-body .agf-check-dot {
@@ -203,6 +218,9 @@
             padding: 10px;
             font-size: 0.78rem;
         }
+        .agf-menu-card-label {
+            white-space: normal;
+        }
         .agf-footer {
             flex-direction: column-reverse;
             align-items: stretch;
@@ -231,6 +249,7 @@
         'citas' => 'bi-calendar-event',
         'campaigns' => 'bi-megaphone',
         'checador' => 'bi-clock-history',
+        'permisos' => 'bi-calendar-heart',
     ];
 @endphp
 
@@ -317,8 +336,8 @@
                             @checked(in_array($menuKey, $checkedMenus, true))
                         >
                         <div class="agf-menu-card-body">
-                            <span class="d-inline-flex align-items-center" style="gap: 7px;">
-                                <i class="bi {{ $menuIcons[$menuKey] ?? 'bi-app' }}"></i>
+                            <span class="agf-menu-card-label">
+                                <i class="bi {{ $menuIcons[$menuKey] ?? 'bi-app' }} flex-shrink-0"></i>
                                 <span>{{ $menuLabel }}</span>
                             </span>
                             <span class="agf-check-dot">

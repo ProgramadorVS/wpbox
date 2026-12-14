@@ -1,6 +1,6 @@
 {
     "alias": "embedwhatsapp",
-    "version": "1.1",
+    "version": "1.2",
     "description": "",
     "keywords": [],
     "active": 1,
@@ -11,14 +11,6 @@
     "aliases": {},
     "files": [],
     "requires": [],
-    "ownermenus":[
-        {
-            "name":"Web Widget",
-            "icon":"ni ni-world-2 text-green",
-            "route":"embedwhatsapp.edit",
-            "color":"#2dce89"
-        }
-    ],
-    "vendor_fields":[
-        ]
+    "ownermenus": [],
+    "vendor_fields": []
 }

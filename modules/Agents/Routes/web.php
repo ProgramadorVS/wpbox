@@ -29,10 +29,13 @@ Route::group([
         Route::post('/checador/mi-semana', 'AttendanceController@kioscoMyWeek')->name('asistencias.checador.mi_semana');
         Route::get('/checador/hoy', 'AttendanceController@todayFeed')->name('asistencias.checador.hoy');
 
-        // Monitor, Reporte Excel y Excepciones (solo Owner/Admin)
+        // Monitor y Reporte Excel (solo Owner/Admin)
         Route::get('/', 'AttendanceController@index')->name('asistencias.index');
         Route::get('/export', 'AttendanceController@exportExcel')->name('asistencias.export');
         Route::delete('/logs/{id}', 'AttendanceController@destroyLog')->name('asistencias.logs.destroy');
+
+        // Permisos, Vacaciones, Festivos e Incapacidades (Owner/Admin y Staff con permiso 'permisos')
+        Route::get('/excepciones', 'AttendanceController@exceptionsIndex')->name('asistencias.excepciones.index');
         Route::post('/excepciones', 'AttendanceController@storeException')->name('asistencias.excepciones.store');
         Route::post('/excepciones/{id}/estatus', 'AttendanceController@changeExceptionStatus')->name('asistencias.excepciones.estatus');
         Route::delete('/excepciones/{id}', 'AttendanceController@destroyException')->name('asistencias.excepciones.destroy');

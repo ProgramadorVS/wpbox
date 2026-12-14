@@ -44,6 +44,11 @@
                     "name": "Monitor y Reportes",
                     "icon": "ni ni-chart-bar-32 text-primary",
                     "route": "asistencias.index"
+                },
+                {
+                    "name": "Permisos y Vacaciones",
+                    "icon": "ni ni-calendar-grid-58 text-orange",
+                    "route": "asistencias.excepciones.index"
                 }
             ]
         }
@@ -55,6 +60,13 @@
             "name": "Reloj Checador",
             "icon": "ni ni-watch-time text-green",
             "route": "asistencias.kiosco"
+        },
+        {
+            "id": "permisosMenu",
+            "menu_key": "permisos",
+            "name": "Permisos y Vacaciones",
+            "icon": "ni ni-calendar-grid-58 text-orange",
+            "route": "asistencias.excepciones.index"
         }
     ]
 }

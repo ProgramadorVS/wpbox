@@ -31,6 +31,7 @@ class ChatController extends Controller
         'contacts.avatar',
         'contacts.expediente',
         'contacts.observaciones',
+        'contacts.borrado',
         'contacts.has_chat',
         'contacts.is_last_message_by_contact',
         'contacts.last_message',
@@ -197,7 +198,7 @@ class ChatController extends Controller
             ->all();
 
         $allSiblings = ! empty($allVariants)
-            ? Contact::select('id', 'name', 'phone', 'expediente', 'observaciones', 'last_reply_at', 'last_client_reply_at')
+            ? Contact::select('id', 'name', 'phone', 'expediente', 'observaciones', 'borrado', 'last_reply_at', 'last_client_reply_at')
                 ->whereIn('phone', $allVariants)
                 ->with(['groups:id,name,esauto'])
                 ->orderByDesc('last_reply_at')
@@ -227,20 +228,31 @@ class ChatController extends Controller
                 $siblings = $siblings->prepend($contact);
             }
 
-            $contact->display_name = $this->formatUnifiedDisplayName($siblings);
+            // Excluir inactivos (borrado = 1) de la homologación cuando exista al menos un contacto activo
+            $activeSiblings = $siblings
+                ->filter(fn ($s) => (int) ($s->borrado ?? 0) === 0)
+                ->values();
+
+            $isInactiveOnly = $activeSiblings->isEmpty();
+            $displaySiblings = $isInactiveOnly ? collect([$contact]) : $activeSiblings;
+
+            $contact->is_inactive_only = $isInactiveOnly;
+            $contact->display_name = $this->formatUnifiedDisplayName($displaySiblings);
+            // Mantener todos los IDs hermanos en linked_contact_ids para no perder historial ni eventos Pusher
             $contact->linked_contact_ids = $siblings->pluck('id')->map(fn ($id) => (int) $id)->values()->all();
-            $contact->linked_contacts = $siblings->map(fn ($s) => [
+            $contact->linked_contacts = $displaySiblings->map(fn ($s) => [
                 'id'            => (int) $s->id,
                 'name'          => mb_strtoupper(trim((string) $s->name), 'UTF-8'),
                 'expediente'    => $s->expediente ?? '',
                 'observaciones' => (string) ($s->observaciones ?? ''),
+                'borrado'       => (int) ($s->borrado ?? 0),
                 'groups'        => ($s->groups ?? collect([]))->map(fn ($g) => [
                     'id'     => (int) $g->id,
                     'name'   => $g->name,
                     'esauto' => (int) ($g->esauto ?? 0),
                 ])->values()->all(),
             ])->values()->all();
-            $contact->searchable_names = $siblings->pluck('name')->filter()->implode(' ');
+            $contact->searchable_names = $displaySiblings->pluck('name')->filter()->implode(' ');
 
             // Ventana de 24h unificada: el last_client_reply_at más reciente entre todos los hermanos
             $maxClientReply = $siblings->pluck('last_client_reply_at')->filter()->max();
@@ -248,8 +260,8 @@ class ChatController extends Controller
                 $contact->last_client_reply_at = $maxClientReply;
             }
 
-            // Unión de grupos sin duplicados + arreglo plano de IDs para filtrado O(1) en Vue
-            $mergedGroups = $siblings->flatMap(fn ($s) => $s->groups ?? collect([]))->unique('id')->values();
+            // Unión de grupos solo de los contactos visibles (activos, o el inactivo si es único)
+            $mergedGroups = $displaySiblings->flatMap(fn ($s) => $s->groups ?? collect([]))->unique('id')->values();
             $contact->setRelation('groups', $mergedGroups);
             $contact->group_ids = $mergedGroups->pluck('id')->map(fn ($id) => (int) $id)->values()->all();
 

@@ -11,13 +11,16 @@ class DoctorHorario extends Model
     protected $fillable = [
         'doctor_id',
         'dia_semana',
+        'turno',
         'hora_inicio',
         'hora_fin',
         'activo',
     ];
 
     protected $casts = [
+        'doctor_id' => 'integer',
         'dia_semana' => 'integer',
+        'turno' => 'integer',
         'activo' => 'boolean',
     ];
 

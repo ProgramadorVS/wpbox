@@ -19,7 +19,9 @@
                     <div
                         v-if="activeChat && (activeChat.display_name || activeChat.name) && (!activeChat.avatar)"
                         class="avatar avatar-content rounded-circle d-flex align-items-center justify-content-center text-white font-weight-bold"
-                        style="width: 42px; height: 42px; background: #00a884; font-size: 1rem;"
+                        :style="activeChat.is_inactive_only
+                            ? 'width: 42px; height: 42px; background: #dc2626; font-size: 1rem;'
+                            : 'width: 42px; height: 42px; background: #00a884; font-size: 1rem;'"
                     >
                         @{{ (activeChat.display_name || activeChat.name)[0] }}
                     </div>
@@ -37,6 +39,14 @@
                         <h5 class="mb-0 mr-2 font-weight-bold" style="color: #111b21; font-size: 0.98rem;">
                             @{{ activeChat.display_name || activeChat.name }}
                         </h5>
+                        <span
+                            v-if="activeChat && activeChat.is_inactive_only"
+                            class="badge badge-danger mr-2"
+                            style="font-size: 0.66rem; font-weight: 800; letter-spacing: 0.03em;"
+                            title="Este contacto está marcado como inactivo"
+                        >
+                            INACTIVO
+                        </span>
                         <span class="badge badge-pill mr-2" style="font-size: 0.68rem;" :class="(getReplyNotification(activeChat)).class">
                             @{{ (getReplyNotification(activeChat)).text }}
                         </span>

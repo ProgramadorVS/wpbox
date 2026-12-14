@@ -1081,11 +1081,15 @@
                     <a class="dropdown-item" href="#" id="remove-from-agent">{{ __('Borrar Agente') }}</a>
                 @endif
             @endif
+            <a class="dropdown-item" href="#" id="move-to-group">{{ __('Asignar Grupo') }}</a>
+            <a class="dropdown-item" href="#" id="remove-from-group">{{ __('Borrar Grupo') }}</a>
+            <div class="dropdown-divider"></div>
+            <a class="dropdown-item text-warning font-weight-bold" href="#" id="inactivate-selected">
+                <i class="bi bi-person-slash mr-1"></i> {{ __('Inactivar Selección') }}
+            </a>
             @if(!$syncExternal)
                 <a class="dropdown-item text-danger" href="#" id="delete-selected">{{ __('Borrar Selección') }}</a>
             @endif
-            <a class="dropdown-item" href="#" id="move-to-group">{{ __('Asignar Grupo') }}</a>
-            <a class="dropdown-item" href="#" id="remove-from-group">{{ __('Borrar Grupo') }}</a>
         </div>
     </div>
 </div>

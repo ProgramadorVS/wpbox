@@ -4,6 +4,8 @@ namespace App\Livewire\Appointments;
 
 use App\Models\DiaSinCita;
 use App\Models\Doctor;
+use App\Models\DoctorHorario;
+use App\Services\DoctorBlockService;
 use Carbon\Carbon;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -25,12 +27,23 @@ class DiasSinCita extends Component
     public $filtro_doctor_id = '';
     public $mostrar_pasados = false;
     public $companyLabels = [];
+    public array $citasConflicto = [];
 
     public function boot(): void
     {
         if (auth()->check() && ! auth()->user()->hasAgentMenuAccess('citas')) {
             abort(403);
         }
+    }
+
+    private function resolveCompanyId(): int
+    {
+        $companyId = auth()->user()?->resolveCompanyId();
+        if (! $companyId) {
+            abort(403, 'No se pudo determinar la compañía activa.');
+        }
+
+        return (int) $companyId;
     }
 
     public function mount()
@@ -51,32 +64,64 @@ class DiasSinCita extends Component
         }
     }
 
-    public function updatedTipoBloqueo($value)
+    private function syncSuggestedShiftHours(): void
     {
-        if ($value === 'manana') {
-            $this->hora_inicio = '10:00';
-            $this->hora_fin = '14:00';
-        } elseif ($value === 'tarde') {
-            $this->hora_inicio = '17:00';
-            $this->hora_fin = '20:00';
+        if (! in_array($this->tipo_bloqueo, ['manana', 'tarde'], true)) {
+            return;
         }
+
+        $turnoNum = $this->tipo_bloqueo === 'manana' ? 1 : 2;
+        $defaultIni = $turnoNum === 1 ? '10:00' : '17:00';
+        $defaultFin = $turnoNum === 1 ? '14:00' : '20:00';
+
+        if (! empty($this->doctor_id)) {
+            $shift = DoctorHorario::where('doctor_id', (int) $this->doctor_id)
+                ->where('turno', $turnoNum)
+                ->where('activo', 1)
+                ->orderByRaw('FIELD(dia_semana, 1, 2, 3, 4, 5, 6, 0)')
+                ->first();
+
+            if ($shift) {
+                $this->hora_inicio = substr((string) $shift->hora_inicio, 0, 5);
+                $this->hora_fin = substr((string) $shift->hora_fin, 0, 5);
+
+                return;
+            }
+        }
+
+        $this->hora_inicio = $defaultIni;
+        $this->hora_fin = $defaultFin;
+    }
+
+    public function updatedDoctorId($value): void
+    {
+        $this->citasConflicto = [];
+        $this->syncSuggestedShiftHours();
+    }
+
+    public function updatedTipoBloqueo($value): void
+    {
+        $this->citasConflicto = [];
+        $this->syncSuggestedShiftHours();
     }
 
     public function guardarDiasSinCita()
     {
+        $this->citasConflicto = [];
+
         $this->validate([
             'doctor_id' => 'required|exists:App\Models\Doctor,id',
             'fechas_seleccionadas' => 'required|string',
             'tipo_bloqueo' => 'required|in:todo_el_dia,manana,tarde,personalizado',
             'motivo' => 'nullable|string|max:255',
         ], [
-            'doctor_id.required' => 'Selecciona un ' . strtolower($this->companyLabels['singular'] ?? 'doctor') . '.',
+            'doctor_id.required' => 'Selecciona un '.strtolower($this->companyLabels['singular'] ?? 'doctor').'.',
             'fechas_seleccionadas.required' => 'Selecciona al menos una fecha en el calendario.',
         ]);
 
         $esTodoElDia = $this->tipo_bloqueo === 'todo_el_dia';
 
-        if (!$esTodoElDia) {
+        if (! $esTodoElDia) {
             $this->validate([
                 'hora_inicio' => 'required',
                 'hora_fin' => 'required|after:hora_inicio',
@@ -85,29 +130,83 @@ class DiasSinCita extends Component
             ]);
         }
 
-        $companyId = session('company_id') ?? (auth()->user()->company_id ?? 6);
-        $fechasArray = array_filter(array_map('trim', explode(',', $this->fechas_seleccionadas)));
+        $companyId = $this->resolveCompanyId();
+        $doctorId = (int) $this->doctor_id;
 
-        if (empty($fechasArray)) {
+        $doctorExists = Doctor::withoutGlobalScopes()
+            ->where('company_id', $companyId)
+            ->where('id', $doctorId)
+            ->exists();
+
+        if (! $doctorExists) {
+            abort(403, 'El responsable seleccionado no pertenece a esta compañía.');
+        }
+
+        $fechasRaw = array_filter(array_map('trim', explode(',', $this->fechas_seleccionadas)));
+        $fechasValidas = [];
+
+        foreach ($fechasRaw as $fechaStr) {
+            try {
+                $fechasValidas[] = Carbon::createFromFormat('Y-m-d', $fechaStr)->format('Y-m-d');
+            } catch (\Exception $e) {
+                continue;
+            }
+        }
+
+        $fechasValidas = array_values(array_unique($fechasValidas));
+
+        if (empty($fechasValidas)) {
             session()->flash('error', 'No se detectaron fechas válidas.');
+
+            return;
+        }
+
+        // Validación preventiva: bloquear si existe alguna cita activa (no cancelada) en las fechas/horarios elegidos
+        $blockService = app(DoctorBlockService::class);
+        $conflictos = collect();
+        $horaIni = $esTodoElDia ? null : substr((string) $this->hora_inicio, 0, 5);
+        $horaFin = $esTodoElDia ? null : substr((string) $this->hora_fin, 0, 5);
+
+        foreach ($fechasValidas as $fechaCarbon) {
+            $encontradas = $blockService->getAffectedAppointments(
+                $companyId,
+                $fechaCarbon,
+                $fechaCarbon,
+                null,
+                null,
+                (bool) $this->bloquea_vacunas,
+                $doctorId,
+                $horaIni,
+                $horaFin
+            );
+
+            if ($encontradas->isNotEmpty()) {
+                $conflictos = $conflictos->merge($encontradas);
+            }
+        }
+
+        if ($conflictos->isNotEmpty()) {
+            $this->citasConflicto = $conflictos->unique('id')->values()->all();
+            $total = count($this->citasConflicto);
+            session()->flash(
+                'error',
+                "No se puede registrar el día/horario sin cita porque hay {$total} ".($total === 1 ? 'cita activa asignada' : 'citas activas asignadas').'. Cancélalas o reagéndalas primero:'
+            );
+
             return;
         }
 
         $registrados = 0;
-        foreach ($fechasArray as $fechaStr) {
-            try {
-                $fechaCarbon = Carbon::createFromFormat('Y-m-d', $fechaStr)->format('Y-m-d');
-            } catch (\Exception $e) {
-                continue;
-            }
 
+        foreach ($fechasValidas as $fechaCarbon) {
             if ($esTodoElDia) {
                 DiaSinCita::updateOrCreate(
                     [
                         'company_id' => $companyId,
-                        'doctor_id' => $this->doctor_id,
+                        'doctor_id' => $doctorId,
                         'fecha' => $fechaCarbon,
                         'todo_el_dia' => 1,
+                        'attendance_exception_id' => null,
                     ],
                     [
                         'hora_inicio' => null,
@@ -120,7 +219,7 @@ class DiasSinCita extends Component
             } else {
                 DiaSinCita::create([
                     'company_id' => $companyId,
-                    'doctor_id' => $this->doctor_id,
+                    'doctor_id' => $doctorId,
                     'fecha' => $fechaCarbon,
                     'todo_el_dia' => 0,
                     'hora_inicio' => $this->hora_inicio,
@@ -136,6 +235,7 @@ class DiasSinCita extends Component
 
         $this->fechas_seleccionadas = '';
         $this->motivo = '';
+        $this->citasConflicto = [];
         $this->dispatch('limpiar-calendario');
 
         session()->flash('message', "Se registraron {$registrados} día(s)/bloqueo(s) sin cita correctamente.");
@@ -143,26 +243,38 @@ class DiasSinCita extends Component
 
     public function eliminar($id)
     {
-        $registro = DiaSinCita::find($id);
-        if ($registro) {
-            $registro->delete();
-            session()->flash('message', 'Día sin cita eliminado correctamente. El horario vuelve a estar disponible.');
+        $companyId = $this->resolveCompanyId();
+
+        $registro = DiaSinCita::where('company_id', $companyId)->find($id);
+        if (! $registro) {
+            session()->flash('error', 'No se encontró el bloqueo seleccionado.');
+
+            return;
         }
+
+        if (! empty($registro->attendance_exception_id)) {
+            session()->flash('error', 'Este bloqueo proviene de Asistencias (Día Festivo o Permiso). Debe administrarse desde Permisos y Vacaciones.');
+
+            return;
+        }
+
+        $registro->delete();
+        session()->flash('message', 'Día sin cita eliminado correctamente. El horario vuelve a estar disponible.');
     }
 
     public function render()
     {
-        $companyId = session('company_id') ?? (auth()->user()->company_id ?? 6);
+        $companyId = $this->resolveCompanyId();
         $doctores = Doctor::activos()->orderBy('name')->get();
 
         $query = DiaSinCita::with('doctor')
             ->where('company_id', $companyId);
 
-        if (!empty($this->filtro_doctor_id)) {
+        if (! empty($this->filtro_doctor_id)) {
             $query->where('doctor_id', $this->filtro_doctor_id);
         }
 
-        if (!$this->mostrar_pasados) {
+        if (! $this->mostrar_pasados) {
             $query->whereDate('fecha', '>=', now()->toDateString());
         }
 

@@ -28,6 +28,7 @@ Route::group([
         Route::put('contacts/{contact}', 'Main@update')->name('contacts.update');
         Route::get('contacts/del/{contact}', 'Main@destroy')->name('contacts.delete');
         Route::get('contacts/bulkremove/{contacts}', 'Main@bulkremove')->name('contacts.bulkremove');
+        Route::get('contacts/bulkinactivate/{contacts}', 'Main@bulkinactivate')->name('contacts.bulkinactivate');
         Route::get('contacts/assigntogroup/{contacts}', 'Main@assigntogroup')->name('contacts.assigntogroup');
         Route::get('contacts/assigntoagent/{contacts}', 'Main@assigntoagent')->name('contacts.assigntoagent');
         Route::get('contacts/removeagent/{contacts}', 'Main@removeagent')->name('contacts.removeagent');

@@ -54,8 +54,15 @@
             }
 
             .swal2-container {
-                z-index: 10090 !important;
+                z-index: 999999 !important;
             }
+
+/* Corregir padding derecho de Argon en pestañas verticales */
+            .nav-pills.flex-column .nav-item {
+                padding-right: 0 !important;
+                width: 100%;
+            }
+
 
             /* para los margenes de los lados del card */
             .main-content .container-fluid {
@@ -537,7 +544,7 @@
                     display: none !important;
                 }
 
-/* Quitar el espacio gris muerto superior en pantallas sin .mapp-edge (sin afectar Dashboard) */
+                /* Quitar el espacio gris muerto superior en pantallas sin .mapp-edge (sin afectar Dashboard) */
                 body:not(.mapp-edge) .main-content .header:not(:has(.card-stats)) {
                     padding-top: 12px !important;
                     padding-bottom: 0 !important;
@@ -546,7 +553,6 @@
                 body:not(.mapp-edge) .main-content .header:not(:has(.card-stats)) ~ .container-fluid[class*="mt--"] {
                     margin-top: 0 !important;
                 }
-
             }
 
             /* Componente Acordeón Reutilizable estilo App Nativa (.mapp-acc) */
@@ -855,7 +861,13 @@
                     confirmButtonColor: '#00a884',
                     confirmButtonText: 'Aceptar',
                     allowOutsideClick: false,
-                    allowEscapeKey: false
+                    allowEscapeKey: false,
+                    didOpen: (popup) => {
+                        const container = popup.closest('.swal2-container');
+                        if (container) {
+                            container.style.setProperty('z-index', '999999', 'important');
+                        }
+                    }
                 });
             });
 
@@ -866,7 +878,13 @@
                     icon: type,
                     title: message,
                     showConfirmButton: true,
-                    timer: null
+                    timer: null,
+                    didOpen: (popup) => {
+                        const container = popup.closest('.swal2-container');
+                        if (container) {
+                            container.style.setProperty('z-index', '999999', 'important');
+                        }
+                    }
                 });
             });
 

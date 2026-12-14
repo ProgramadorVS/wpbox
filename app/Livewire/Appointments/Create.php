@@ -44,6 +44,11 @@ class Create extends Component
     public $selectedContact = null;
     public $doctorManejaVacunas = true;
 
+    // Aviso inline temporal al inactivar paciente Primera Vez
+    public string $inactivateFeedback = '';
+    public string $inactivateFeedbackType = 'success';
+    public int $inactivateFeedbackKey = 0;
+
     // Estado del Message Box de empalme
     public $confirmOverlap = false;
     public $overlapDetails = [];
@@ -52,6 +57,11 @@ class Create extends Component
     {
         $this->confirmOverlap = false;
         $this->overlapDetails = [];
+    }
+
+    public function clearInactivateFeedback(): void
+    {
+        $this->inactivateFeedback = '';
     }
 
     private function syncDoctorCapabilities(?int $doctorId = null): void
@@ -109,7 +119,6 @@ class Create extends Component
     #[On('setSlotDateTime')]
     public function setSlotDateTime($fecha = null, $hora = null, $tipocita = null, $doctor_id = null)
     {
-        // Limpiar estado previo por completo antes de abrir el modal
         $this->state['contact_id'] = '';
         $this->state['note'] = '';
         $this->state['status_id'] = 1;
@@ -117,6 +126,7 @@ class Create extends Component
         $this->contactResults = [];
         $this->showContactResults = false;
         $this->selectedContact = null;
+        $this->inactivateFeedback = '';
         $this->resetOverlapState();
         $this->resetErrorBag();
         $this->clearValidation();
@@ -142,7 +152,6 @@ class Create extends Component
             $this->recalcularHoraFin();
         }
 
-        // Abrir el modal en el cliente solo cuando el estado ya está 100% listo
         $this->dispatch('open-create-modal');
     }
 
@@ -187,6 +196,7 @@ class Create extends Component
         $this->contactResults = [];
         $this->showContactResults = false;
         $this->selectedContact = null;
+        $this->inactivateFeedback = '';
         $this->resetOverlapState();
         $this->resetErrorBag();
         $this->clearValidation();
@@ -265,6 +275,7 @@ class Create extends Component
     {
         $this->state['contact_id'] = '';
         $this->selectedContact = null;
+        $this->inactivateFeedback = '';
 
         $term = trim((string) $value);
         if (mb_strlen($term, 'UTF-8') < 2) {
@@ -286,8 +297,8 @@ class Create extends Component
                     $nameQ->where('name', 'like', '%'.$tok.'%');
                 }
             })
-            ->orWhere('phone', 'like', '%'.$term.'%')
-            ->orWhere('expediente', 'like', '%'.$term.'%');
+                ->orWhere('phone', 'like', '%'.$term.'%')
+                ->orWhere('expediente', 'like', '%'.$term.'%');
         });
 
         $this->contactResults = $query
@@ -314,11 +325,53 @@ class Create extends Component
         $this->contactSearch = $contact->name;
         $this->contactResults = [];
         $this->showContactResults = false;
+        $this->inactivateFeedback = '';
         $this->resetErrorBag(['state.datos', 'contact_id']);
 
         if ((int) ($contact->esprimeravez ?? 0) === 1 && ! str_contains(strtoupper((string) $this->state['note']), 'PRIMERA VEZ')) {
             $this->state['note'] = trim('PRIMERA VEZ '.$this->state['note']);
         }
+    }
+
+    public function inactivarContactoPrimeraVez(int $contactId): void
+    {
+        $companyId = auth()->user()?->resolveCompanyId();
+
+        $contact = Contact::where('id', $contactId)
+            ->where('borrado', 0)
+            ->when($companyId, fn ($q) => $q->where('company_id', $companyId))
+            ->first();
+
+        if (! $contact) {
+            return;
+        }
+
+        $esPrimeraVez = strtoupper(trim((string) $contact->expediente)) === 'PRIMERA VEZ'
+            || (int) ($contact->esprimeravez ?? 0) === 1;
+
+        if (! $esPrimeraVez) {
+            $this->inactivateFeedbackType = 'danger';
+            $this->inactivateFeedback = 'Solo se pueden inactivar desde aquí contactos de PRIMERA VEZ.';
+            $this->inactivateFeedbackKey++;
+
+            return;
+        }
+
+        $contact->borrado = 1;
+        $contact->save();
+
+        $this->contactResults = array_values(array_filter(
+            $this->contactResults,
+            fn ($item) => (int) ($item['id'] ?? 0) !== $contactId
+        ));
+
+        if ((int) ($this->state['contact_id'] ?? 0) === $contactId) {
+            $this->clearContact();
+        }
+
+        $this->inactivateFeedbackType = 'success';
+        $this->inactivateFeedback = 'Paciente inactivado correctamente.';
+        $this->inactivateFeedbackKey++;
     }
 
     public function clearContact()
@@ -384,7 +437,7 @@ class Create extends Component
             return;
         }
 
-        $companyId = session('company_id') ?? (auth()->user()->company_id ?? 6);
+        $companyId = auth()->user()?->resolveCompanyId();
         $doctorId = (int) $this->state['doctor_id'];
         $fechaCita = $this->state['fecha'];
         $doctor = Doctor::find($doctorId);
@@ -411,14 +464,9 @@ class Create extends Component
             }
         }
 
-        // 2. Validación de Días / Horarios Sin Cita
+        // 2. Validación de Días / Horarios Sin Cita (unificado con festivos y permisos autorizados)
         if ($tipoCitaSeleccionada > 1) {
-            $bloqueoVacuna = DiaSinCita::where('company_id', $companyId)
-                ->where('doctor_id', $doctorId)
-                ->whereDate('fecha', $fechaCita)
-                ->where('bloquea_vacunas', 1)
-                ->where('todo_el_dia', 1)
-                ->first();
+            $bloqueoVacuna = DiaSinCita::esVacunaBloqueada($doctorId, $fechaCita, $companyId);
 
             if ($bloqueoVacuna) {
                 $this->resetOverlapState();
