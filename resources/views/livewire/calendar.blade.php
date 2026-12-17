@@ -353,9 +353,9 @@
     </div>
 
     <!-- Botón flotante para actualizar -->
-    <button id="refreshButton" class="refresh-btn" title="Actualizar calendario">
-        <i class="fas fa-sync-alt"></i> Actualizar
-    </button>
+<button id="refreshButton" class="refresh-btn" title="Actualizar calendario">
+    <i class="bi bi-arrow-clockwise"></i> Actualizar
+</button>
 
     <!-- Modal para detalles de cita -->
     <div id="appointmentModal" class="modal2">

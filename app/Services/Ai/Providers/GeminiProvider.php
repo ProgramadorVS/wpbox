@@ -37,7 +37,8 @@ class GeminiProvider implements AiProviderInterface
         }
     }
 
-    public function generateTurn(AiTurnRequest $request): AiTurnResponse
+ 
+public function generateTurn(AiTurnRequest $request): AiTurnResponse
     {
         $apiKey = self::resolveApiKey($request->apiKey);
         if ($apiKey === '') {
@@ -47,8 +48,12 @@ class GeminiProvider implements AiProviderInterface
             );
         }
 
-        $model = trim($request->model) !== '' ? trim($request->model) : self::DEFAULT_MODEL;
-        $endpoint = self::BASE_URL.rawurlencode($model).':generateContent';
+        $primaryModel = trim($request->model) !== '' ? trim($request->model) : self::DEFAULT_MODEL;
+        $fallbackModels = array_values(array_unique(array_filter([
+            $primaryModel,
+            $primaryModel !== 'gemini-2.5-flash' ? 'gemini-2.5-flash' : null,
+            $primaryModel !== 'gemini-3.5-flash' ? 'gemini-3.5-flash' : null,
+        ])));
 
         $payload = [
             'system_instruction' => [
@@ -76,95 +81,131 @@ class GeminiProvider implements AiProviderInterface
             ];
         }
 
-        try {
-$response = Http::connectTimeout(10)
-    ->timeout(25)
-    ->withOptions([
-        'curl' => [
-            CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
-        ],
-    ])
-    ->retry(1, 500)
-    ->withHeaders([
-        'x-goog-api-key' => $apiKey,
-        'Content-Type' => 'application/json',
-    ])
-    ->post($endpoint, $payload);
-            if (! $response->successful()) {
-                $body = $response->json();
-                $errMsg = $body['error']['message'] ?? ('HTTP '.$response->status());
+        $lastError = 'No se pudo obtener respuesta de Gemini.';
 
-                Log::error('[GEMINI] Error en API generateContent', [
-                    'model' => $model,
-                    'status' => $response->status(),
-                    'error' => $errMsg,
-                ]);
+        foreach ($fallbackModels as $modelIndex => $model) {
+            $endpoint = self::BASE_URL.rawurlencode($model).':generateContent';
+            $delaysMs = [800, 1800, 3000];
 
-                return new AiTurnResponse(
-                    ok: false,
-                    errorMessage: 'Error Gemini API: '.$errMsg
-                );
-            }
+            for ($attempt = 0; $attempt <= count($delaysMs); $attempt++) {
+                try {
+                    $response = Http::connectTimeout(10)
+                        ->timeout(25)
+                        ->withOptions([
+                            'curl' => [
+                                CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
+                            ],
+                        ])
+                        ->withHeaders([
+                            'x-goog-api-key' => $apiKey,
+                            'Content-Type' => 'application/json',
+                        ])
+                        ->post($endpoint, $payload);
 
-            $json = $response->json() ?? [];
-            $candidate = $json['candidates'][0] ?? null;
+                    if ($response->successful()) {
+                        $json = $response->json() ?? [];
+                        $candidate = $json['candidates'][0] ?? null;
 
-            if (! is_array($candidate)) {
-                $blockReason = $json['promptFeedback']['blockReason'] ?? 'Sin candidatos en respuesta';
+                        if (! is_array($candidate)) {
+                            $blockReason = $json['promptFeedback']['blockReason'] ?? 'Sin candidatos en respuesta';
 
-                return new AiTurnResponse(
-                    ok: false,
-                    errorMessage: 'Gemini no devolvió respuesta válida ('.$blockReason.').'
-                );
-            }
+                            return new AiTurnResponse(
+                                ok: false,
+                                errorMessage: 'Gemini no devolvió respuesta válida ('.$blockReason.').'
+                            );
+                        }
 
-            $rawModelContent = $candidate['content'] ?? null;
-            $parts = is_array($rawModelContent['parts'] ?? null) ? $rawModelContent['parts'] : [];
+                        $rawModelContent = $candidate['content'] ?? null;
+                        $parts = is_array($rawModelContent['parts'] ?? null) ? $rawModelContent['parts'] : [];
 
-            $textChunks = [];
-            $toolCalls = [];
+                        $textChunks = [];
+                        $toolCalls = [];
 
-            foreach ($parts as $part) {
-                if (isset($part['text']) && is_string($part['text'])) {
-                    $textChunks[] = $part['text'];
-                }
+                        foreach ($parts as $part) {
+                            if (isset($part['text']) && is_string($part['text'])) {
+                                $textChunks[] = $part['text'];
+                            }
 
-                if (isset($part['functionCall']) && is_array($part['functionCall'])) {
-                    $fnName = (string) ($part['functionCall']['name'] ?? '');
-                    $fnArgs = $part['functionCall']['args'] ?? [];
-                    if ($fnName !== '') {
-                        $toolCalls[] = [
-                            'name' => $fnName,
-                            'args' => is_array($fnArgs) ? $fnArgs : [],
-                        ];
+                            if (isset($part['functionCall']) && is_array($part['functionCall'])) {
+                                $fnName = (string) ($part['functionCall']['name'] ?? '');
+                                $fnArgs = $part['functionCall']['args'] ?? [];
+                                if ($fnName !== '') {
+                                    $toolCalls[] = [
+                                        'name' => $fnName,
+                                        'args' => is_array($fnArgs) ? $fnArgs : [],
+                                    ];
+                                }
+                            }
+                        }
+
+                        $usage = $json['usageMetadata'] ?? [];
+
+                        if ($modelIndex > 0) {
+                            Log::warning('[GEMINI] Respuesta obtenida con modelo fallback', [
+                                'primary_model' => $primaryModel,
+                                'used_model' => $model,
+                            ]);
+                        }
+
+                        return new AiTurnResponse(
+                            ok: true,
+                            text: trim(implode("\n", $textChunks)),
+                            toolCalls: $toolCalls,
+                            rawModelContent: is_array($rawModelContent) ? $rawModelContent : null,
+                            promptTokens: (int) ($usage['promptTokenCount'] ?? 0),
+                            completionTokens: (int) ($usage['candidatesTokenCount'] ?? 0),
+                            totalTokens: (int) ($usage['totalTokenCount'] ?? 0),
+                            finishReason: isset($candidate['finishReason']) ? (string) $candidate['finishReason'] : null
+                        );
                     }
+
+                    $status = $response->status();
+                    $body = $response->json();
+                    $errMsg = $body['error']['message'] ?? ('HTTP '.$status);
+                    $lastError = 'Error Gemini API: '.$errMsg;
+
+                    // Reintentar solo en errores transitorios (429, 500, 502, 503, 504)
+                    $isTransient = in_array($status, [429, 500, 502, 503, 504], true);
+                    if ($isTransient && isset($delaysMs[$attempt])) {
+                        usleep($delaysMs[$attempt] * 1000);
+                        continue;
+                    }
+
+                    Log::error('[GEMINI] Error en API generateContent', [
+                        'model' => $model,
+                        'status' => $status,
+                        'error' => $errMsg,
+                    ]);
+
+                    // Si fue 503/429/5xx, pasar al siguiente modelo de fallback; si fue 400/401/403, abortar
+                    if (! $isTransient) {
+                        return new AiTurnResponse(ok: false, errorMessage: $lastError);
+                    }
+
+                    break;
+                } catch (\Throwable $e) {
+                    $lastError = 'Excepción de conexión con Gemini: '.$e->getMessage();
+                    if (isset($delaysMs[$attempt])) {
+                        usleep($delaysMs[$attempt] * 1000);
+                        continue;
+                    }
+
+                    Log::error('[GEMINI] Excepción llamando a Gemini API', [
+                        'model' => $model,
+                        'error' => $e->getMessage(),
+                    ]);
+                    break;
                 }
             }
-
-            $usage = $json['usageMetadata'] ?? [];
-
-            return new AiTurnResponse(
-                ok: true,
-                text: trim(implode("\n", $textChunks)),
-                toolCalls: $toolCalls,
-                rawModelContent: is_array($rawModelContent) ? $rawModelContent : null,
-                promptTokens: (int) ($usage['promptTokenCount'] ?? 0),
-                completionTokens: (int) ($usage['candidatesTokenCount'] ?? 0),
-                totalTokens: (int) ($usage['totalTokenCount'] ?? 0),
-                finishReason: isset($candidate['finishReason']) ? (string) $candidate['finishReason'] : null
-            );
-        } catch (\Throwable $e) {
-            Log::error('[GEMINI] Excepción llamando a Gemini API', [
-                'model' => $model,
-                'error' => $e->getMessage(),
-            ]);
-
-            return new AiTurnResponse(
-                ok: false,
-                errorMessage: 'Excepción de conexión con Gemini: '.$e->getMessage()
-            );
         }
+
+        return new AiTurnResponse(
+            ok: false,
+            errorMessage: $lastError
+        );
     }
+
+
 
     /**
      * Garantiza que los campos protobuf de tipo Struct (como functionCall.args)

@@ -26,6 +26,8 @@ class ToolRegistry
     }
 
     /**
+     * Declaraciones de herramientas en formato oficial de Gemini Function Calling.
+     *
      * @return array<int, array<string, mixed>>
      */
     public function getDeclarations(): array
@@ -33,7 +35,7 @@ class ToolRegistry
         return [
             [
                 'name' => 'get_clinic_info',
-                'description' => 'Obtiene información oficial de la clínica: nombre, dirección, ubicación en mapa, teléfono, horarios de doctores, modalidad de pago y políticas.',
+                'description' => 'Obtiene información oficial de la clínica: nombre, dirección, ubicación en mapa, teléfono, horarios generales de la clínica, modalidad de pago y políticas.',
             ],
             [
                 'name' => 'list_doctors',
@@ -108,6 +110,10 @@ class ToolRegistry
                             'type' => 'BOOLEAN',
                             'description' => 'true si se busca espacio compartido para dos hermanos.',
                         ],
+                        'is_first_time' => [
+                            'type' => 'BOOLEAN',
+                            'description' => 'true si el paciente es nuevo o de primera vez en la clínica; false si ya es paciente subsecuente/registrado.',
+                        ],
                     ],
                     'required' => ['doctor_id', 'fecha_inicio'],
                 ],
@@ -162,7 +168,7 @@ class ToolRegistry
                         ],
                         'motivo_consulta' => [
                             'type' => 'STRING',
-                            'description' => 'Nota breve opcional SOLO si el paciente la mencionó espontáneamente.',
+                            'description' => 'Motivo breve de la consulta indicado por el paciente (solo para consulta normal).',
                         ],
                         'sibling_second_notes' => [
                             'type' => 'STRING',
@@ -242,6 +248,8 @@ class ToolRegistry
     }
 
     /**
+     * Ejecuta una herramienta solicitada por Gemini dentro del aislamiento estricto del tenant.
+     *
      * @param  array<string, mixed>  $args
      * @param  array{company_id: int, phone: string, contact_id: int}  $executionContext
      * @return array<string, mixed>
@@ -318,6 +326,7 @@ class ToolRegistry
         $fechaFin = trim((string) ($args['fecha_fin'] ?? ''));
         $tipoCita = (int) ($args['tipo_cita'] ?? 1);
         $forSiblings = (bool) ($args['for_siblings'] ?? false);
+        $isFirstTime = (bool) ($args['is_first_time'] ?? false);
 
         if ($doctorId <= 0 || $fechaInicio === '') {
             return ['ok' => false, 'error' => 'Se requiere doctor_id y fecha_inicio (YYYY-MM-DD).'];
@@ -337,7 +346,9 @@ class ToolRegistry
                 $doctorId,
                 $fechaInicio,
                 $tipoCita,
-                $forSiblings
+                $forSiblings,
+                null,
+                $isFirstTime
             );
 
             if (! $single['available']) {
@@ -350,7 +361,9 @@ class ToolRegistry
                     $nextEnd,
                     $tipoCita,
                     $forSiblings,
-                    4
+                    4,
+                    null,
+                    $isFirstTime
                 );
             }
 
@@ -364,7 +377,9 @@ class ToolRegistry
             $fechaFin,
             $tipoCita,
             $forSiblings,
-            7
+            7,
+            null,
+            $isFirstTime
         );
     }
 
@@ -440,6 +455,15 @@ class ToolRegistry
             return [
                 'ok' => false,
                 'error' => 'El servicio o vacuna solicitado no está activo o disponible con este doctor.',
+            ];
+        }
+
+if ($tipoCita === 1 && trim((string) ($args['motivo_consulta'] ?? '')) === '') {
+            return [
+                'ok' => false,
+                'missing_reason' => true,
+                'error' => 'Falta el motivo breve de la consulta.',
+                'instruction' => 'Pregunta amablemente y de forma breve únicamente el motivo de la consulta (sin hacer más preguntas médicas) antes de registrar la cita.',
             ];
         }
 
@@ -543,7 +567,9 @@ class ToolRegistry
             'tipo_cita_nombre' => ClinicCatalogService::TIPOS_CITA[$tipoCita] ?? 'Consulta',
             'reminder_scheduled' => $reminder['scheduled'],
             'reminder_scheduled_at' => $reminder['scheduled_at'],
-            'modalidad_pago' => 'El pago se realiza directamente en el consultorio.',
+            'modalidad_pago' => $tipoCita > 1
+                ? 'La cita de aplicación de vacuna no tiene costo (ya cubierta previamente).'
+                : 'El pago se realiza directamente en el consultorio.',
         ];
     }
 
@@ -667,7 +693,7 @@ class ToolRegistry
         $lines = [];
 
         if (! empty($args['motivo_consulta'])) {
-            $lines[] = 'Nota paciente: '.trim((string) $args['motivo_consulta']);
+            $lines[] = 'Motivo: '.trim((string) $args['motivo_consulta']);
         }
 
         return implode("\n", $lines);

@@ -13,6 +13,14 @@
         --cal-bg-soft: #f8fafc;
     }
 
+    .refresh-btn i {
+    font-size: 1.25rem !important;
+    line-height: 1 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    margin: 0 !important;
+}
     /* Barra superior: Selector de Doctor + Leyenda de Colores */
     .cal-top-bar {
         background: #ffffff;

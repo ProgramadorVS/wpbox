@@ -58,7 +58,7 @@ class AiHandoffAlertController extends Controller
     {
         $companyId = $this->resolveActiveCompanyId();$user = Auth::user();
 
-        if (! $companyId \vert{}\vert{} !$user) {
+        if (! $companyId ||  !$user) {
             return response()->json(['status' => false, 'message' => 'Sin autorización.'], 403);
         }
 

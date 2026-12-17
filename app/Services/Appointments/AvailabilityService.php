@@ -20,15 +20,15 @@ class AvailabilityService
      *
      * @return array<string, mixed>
      */
-public function getAvailableSlotsForDate(
-    int $companyId,
-    int $doctorId,
-    string $fecha,
-    int $tipoCita = 1,
-    bool $forSiblings = false,
-    ?int $excludeAppointmentId = null,
-    bool $isFirstTime = false
-): array {
+    public function getAvailableSlotsForDate(
+        int $companyId,
+        int $doctorId,
+        string $fecha,
+        int $tipoCita = 1,
+        bool $forSiblings = false,
+        ?int $excludeAppointmentId = null,
+        bool $isFirstTime = false
+    ): array {
         $doctor = Doctor::withoutGlobalScopes()
             ->where('company_id', $companyId)
             ->where('activo', 1)
@@ -201,22 +201,22 @@ public function getAvailableSlotsForDate(
         $minStartToday = $isToday ? Carbon::now()->addMinutes(5)->format('H:i') : null;
         $freeSlots = [];
 
-      foreach ($shifts as $shift) {
-    $cursor = Carbon::createFromFormat('H:i', substr((string) $shift->hora_inicio, 0, 5));
-    $shiftEnd = Carbon::createFromFormat('H:i', substr((string) $shift->hora_fin, 0, 5));
+        foreach ($shifts as $shift) {
+            $cursor = Carbon::createFromFormat('H:i', substr((string) $shift->hora_inicio, 0, 5));
+            $shiftEnd = Carbon::createFromFormat('H:i', substr((string) $shift->hora_fin, 0, 5));
 
-    // Último bloque agendable de este turno (restringido para pacientes de primera vez)
-    $lastSlotStartOfShift = $shiftEnd->copy()->subMinutes($duracionMinutos)->format('H:i');
+            // Último bloque agendable de este turno (restringido para pacientes de primera vez)
+            $lastSlotStartOfShift = $shiftEnd->copy()->subMinutes($duracionMinutos)->format('H:i');
 
-    while ($cursor->copy()->addMinutes($duracionMinutos)->lte($shiftEnd)) {
-        $slotIni = $cursor->format('H:i');
-        $slotFin = $cursor->copy()->addMinutes($duracionMinutos)->format('H:i');
+            while ($cursor->copy()->addMinutes($duracionMinutos)->lte($shiftEnd)) {
+                $slotIni = $cursor->format('H:i');
+                $slotFin = $cursor->copy()->addMinutes($duracionMinutos)->format('H:i');
 
-        $cursor->addMinutes($duracionMinutos);
+                $cursor->addMinutes($duracionMinutos);
 
-        if ($isFirstTime && $slotIni >= $lastSlotStartOfShift) {
-            continue;
-        }
+                if ($isFirstTime && $slotIni >= $lastSlotStartOfShift) {
+                    continue;
+                }
 
                 if ($minStartToday !== null && $slotIni <= $minStartToday) {
                     continue;
@@ -283,17 +283,17 @@ public function getAvailableSlotsForDate(
      *
      * @return array<string, mixed>
      */
-public function getAvailableSlotsInRange(
-    int $companyId,
-    int $doctorId,
-    string $startDate,
-    string $endDate,
-    int $tipoCita = 1,
-    bool $forSiblings = false,
-    int $maxDaysWithSlots = 7,
-    ?int $excludeAppointmentId = null,
-    bool $isFirstTime = false
-): array {
+    public function getAvailableSlotsInRange(
+        int $companyId,
+        int $doctorId,
+        string $startDate,
+        string $endDate,
+        int $tipoCita = 1,
+        bool $forSiblings = false,
+        int $maxDaysWithSlots = 7,
+        ?int $excludeAppointmentId = null,
+        bool $isFirstTime = false
+    ): array {
         $start = Carbon::parse($startDate)->startOfDay();
         $end = Carbon::parse($endDate)->startOfDay();
         $today = Carbon::today();
@@ -319,7 +319,8 @@ public function getAvailableSlotsInRange(
                 $cursor->toDateString(),
                 $tipoCita,
                 $forSiblings,
-                $excludeAppointmentId
+                $excludeAppointmentId,
+                $isFirstTime
             );
 
             if ($result['available']) {
