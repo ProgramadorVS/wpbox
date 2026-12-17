@@ -14,13 +14,12 @@ use Modules\Wpbox\Http\Controllers\ChatController;
 |
 */
 
-// para cambair el status del enable_bot en la seccion del CHAT
-// E:\wpbox\modules\Contacts\Routes\web.php
-Route::post('/api/contacts/{id}/toggle-enabled-bot', 'Modules\Contacts\Http\Controllers\Main@toggleEnabledBot');
-
-Route::post('/api/contacts/{id}/toggle-cambiar-grupo', 'Modules\Contacts\Http\Controllers\Main@toggleCambiarGrupo');
-
-Route::post('/api/contacts/{id}/toggle-cambiar-observacion', 'Modules\Contacts\Http\Controllers\Main@toggleCambiarObservacion');
+// Rutas de control de chat protegidas por autenticación
+Route::middleware(['web', 'auth', 'impersonate'])->group(function () {
+    Route::post('/api/contacts/{id}/toggle-enabled-bot', 'Modules\Contacts\Http\Controllers\Main@toggleEnabledBot');
+    Route::post('/api/contacts/{id}/toggle-cambiar-grupo', 'Modules\Contacts\Http\Controllers\Main@toggleCambiarGrupo');
+    Route::post('/api/contacts/{id}/toggle-cambiar-observacion', 'Modules\Contacts\Http\Controllers\Main@toggleCambiarObservacion');
+});
 
 Route::middleware(['web', 'auth', 'impersonate'])
     ->prefix('logs')

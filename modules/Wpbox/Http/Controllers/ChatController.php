@@ -3,6 +3,7 @@
 namespace Modules\Wpbox\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Services\Ai\HandoffService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
@@ -61,6 +62,19 @@ class ChatController extends Controller
         'error',
         'created_at',
     ];
+
+    private function handleHumanChatInteraction(Contact $contact, bool $pauseBot = true): void
+    {
+        try {
+            $handoff = app(HandoffService::class);
+            if ($pauseBot) {
+                $handoff->pauseBotForHumanReply((int) $contact->company_id, (int) $contact->id);
+            }
+            $handoff->markPendingAlertsAttended((int) $contact->company_id, (string) $contact->phone, Auth::user());
+        } catch (\Throwable $e) {
+            Log::warning('[CHAT] Error sincronizando pausa/alerta de handoff', ['error' => $e->getMessage()]);
+        }
+    }
 
     private function resolveActiveContactTemplate()
     {
@@ -190,7 +204,6 @@ class ChatController extends Controller
             return collect([]);
         }
 
-        // 1 sola consulta ligera para cargar pacientes hermanos que compartan teléfono
         $allVariants = $rawContacts
             ->flatMap(fn ($c) => $this->getPhoneVariants($c->phone))
             ->unique()
@@ -228,7 +241,6 @@ class ChatController extends Controller
                 $siblings = $siblings->prepend($contact);
             }
 
-            // Excluir inactivos (borrado = 1) de la homologación cuando exista al menos un contacto activo
             $activeSiblings = $siblings
                 ->filter(fn ($s) => (int) ($s->borrado ?? 0) === 0)
                 ->values();
@@ -238,7 +250,6 @@ class ChatController extends Controller
 
             $contact->is_inactive_only = $isInactiveOnly;
             $contact->display_name = $this->formatUnifiedDisplayName($displaySiblings);
-            // Mantener todos los IDs hermanos en linked_contact_ids para no perder historial ni eventos Pusher
             $contact->linked_contact_ids = $siblings->pluck('id')->map(fn ($id) => (int) $id)->values()->all();
             $contact->linked_contacts = $displaySiblings->map(fn ($s) => [
                 'id'            => (int) $s->id,
@@ -254,13 +265,11 @@ class ChatController extends Controller
             ])->values()->all();
             $contact->searchable_names = $displaySiblings->pluck('name')->filter()->implode(' ');
 
-            // Ventana de 24h unificada: el last_client_reply_at más reciente entre todos los hermanos
             $maxClientReply = $siblings->pluck('last_client_reply_at')->filter()->max();
             if ($maxClientReply) {
                 $contact->last_client_reply_at = $maxClientReply;
             }
 
-            // Unión de grupos solo de los contactos visibles (activos, o el inactivo si es único)
             $mergedGroups = $displaySiblings->flatMap(fn ($s) => $s->groups ?? collect([]))->unique('id')->values();
             $contact->setRelation('groups', $mergedGroups);
             $contact->group_ids = $mergedGroups->pluck('id')->map(fn ($id) => (int) $id)->values()->all();
@@ -321,6 +330,9 @@ class ChatController extends Controller
                 if ($needsSave) {
                     $targetContact->save();
                 }
+
+                // Al abrir el chat de este contacto, cerrar cualquier alerta pendiente en las demás asistentes
+                $this->handleHumanChatInteraction($targetContact, false);
             } else {
                 $initialContactId = null;
             }
@@ -331,10 +343,8 @@ class ChatController extends Controller
         $users = $this->getCompany()->users()->pluck('name', 'id');
         $hasContactTemplate = $this->resolveActiveContactTemplate() !== null;
 
-        // Solo catálogo ligero de grupos (sin cargar miles de IDs pivote)
         $grupos = Group::select('id', 'name', 'esauto')->orderBy('name')->get();
 
-        // Consulta optimizada de las 250 conversaciones más recientes
         $query = Contact::select(self::CONTACT_CHAT_COLUMNS)
             ->whereNotNull('last_reply_at')
             ->with([
@@ -358,7 +368,6 @@ class ChatController extends Controller
 
         $contactos_unificados = $this->buildUnifiedChatList($contactos_respondieron);
 
-        // Si viene ?contact_id=, mapearlo al ID representante de su hilo unificado
         if ($initialContactId) {
             $matchedThread = $contactos_unificados->first(function ($c) use ($initialContactId) {
                 return (int) $c->id === (int) $initialContactId
@@ -367,7 +376,6 @@ class ChatController extends Controller
             $initialContactId = $matchedThread ? (int) $matchedThread->id : null;
         }
 
-        // Registrar acceso al chat una sola vez por sesión
         $this->registerChatAccessLog($request);
 
         return view('wpbox::chat.master', [
@@ -382,9 +390,6 @@ class ChatController extends Controller
         ]);
     }
 
-    /**
-     * API: Obtener lista de chats actualizada
-     */
     public function chatlist($lastmessagetime)
     {
         $shouldWeReturnChats = $lastmessagetime == 'none';
@@ -455,6 +460,8 @@ class ChatController extends Controller
             'is_last_message_by_contact' => 0,
         ]);
 
+        $this->handleHumanChatInteraction($contact, false);
+
         event(new Chatlistchange($contact->id, $contact->company_id));
 
         return response()->json([
@@ -477,7 +484,6 @@ class ChatController extends Controller
             $query->where('id', '<', $beforeId);
         }
 
-        // Pedimos 1 más del límite para saber si hay más historial sin ejecutar COUNT()
         $messages = $query->orderBy('id', 'desc')
             ->limit($limit + 1)
             ->get();
@@ -519,6 +525,9 @@ class ChatController extends Controller
 
         $messageSend = $contact->sendMessage(strip_tags($request->message), false);
 
+        // Pausa temporal del bot (20 min por defecto) + cierra alertas en otras pantallas
+        $this->handleHumanChatInteraction($contact, true);
+
         return response()->json([
             'status'      => true,
             'messagetime' => $messageSend->created_at->format('Y-m-d H:i:s'),
@@ -550,6 +559,7 @@ class ChatController extends Controller
         }
 
         $messageSend = $contact->sendMessage($imageUrl, false, false, $messageType);
+        $this->handleHumanChatInteraction($contact, true);
 
         return response()->json([
             'message'     => $messageSend,
@@ -571,6 +581,7 @@ class ChatController extends Controller
         }
 
         $messageSend = $contact->sendMessage($fileURL, false, false, 'DOCUMENT');
+        $this->handleHumanChatInteraction($contact, true);
 
         return response()->json([
             'message'     => $messageSend,
@@ -697,6 +708,8 @@ class ChatController extends Controller
             $contact->is_last_message_by_contact = false;
             $contact->last_message = $contact->trimString($content !== '' ? $content : $template->name, 40);
             $contact->save();
+
+            $this->handleHumanChatInteraction($contact, true);
 
             if ($errorMessage) {
                 return response()->json([

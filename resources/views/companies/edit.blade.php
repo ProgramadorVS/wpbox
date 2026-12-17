@@ -214,6 +214,32 @@
         align-items: center;
         gap: 8px;
     }
+
+    .co-ajax-toast {
+        position: fixed;
+        top: 20px;
+        right: 22px;
+        z-index: 10800;
+        min-width: 280px;
+        max-width: 420px;
+        padding: 12px 16px;
+        border-radius: 12px;
+        font-size: 0.86rem;
+        font-weight: 700;
+        color: #ffffff;
+        box-shadow: 0 12px 28px rgba(15, 23, 42, 0.22);
+        display: none;
+        align-items: center;
+        gap: 10px;
+    }
+
+    .co-ajax-toast.is-success {
+        background: linear-gradient(135deg, #00a884, #059669);
+    }
+
+    .co-ajax-toast.is-error {
+        background: linear-gradient(135deg, #ef4444, #dc2626);
+    }
 </style>
 @endsection
 
@@ -297,11 +323,18 @@
         </div>
     </div>
 </div>
+
+<div id="coAjaxToast" class="co-ajax-toast" role="status" aria-live="polite">
+    <i class="bi bi-check-circle-fill" id="coAjaxToastIcon"></i>
+    <span id="coAjaxToastMsg"></span>
+</div>
 @endsection
 
 @section('js')
 <script>
 document.addEventListener('DOMContentLoaded', function () {
+    var defaultBasePrompt = @json((string) config('ai_receptionist.base_prompt', ''));
+
     var subInput = document.getElementById('subdomain');
     if (subInput) {
         subInput.addEventListener('input', function () {
@@ -322,6 +355,109 @@ document.addEventListener('DOMContentLoaded', function () {
             reader.readAsDataURL(file);
         });
     }
+
+    // 1. Mejorar editor de Prompt Base (altura cómoda + botón de restaurar predeterminado)
+    var basePromptTextarea = document.querySelector('#apps textarea[name="custom[gemini_base_prompt]"]');
+    if (basePromptTextarea) {
+        basePromptTextarea.rows = 16;
+        basePromptTextarea.style.fontFamily = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+        basePromptTextarea.style.fontSize = '0.8rem';
+        basePromptTextarea.style.lineHeight = '1.45';
+
+        var actionsRow = document.createElement('div');
+        actionsRow.className = 'd-flex justify-content-end mt-2';
+
+        var restoreBtn = document.createElement('button');
+        restoreBtn.type = 'button';
+        restoreBtn.className = 'btn btn-sm btn-outline-secondary';
+        restoreBtn.style.borderRadius = '8px';
+        restoreBtn.style.fontWeight = '700';
+        restoreBtn.innerHTML = '<i class="bi bi-arrow-counterclockwise mr-1"></i> Restaurar prompt base predeterminado';
+        restoreBtn.addEventListener('click', function () {
+            basePromptTextarea.value = defaultBasePrompt;
+            showAjaxToast('Prompt base restaurado. Haz clic en Guardar Configuración para aplicar.', true);
+        });
+
+        actionsRow.appendChild(restoreBtn);
+        basePromptTextarea.parentNode.appendChild(actionsRow);
+    }
+
+    var toastTimer = null;
+    function showAjaxToast(message, isSuccess) {
+        var toast = document.getElementById('coAjaxToast');
+        var msgEl = document.getElementById('coAjaxToastMsg');
+        var iconEl = document.getElementById('coAjaxToastIcon');
+        if (!toast || !msgEl) return;
+
+        toast.classList.remove('is-success', 'is-error');
+        toast.classList.add(isSuccess ? 'is-success' : 'is-error');
+        if (iconEl) {
+            iconEl.className = isSuccess ? 'bi bi-check-circle-fill' : 'bi bi-exclamation-triangle-fill';
+        }
+        msgEl.textContent = message;
+        toast.style.display = 'flex';
+
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () {
+            toast.style.display = 'none';
+        }, 3800);
+    }
+
+    // 2. Guardado AJAX sin postback en Configuración / Apps (permanece en la misma pestaña y sección)
+    var appsForms = document.querySelectorAll('#apps form');
+    appsForms.forEach(function (form) {
+        form.addEventListener('submit', function (e) {
+            e.preventDefault();
+
+            var submitBtn = form.querySelector('button[type="submit"], input[type="submit"]');
+            var originalHtml = submitBtn ? submitBtn.innerHTML : '';
+
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm mr-1" role="status" aria-hidden="true"></span> Guardando...';
+            }
+
+            var formData = new FormData(form);
+
+            fetch(form.action, {
+                method: 'POST',
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'Accept': 'application/json'
+                },
+                body: formData
+            })
+            .then(function (resp) {
+                return resp.json().then(function (data) {
+                    return { ok: resp.ok, status: resp.status, data: data };
+                });
+            })
+            .then(function (res) {
+                if (res.ok && res.data && res.data.status) {
+                    var apiKeyInput = form.querySelector('input[name="custom[gemini_api_key]"]');
+                    if (apiKeyInput && res.data.has_gemini_key) {
+                        apiKeyInput.value = '';
+                        apiKeyInput.placeholder = '•••••••••••••••• (Clave configurada — dejar vacío para conservar)';
+                    }
+
+                    showAjaxToast(res.data.message || 'Configuración guardada correctamente.', true);
+                } else {
+                    var errMsg = (res.data && (res.data.message || res.data.error)) || 'No se pudo guardar la configuración.';
+                    showAjaxToast(errMsg, false);
+                }
+            })
+            .catch(function (err) {
+                console.error('Error guardando configuración:', err);
+                showAjaxToast('Error de red al guardar la configuración.', false);
+            })
+            .finally(function () {
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.innerHTML = originalHtml;
+                }
+            });
+        });
+    });
 });
 </script>
 @endsection

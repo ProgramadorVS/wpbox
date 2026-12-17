@@ -163,42 +163,102 @@
         },
         {
             "separator": "Configuración del Bot",
-            "title": "Modo de atención automática en WhatsApp",
+            "title": "Modo de atención automática en WhatsApp (clave: whatsapp_bot_mode — define el motor activo)",
             "key": "whatsapp_bot_mode",
             "ftype": "select",
             "value": "auto",
             "icon": "🤖",
             "data": {
                 "auto": "Respuestas Automáticas (Palabras clave + Mensaje de Bienvenida)",
+                "auto_gemini_test": "Respuestas Automáticas + IA Gemini (Solo teléfonos de prueba)",
                 "gemini": "IA Gemini (Agendado, Reagendado y Cancelación de Citas)",
                 "flow": "Flowmaker (Flujos conversacionales)",
                 "none": "Desactivado (Solo recepción de mensajes para atención humana)"
             }
         },
         {
-            "title": "Información de la Clínica (Domicilio, Teléfonos y Horarios para el Bot)",
+            "title": "Teléfonos autorizados para pruebas de IA Gemini (clave: gemini_test_phones — separados por coma; aplica en modo Respuestas Automáticas + IA)",
+            "key": "gemini_test_phones",
+            "ftype": "input",
+            "value": "5212291686944"
+        },
+        {
+            "title": "Horario laboral de Recepción para transferencias (clave: gemini_reception_schedule — formato ej: Lun-Vie 09:00-14:00, 16:00-20:00; Sab 09:00-14:00; respeta festivos)",
+            "key": "gemini_reception_schedule",
+            "ftype": "input",
+            "value": "Lun-Vie 09:00-14:00, 16:00-20:00; Sab 09:00-14:00"
+        },
+        {
+            "title": "Minutos de pausa automática del Bot IA cuando atiende un humano (clave: gemini_human_pause_minutes — se reactiva solo al vencer; por defecto 20)",
+            "key": "gemini_human_pause_minutes",
+            "ftype": "input",
+            "type": "number",
+            "value": "20"
+        },
+        {
+            "title": "Información de la Clínica — Domicilio, Teléfonos y Referencias (clave: gemini_clinic_info | bloque: INFORMACIÓN AUTORIZADA DE LA CLÍNICA)",
             "key": "gemini_clinic_info",
             "ftype": "textarea",
-            "value": "- Domicilio: Av. 20 de Noviembre #2750-1 Fracc. Reforma, C.P. 91919 Veracruz, Ver.\n- Teléfonos en recepción: 229 935 0051 y 229 937 9489.\n- Horarios de Consulta: Lunes a Viernes de 11:00 a 14:00 (última cita 13:40) y de 17:00 a 20:00 (última cita 19:40). Sábados de 10:00 a 14:00 (última cita 13:40). Domingos cerrado."
+            "value": ""
+        },
+        {
+            "title": "Política de Cancelación y Reagendamiento (para el Bot IA — {{CANCELLATION_POLICY}} | clave: gemini_cancellation_policy)",
+            "key": "gemini_cancellation_policy",
+            "ftype": "textarea",
+            "value": "Puedes cancelar o reagendar tu cita avisando con anticipación por este mismo medio."
+        },
+        {
+            "title": "Protocolo de Emergencia Médica (mensaje ante urgencias — {{EMERGENCY_PROTOCOL}} | clave: gemini_emergency_protocol)",
+            "key": "gemini_emergency_protocol",
+            "ftype": "textarea",
+            "value": "Si presentas una emergencia médica (dificultad para respirar, reacción alérgica severa, desmayo o dolor agudo), por favor acude de inmediato al servicio de urgencias más cercano o llama al 911."
         },
         {
             "separator": "Configuración Avanzada del Bot (Admin)",
             "icon": "🤖",
-            "title": "Gemini API Key (Token de Google AI Studio)",
+            "title": "Gemini API Key (clave: gemini_api_key — Token de Google AI Studio cifrado; dejar vacío para conservar la actual)",
             "key": "gemini_api_key",
             "ftype": "input",
+            "type": "password",
             "value": "",
             "admin_only": true
         },
         {
-            "title": "Prompt / Instrucciones del Asistente IA Gemini",
+            "title": "Modelo de Google Gemini (clave: gemini_model — modelo usado en la API)",
+            "key": "gemini_model",
+            "ftype": "select",
+            "value": "gemini-3.5-flash-lite",
+            "admin_only": true,
+            "data": {
+                "gemini-3.5-flash-lite": "Gemini 3.5 Flash Lite (Recomendado — rápido y económico)",
+                "gemini-3.5-flash": "Gemini 3.5 Flash (Equilibrado)",
+                "gemini-3.5-pro": "Gemini 3.5 Pro (Mayor razonamiento)"
+            }
+        },
+        {
+            "title": "Límite diario de interacciones IA por compañía (clave: gemini_daily_limit — 0 = sin límite)",
+            "key": "gemini_daily_limit",
+            "ftype": "input",
+            "type": "number",
+            "value": "500",
+            "admin_only": true
+        },
+        {
+            "title": "Prompt Base del Sistema (clave: gemini_base_prompt — placeholders: {{CLINIC_NAME}}, {{CURRENT_DATE}}, {{CURRENT_DATE_ISO}}, {{CURRENT_TIME}}, {{EMERGENCY_PROTOCOL}}, {{CANCELLATION_POLICY}}; no cambies nombres de herramientas; vacío = predeterminado)",
+            "key": "gemini_base_prompt",
+            "ftype": "textarea",
+            "admin_only": true,
+            "value": ""
+        },
+        {
+            "title": "Instrucciones particulares adicionales para esta clínica (clave: gemini_system_prompt | bloque: INSTRUCCIONES PARTICULARES — opcional, complementa el prompt base)",
             "key": "gemini_system_prompt",
             "ftype": "textarea",
             "admin_only": true,
-            "value": "Eres el asistente virtual médico de la clínica Alever en Veracruz. Tu objetivo es atender por WhatsApp de forma amable, clara y concisa para agendar, reagendar o cancelar citas médicas y aplicación de vacunas.\n\n{{INFO_CLINICA}}\n\nREGLAS DE ATENCIÓN:\n1. Identifica si el paciente busca Consulta Médica Normal, Aplicación de Vacuna, o si desea Cancelar/Reagendar una cita existente.\n2. Si con este número de teléfono ya aparecen pacientes registrados en el contexto, pregunta amablemente para cuál de ellos es la cita o si es para otra persona de la familia.\n3. Si el paciente no aparece en la lista del teléfono, pídele su NOMBRE COMPLETO con apellidos y pregúntale si ya ha venido antes a consulta (tiene expediente) o si es paciente de Primera Vez. Luego usa siempre la herramienta `buscar_o_registrar_paciente`.\n4. CITAS FAMILIARES (HERMANOS): Las consultas normales duran 20 minutos, pero si mamá o papá piden cita para 2 hermanos el mismo día, ofréceles agendar a ambos en un mismo espacio de 20 minutos (10 minutos cada niño). Asegúrate de identificar o registrar a ambos hermanos y usar `agendar_cita` con `es_cita_familiar = true`.\n5. VACUNAS: Si el paciente solo viene a aplicación de vacuna, pregúntale qué día asistirá y si sabe qué tipo de vacuna tiene (Alergoide, Acuosa u Oral/gotas). Si dice que es inyectada o NO SABE cuál es, regístrala como tipo 2 (Alergoide/Inyección común). El horario de vacunas es abierto dentro del horario de la clínica.\n6. NUNCA inventes horarios disponibles ni agendes en días marcados como inhábiles/sin cita. Consulta siempre `consultar_disponibilidad` y confirma nombre, fecha y hora antes de ejecutar `agendar_cita` o `cancelar_o_reagendar_cita`."
+            "value": ""
         },
         {
-            "title": "Mensaje cuando se espera un retraso en la respuesta",
+            "title": "Mensaje cuando se espera un retraso en la respuesta (clave: delay_response)",
             "key": "delay_response",
             "ftype": "input",
             "value": "En breve le daré respuesta.",

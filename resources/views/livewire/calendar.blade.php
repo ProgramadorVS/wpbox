@@ -46,6 +46,43 @@
             flex-shrink: 0;
             line-height: 1.2;
         }
+        .fc-ia-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 2px;
+            padding: 1px 5px;
+            border-radius: 4px;
+            font-size: 0.6rem;
+            font-weight: 800;
+            letter-spacing: 0.03em;
+            background-color: #6f42c1;
+            color: #ffffff;
+            flex-shrink: 0;
+            line-height: 1.2;
+        }
+        .fc-asiste-dot {
+            width: 11px;
+            height: 11px;
+            min-width: 11px;
+            border-radius: 50%;
+            display: inline-block;
+            box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.95);
+            flex-shrink: 0;
+            cursor: pointer;
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+        }
+        .fc-asiste-dot:hover {
+            transform: scale(1.32);
+            box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px rgba(15, 23, 42, 0.22);
+        }
+        .fc-asiste-dot.is-disabled {
+            cursor: default;
+            opacity: 0.65;
+        }
+        .fc-asiste-dot.is-disabled:hover {
+            transform: none;
+            box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.95);
+        }
         .fc-list-siglas {
             display: inline-block;
             padding: 1px 6px;
@@ -57,6 +94,18 @@
             background-color: #eff6ff;
             border: 1px solid #bfdbfe;
             color: #1d4ed8;
+            vertical-align: middle;
+        }
+        .fc-list-ia-badge {
+            display: inline-block;
+            padding: 1px 6px;
+            margin-right: 6px;
+            border-radius: 5px;
+            font-size: 0.66rem;
+            font-weight: 800;
+            letter-spacing: 0.03em;
+            background-color: #6f42c1;
+            color: #ffffff;
             vertical-align: middle;
         }
         /* Renglones ligeramente compactos manteniendo proporción exacta de FullCalendar */
@@ -226,9 +275,15 @@
 
         @media (max-width: 767.98px) {
             .fc-custom-siglas,
-            .fc-vac-prefix {
-                font-size: 0.58rem;
+            .fc-vac-prefix,
+            .fc-ia-badge {
+                font-size: 0.56rem;
                 padding: 1px 3px;
+            }
+            .fc-asiste-dot {
+                width: 9px;
+                height: 9px;
+                min-width: 9px;
             }
             .fc .fc-timegrid-axis-cushion {
                 font-size: 0.54rem !important;
@@ -661,7 +716,6 @@
             : null;
         var activeDoctorIds = Object.keys(window.doctorsConfig || {}).map(Number);
 
-        // Filtrar bloqueos relevantes para la selección actual
         var relevant = window.diasSinCita.filter(function (b) {
             if (!b || !b.fecha) return false;
             var docId = b.doctor_id ? Number(b.doctor_id) : null;
@@ -671,7 +725,6 @@
             return true;
         });
 
-        // Agrupar por fecha + rango horario para deduplicar festivos globales con N filas (1 por doctor)
         var grouped = {};
         relevant.forEach(function (b) {
             var dateStr = String(b.fecha).substring(0, 10);
@@ -703,7 +756,6 @@
         Object.keys(grouped).forEach(function (key) {
             var item = grouped[key];
 
-            // Si está seleccionado "Todos", solo pintar en rojo cuando es global o aplica a todos los doctores activos
             if (!selectedDoctorId && !item.hasGlobal && activeDoctorIds.length > 0) {
                 var coversAll = activeDoctorIds.every(function (id) {
                     return !!item.doctorIds[id];
@@ -763,6 +815,172 @@
         }
     }
 
+    /**
+     * Resuelve el color e interactividad de la bolita de asistencia (independiente del estatus/fondo):
+     * - Cancelada (status_id=3): gris, no interactiva
+     * - Asistió (asiste=1): verde (#16a34a)
+     * - Pendiente a tiempo (asiste=0, futura/en curso): azul (#2563eb)
+     * - Vencida sin asistir (asiste=0, pasada): rojo (#dc2626)
+     */
+    function getAttendanceDotMeta(event) {
+        var statusId = Number(event.extendedProps?.status_id || 1);
+        var asiste = Number(event.extendedProps?.asiste || 0);
+        var tipocita = Number(event.extendedProps?.tipocita || 1);
+
+        if (statusId === 3) {
+            return {
+                color: '#94a3b8',
+                title: 'Cita cancelada',
+                canToggle: false,
+                label: 'Cancelada'
+            };
+        }
+
+        if (asiste === 1) {
+            return {
+                color: '#16a34a',
+                title: 'Asistió — clic para cambiar a No asistió',
+                canToggle: true,
+                label: 'Asistió'
+            };
+        }
+
+        var now = new Date();
+        var today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        var start = event.start ? new Date(event.start) : null;
+        var isPast = false;
+
+        if (start) {
+            if (tipocita > 1) {
+                var evDay = new Date(start.getFullYear(), start.getMonth(), start.getDate());
+                isPast = evDay < today;
+            } else {
+                isPast = start.getTime() < now.getTime();
+            }
+        }
+
+        if (isPast) {
+            return {
+                color: '#dc2626',
+                title: 'No asistió (cita transcurrida) — clic para marcar Asistió',
+                canToggle: true,
+                label: 'No asistió'
+            };
+        }
+
+        return {
+            color: '#2563eb',
+            title: 'Pendiente de asistencia — clic para marcar Asistió',
+            canToggle: true,
+            label: 'Pendiente'
+        };
+    }
+
+    /**
+     * Actualiza el estado de asistencia en memoria sin recargar el calendario ni perder la posición del scroll.
+     */
+    function applyAsisteUpdateInPlace(eventId, newAsiste) {
+        if (!calendar) return;
+        var idStr = String(eventId);
+        var fcEvent = calendar.getEventById(idStr);
+        if (!fcEvent) return;
+
+        var scrollY = window.scrollY;
+        fcEvent.setExtendedProp('asiste', Number(newAsiste));
+
+        var dotMeta = getAttendanceDotMeta(fcEvent);
+        document.querySelectorAll('.fc-asiste-dot[data-event-id="' + idStr + '"]').forEach(function (dotEl) {
+            dotEl.style.backgroundColor = dotMeta.color;
+            dotEl.title = dotMeta.title;
+        });
+
+        if (window.scrollY !== scrollY) {
+            window.scrollTo({ top: scrollY, behavior: 'instant' });
+        }
+    }
+
+    function confirmAndToggleAsisteFromDot(event) {
+        var statusId = Number(event.extendedProps?.status_id || 1);
+        if (statusId === 3) {
+            return;
+        }
+
+        var idCita = Number(event.id);
+        var asisteActual = Number(event.extendedProps?.asiste || 0);
+        var paciente = event.extendedProps?.contact_name || event.title || 'el paciente';
+
+        var title = asisteActual === 1
+            ? 'Cambiar asistencia a NO ASISTIÓ'
+            : 'Confirmar asistencia';
+        var text = asisteActual === 1
+            ? '¿Deseas cambiar el estatus de ' + paciente + ' de ASISTIÓ a NO ASISTIÓ?'
+            : '¿Confirmas que ' + paciente + ' SÍ ASISTIÓ a su cita?';
+        var confirmText = asisteActual === 1 ? 'Sí, marcar NO asistió' : 'Sí, marcar ASISTIÓ';
+
+        var runToggle = function () {
+            var tokenMeta = document.querySelector('meta[name="csrf-token"]');
+            var token = tokenMeta ? tokenMeta.getAttribute('content') : '{{ csrf_token() }}';
+
+            fetch('{{ url("calendario/toggle-asiste") }}', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'X-CSRF-TOKEN': token
+                },
+                body: JSON.stringify({ id: idCita })
+            })
+            .then(function (resp) {
+                return resp.json().then(function (data) { return { status: resp.status, body: data }; });
+            })
+            .then(function (result) {
+                if (result.status >= 200 && result.status < 300) {
+                    var newAsiste = Number((result.body && result.body.asiste) || 0);
+                    applyAsisteUpdateInPlace(idCita, newAsiste);
+                } else {
+                    var msg = (result.body && result.body.error) || 'Error al actualizar asistencia';
+                    if (typeof window.sysAlert === 'function') {
+                        window.sysAlert(msg, 'error');
+                    }
+                }
+            })
+            .catch(function (err) {
+                console.error('Error toggling asiste from dot:', err);
+                if (typeof window.sysAlert === 'function') {
+                    window.sysAlert('Error de red al intentar actualizar la asistencia', 'error');
+                }
+            });
+        };
+
+        if (typeof window.sysConfirm === 'function') {
+            window.sysConfirm({
+                title: title,
+                text: text,
+                icon: 'question',
+                confirmText: confirmText
+            }).then(function (confirmed) {
+                if (confirmed) {
+                    runToggle();
+                }
+            });
+        } else if (typeof Swal !== 'undefined') {
+            Swal.fire({
+                title: title,
+                text: text,
+                icon: 'question',
+                showCancelButton: true,
+                confirmButtonText: confirmText,
+                cancelButtonText: 'Cancelar'
+            }).then(function (res) {
+                if (res.isConfirmed) {
+                    runToggle();
+                }
+            });
+        } else if (confirm(text)) {
+            runToggle();
+        }
+    }
+
     (function () {
         if (!window.Livewire) return;
 
@@ -801,7 +1019,7 @@
         var shiftBtnAfternoon = document.getElementById('shiftBtnAfternoon');
 
         var autoRefreshOnNavigation = false;
-        var activeShiftMode = 'all'; // 'all' | 'morning' | 'afternoon'
+        var activeShiftMode = 'all';
         var lastAppliedMin = null;
         var lastAppliedMax = null;
 
@@ -1003,7 +1221,9 @@
                 }
 
                 var theme = getEventThemePalette(arg.event);
+                var dotMeta = getAttendanceDotMeta(arg.event);
                 var tipocita = Number(arg.event.extendedProps.tipocita || 1);
+                var origenRegistro = Number(arg.event.extendedProps.origen_registro || 0);
                 var isVacuna = tipocita > 1;
                 var isTimeGrid = (arg.view.type === 'timeGridWeek' || arg.view.type === 'timeGridDay');
 
@@ -1016,6 +1236,10 @@
 
                 var vacPrefixHtml = (isVacuna && theme.prefix)
                     ? '<span class="fc-vac-prefix" style="background-color:' + theme.dot + ';">' + theme.prefix + '</span>'
+                    : '';
+
+                var iaBadgeHtml = (origenRegistro === 2)
+                    ? '<span class="fc-ia-badge" title="Agendada por IA Gemini (WhatsApp)">IA</span>'
                     : '';
 
                 var timeHtml = (!isVacuna && !isTimeGrid && arg.timeText)
@@ -1035,9 +1259,13 @@
                     + (horaTooltip ? '\nHora: ' + horaTooltip : '')
                     + '\nTipo: ' + tipoText
                     + (statusText ? '\nEstatus: ' + statusText : '')
+                    + '\nAsistencia: ' + dotMeta.label
+                    + (origenRegistro === 2 ? '\nOrigen: IA Gemini (WhatsApp)' : '')
                     + nota;
 
                 var safeTooltip = String(tooltipText).replace(/"/g, '&quot;');
+                var safeDotTitle = String(dotMeta.title).replace(/"/g, '&quot;');
+                var dotDisabledClass = dotMeta.canToggle ? '' : ' is-disabled';
 
                 var pillStyle = 'background-color:' + theme.bg + ';' +
                                 'border: 1px solid ' + theme.border + ';' +
@@ -1045,9 +1273,10 @@
 
                 return {
                     html: '<div class="fc-custom-pill" title="' + safeTooltip + '" style="' + pillStyle + '">' +
-                              (!isVacuna ? '<span class="fc-custom-dot" style="background-color:' + theme.dot + ';"></span>' : '') +
+                              '<span class="fc-asiste-dot' + dotDisabledClass + '" data-event-id="' + arg.event.id + '" title="' + safeDotTitle + '" style="background-color:' + dotMeta.color + ';"></span>' +
                               siglasHtml +
                               vacPrefixHtml +
+                              iaBadgeHtml +
                               timeHtml +
                               '<span class="fc-custom-title" style="color:' + theme.text + ';">' + arg.event.title + '</span>' +
                           '</div>'
@@ -1063,17 +1292,26 @@
                 }
 
                 if (arg.view.type === 'listWeek') {
-                    var theme = getEventThemePalette(arg.event);
-                    var dotEl = arg.el.querySelector('.fc-list-event-dot');
-                    if (dotEl) {
-                        dotEl.style.borderColor = theme.dot;
+                    var dotMeta = getAttendanceDotMeta(arg.event);
+                    var graphicCell = arg.el.querySelector('.fc-list-event-graphic');
+                    if (graphicCell) {
+                        graphicCell.innerHTML = '<span class="fc-asiste-dot' + (dotMeta.canToggle ? '' : ' is-disabled') + '" data-event-id="' + arg.event.id + '" title="' + String(dotMeta.title).replace(/"/g, '&quot;') + '" style="background-color:' + dotMeta.color + ';"></span>';
                     }
 
-                    var isAllDoctors = !doctorFilter || !doctorFilter.value;
-                    var doctorSiglas = arg.event.extendedProps.doctor_siglas || '';
-                    if (isAllDoctors && doctorSiglas) {
-                        var titleEl = arg.el.querySelector('.fc-list-event-title a') || arg.el.querySelector('.fc-list-event-title');
-                        if (titleEl && !titleEl.querySelector('.fc-list-siglas')) {
+                    var titleEl = arg.el.querySelector('.fc-list-event-title a') || arg.el.querySelector('.fc-list-event-title');
+                    if (titleEl) {
+                        var origenRegistro = Number(arg.event.extendedProps.origen_registro || 0);
+                        if (origenRegistro === 2 && !titleEl.querySelector('.fc-list-ia-badge')) {
+                            var iaBadge = document.createElement('span');
+                            iaBadge.className = 'fc-list-ia-badge';
+                            iaBadge.textContent = 'IA';
+                            iaBadge.title = 'Agendada por IA Gemini (WhatsApp)';
+                            titleEl.insertBefore(iaBadge, titleEl.firstChild);
+                        }
+
+                        var isAllDoctors = !doctorFilter || !doctorFilter.value;
+                        var doctorSiglas = arg.event.extendedProps.doctor_siglas || '';
+                        if (isAllDoctors && doctorSiglas && !titleEl.querySelector('.fc-list-siglas')) {
                             var badge = document.createElement('span');
                             badge.className = 'fc-list-siglas';
                             badge.textContent = doctorSiglas;
@@ -1128,6 +1366,14 @@
 
             eventClick: function (info) {
                 if (info.event.display === 'background') {
+                    return;
+                }
+
+                // Clic directo sobre la bolita de asistencia -> SweetAlert sin abrir modal de detalle
+                if (info.jsEvent && info.jsEvent.target && info.jsEvent.target.closest('.fc-asiste-dot')) {
+                    info.jsEvent.preventDefault();
+                    info.jsEvent.stopPropagation();
+                    confirmAndToggleAsisteFromDot(info.event);
                     return;
                 }
 
@@ -1270,15 +1516,15 @@
                             var status = result.status;
                             var body = result.body || {};
                             if (status >= 200 && status < 300) {
-                                var asisteVal = Number(body.asiste || 0);
-                                if (asisteVal === 1) {
+                                var updatedAsiste = Number(body.asiste || 0);
+                                if (updatedAsiste === 1) {
                                     asisteBtn.className = 'btn btn-success';
                                     asisteBtn.innerHTML = '<i class="bi bi-check-circle"></i> ASISTE (SI)';
                                 } else {
                                     asisteBtn.className = 'btn btn-danger';
                                     asisteBtn.innerHTML = '<i class="bi bi-x-circle"></i> ASISTE (NO)';
                                 }
-                                if (calendar && typeof calendar.refetchEvents === 'function') calendar.refetchEvents();
+                                applyAsisteUpdateInPlace(idCita, updatedAsiste);
                                 if (previousStyle) asisteBtn.setAttribute('style', previousStyle); else asisteBtn.removeAttribute('style');
                                 asisteBtn.disabled = false;
                             } else {
@@ -1309,7 +1555,9 @@
                     ? (eventDate < today)
                     : (start.getTime() < (new Date()).getTime());
 
-                if (String(event.extendedProps.contact_phone).trim() === '0000000000') {
+                if (origenRegistro === 2) {
+                    modalCita.innerHTML = '<span class="badge rounded-pill" style="background-color: #6f42c1; color: #fff; font-size: 0.78em; padding: 5px 11px;">IA</span>';
+                } else if (String(event.extendedProps.contact_phone).trim() === '0000000000') {
                     modalCita.innerHTML = `<span class="badge badge-danger">EL NÚMERO NO ES VÁLIDO</span>`;
                 } else {
                     if (whatscita_agenda === 7) {
@@ -1530,7 +1778,6 @@
             const schedMeta = getActiveScheduleMeta(doctorFilter);
             const dayOfWeek = viewDate.getDay();
 
-            // 1. Botón "+ Vacuna" con espacio superior reservado para no encimar nombres
             if (isDayVaccinesEnabled(dayOfWeek, doctorFilter)) {
                 const bloqueoVac = obtenerBloqueoSlot(fechaStr, 0, 0, doctorActualId, 0, true);
                 const allDayCell = document.querySelector('.fc-timegrid-body .fc-daygrid-day-frame')
@@ -1558,7 +1805,6 @@
                 }
             }
 
-            // 2. Botones "+" a la izquierda y a la derecha de cada carril horario
             const timeSlots = document.querySelectorAll('.fc-timegrid-slot-lane[data-time]');
 
             const createSlotBtn = (sideClass, bloqueo, hours, minutes) => {
@@ -1761,7 +2007,6 @@
         }
     }
 
-    // Abrir modal de alta solo cuando Livewire terminó de limpiar y cargar los valores correctos
     Livewire.on('open-create-modal', () => {
         const createModal = document.getElementById('createAppointmentModal');
         if (createModal) {
@@ -1806,7 +2051,6 @@
         }, 300);
     });
 
-    // Delegación de eventos para botones Cerrar (resiste re-renders de Livewire)
     document.addEventListener('click', function (e) {
         if (e.target.closest('#closeCreateModal') || e.target.closest('#closeEditarModal3')) {
             closeCreateModalUI(false);

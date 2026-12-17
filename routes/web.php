@@ -41,6 +41,9 @@ Route::middleware(['web', 'auth', 'impersonate'])->group(function () {
     Route::get('/dashboard/{lang?}', [App\Http\Controllers\DashboardController::class, 'dashboard'])->name('dashboard');
     Route::get('/home/{lang?}', [App\Http\Controllers\DashboardController::class, 'dashboard'])->name('home');
 
+Route::get('/ai-handoff/pending', [\App\Http\Controllers\AiHandoffAlertController::class, 'pending'])->name('ai.handoff.pending');
+Route::post('/ai-handoff/{alertId}/attend', [\App\Http\Controllers\AiHandoffAlertController::class, 'attend'])->name('ai.handoff.attend');
+
     // Módulos clínicos / citas / calendario
     Route::middleware('agent.menu:citas')->group(function () {
         Route::get('/doctores', function () {

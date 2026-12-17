@@ -14,6 +14,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Session;
 use Illuminate\Support\Str;
@@ -57,8 +58,49 @@ class CompaniesController extends Controller
                 $field['data'] = $options;
                 $field['value'] = $effectiveId;
             }
+            if (($field['key'] ?? '') === 'gemini_api_key') {
+                $hasKey = trim((string) ($field['value'] ?? '')) !== '';
+                $field['value'] = '';
+                $field['placeholder'] = $hasKey
+                    ? '•••••••••••••••• (Clave configurada — dejar vacío para conservar)'
+                    : 'Ingresa tu API Key de Google AI Studio';
+            }
+            if (($field['key'] ?? '') === 'gemini_base_prompt') {
+                if (trim((string) ($field['value'] ?? '')) === '') {
+                    $field['value'] = (string) config('ai_receptionist.base_prompt', '');
+                }
+            }
         }
         unset($field);
+    }
+
+    private function prepareAiCustomConfigs(array $allowedCustom): array
+    {
+        if (array_key_exists('gemini_api_key', $allowedCustom)) {
+            $rawKey = trim((string) ($allowedCustom['gemini_api_key'] ?? ''));
+            if ($rawKey === '') {
+                unset($allowedCustom['gemini_api_key']);
+            } else {
+                $allowedCustom['gemini_api_key'] = Crypt::encryptString($rawKey);
+            }
+        }
+
+        if (array_key_exists('gemini_daily_limit', $allowedCustom)) {
+            $limit = max(0, (int) $allowedCustom['gemini_daily_limit']);
+            $allowedCustom['gemini_daily_limit'] = (string) $limit;
+        }
+
+        if (array_key_exists('gemini_base_prompt', $allowedCustom)) {
+            $submitted = str_replace("\r\n", "\n", trim((string) ($allowedCustom['gemini_base_prompt'] ?? '')));
+            $defaultBase = str_replace("\r\n", "\n", trim((string) config('ai_receptionist.base_prompt', '')));
+
+            // Si está vacío o coincide con el archivo config/ai_receptionist.php, guardar vacío para heredar cambios futuros
+            $allowedCustom['gemini_base_prompt'] = ($submitted === '' || $submitted === $defaultBase)
+                ? ''
+                : $submitted;
+        }
+
+        return $allowedCustom;
     }
 
     private function syncContactTemplateFlag(Company $company, string $templateId): string
@@ -204,7 +246,7 @@ class CompaniesController extends Controller
         ]);
     }
 
-    public function updateApps(Request $request, Company $company): RedirectResponse
+    public function updateApps(Request $request, Company $company): RedirectResponse|JsonResponse
     {
         if (! $this->verifyAccess($company)) {
             abort(403);
@@ -216,7 +258,7 @@ class CompaniesController extends Controller
             $customInput = [];
         }
 
-if ($isAdmin) {
+        if ($isAdmin) {
             foreach (['module_flows_enabled', 'module_campaigns_enabled', 'module_citas_enabled', 'module_checador_enabled'] as $boolKey) {
                 $raw = $customInput[$boolKey] ?? null;
                 $customInput[$boolKey] = in_array(strtolower(trim((string) $raw)), ['1', 'true', 'yes', 'on'], true)
@@ -232,6 +274,8 @@ if ($isAdmin) {
 
         if (! empty($customInput)) {
             $allowedCustom = $this->filterAllowedCustomConfigs($customInput, $isAdmin);
+            $allowedCustom = $this->prepareAiCustomConfigs($allowedCustom);
+
             if (array_key_exists('whatsapp_contact_template_id', $allowedCustom)) {
                 $allowedCustom['whatsapp_contact_template_id'] = $this->syncContactTemplateFlag(
                     $company,
@@ -241,8 +285,14 @@ if ($isAdmin) {
             $company->setMultipleConfig($allowedCustom);
         }
 
-
-
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json([
+                'status' => true,
+                'message' => 'Configuración guardada correctamente.',
+                'has_gemini_key' => trim((string) $company->getConfig('gemini_api_key', '')) !== '',
+                'using_default_base_prompt' => trim((string) $company->getConfig('gemini_base_prompt', '')) === '',
+            ]);
+        }
 
         return redirect()->route('admin.companies.edit', $company->id)->withStatus(__('Company successfully updated.'));
     }
@@ -333,7 +383,6 @@ if ($isAdmin) {
 
         $company->update();
 
-        // Guardar persona de contacto, giro (etiquetas automáticas) y parámetros técnicos en configs
         $companyConfigs = [
             'contact_name' => strip_tags((string) $request->input('contact_name', '')),
             'contact_email' => strip_tags((string) $request->input('contact_email', '')),
@@ -369,6 +418,7 @@ if ($isAdmin) {
 
         if ($request->has('custom') && is_array($request->custom)) {
             $allowedCustom = $this->filterAllowedCustomConfigs($request->custom, $isAdmin);
+            $allowedCustom = $this->prepareAiCustomConfigs($allowedCustom);
             $company->setMultipleConfig($allowedCustom);
         }
 

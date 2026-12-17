@@ -2,9 +2,10 @@
 
 namespace App\Livewire\Appointments;
 
+use App\Exceptions\SlotUnavailableException;
 use App\Models\Appointment;
-use App\Models\DiaSinCita;
 use App\Models\Doctor;
+use App\Services\Appointments\AppointmentService;
 use App\Traits\AppointmentMessageTrait;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Validator;
@@ -437,107 +438,37 @@ class Create extends Component
             return;
         }
 
-        $companyId = auth()->user()?->resolveCompanyId();
-        $doctorId = (int) $this->state['doctor_id'];
-        $fechaCita = $this->state['fecha'];
-        $doctor = Doctor::find($doctorId);
-        $duracionMinutos = $doctor ? $doctor->getDuracionMinutos() : 20;
+        $companyId = (int) (auth()->user()?->resolveCompanyId() ?? session('company_id', 0));
 
-        // 1. Validar horario / día habilitado del doctor
-        if ($doctor) {
-            if ($tipoCitaSeleccionada === 1) {
-                $validacionTurno = $doctor->validarHorarioCita($fechaCita, $this->state['hora'], $this->state['horafin']);
-                if (! $validacionTurno['ok']) {
-                    $this->resetOverlapState();
-                    $this->addError('state.hora', $validacionTurno['mensaje']);
-                    $this->addError('state.datos', $validacionTurno['mensaje']);
-
-                    return;
-                }
-            } else {
-                if (! $doctor->aceptaVacunasEnFecha($fechaCita)) {
-                    $this->resetOverlapState();
-                    $this->addError('state.datos', 'Este responsable no tiene habilitada la aplicación de vacunas para ese día.');
-
-                    return;
-                }
-            }
-        }
-
-        // 2. Validación de Días / Horarios Sin Cita (unificado con festivos y permisos autorizados)
-        if ($tipoCitaSeleccionada > 1) {
-            $bloqueoVacuna = DiaSinCita::esVacunaBloqueada($doctorId, $fechaCita, $companyId);
-
-            if ($bloqueoVacuna) {
-                $this->resetOverlapState();
-                $motivoStr = $bloqueoVacuna->motivo ?: 'DÍA INHÁBIL';
-                $this->addError('state.hora', "No se puede agendar vacuna en esta fecha ({$motivoStr}).");
-                $this->addError('state.datos', "No se puede agendar vacuna en esta fecha ({$motivoStr}).");
-
-                return;
-            }
-        } else {
-            $bloqueoConsulta = DiaSinCita::estaHoraBloqueada($doctorId, $fechaCita, $this->state['hora'], $companyId, $duracionMinutos);
-
-            if ($bloqueoConsulta) {
-                $this->resetOverlapState();
-                $motivoStr = $bloqueoConsulta->motivo ?: 'HORARIO INHÁBIL';
-                $this->addError('state.hora', "No se puede agendar: Día u horario sin cita ({$motivoStr}).");
-                $this->addError('state.datos', "No se puede agendar: Día u horario sin cita ({$motivoStr}).");
-
-                return;
-            }
-        }
-
-        // 3. Validación de duplicidad / empalme (con confirmación manual para consultas normales)
-        if ($tipoCitaSeleccionada > 1) {
-            $exists = Appointment::where('doctor_id', $doctorId)
-                ->whereDate('fecha', $fechaCita)
-                ->where('contact_id', $this->state['contact_id'])
-                ->where('tipocita', $tipoCitaSeleccionada)
-                ->where('status_id', '<>', 3)
-                ->exists();
-
-            if ($exists) {
-                $this->addError('state.datos', 'Este paciente ya tiene agendada esa misma vacuna para este día.');
-
-                return;
-            }
-        } elseif (! $forceOverlap) {
-            $horaIniStr = Carbon::createFromFormat('H:i', substr((string) $this->state['hora'], 0, 5))->format('H:i:s');
-            $horaFinStr = Carbon::createFromFormat('H:i', substr((string) $this->state['horafin'], 0, 5))->format('H:i:s');
-
-            $overlapping = Appointment::with('contact:id,name')
-                ->where('doctor_id', $doctorId)
-                ->whereDate('fecha', $fechaCita)
-                ->where('tipocita', 1)
-                ->where('status_id', '<>', 3)
-                ->whereRaw('TIME(hora) < TIME(?) AND TIME(horafin) > TIME(?)', [$horaFinStr, $horaIniStr])
-                ->orderBy('hora')
-                ->get();
-
-            if ($overlapping->isNotEmpty()) {
-                $this->overlapDetails = $overlapping->map(function ($cita) {
-                    $statusLabel = match ((int) $cita->status_id) {
-                        2 => 'Confirmada',
-                        default => 'Agendada',
-                    };
-
-                    return [
-                        'paciente' => $cita->contact?->name ?? 'Sin nombre',
-                        'horario' => substr((string) $cita->hora, 0, 5).' - '.substr((string) $cita->horafin, 0, 5),
-                        'status' => $statusLabel,
-                    ];
-                })->toArray();
-
+        try {
+            app(AppointmentService::class)->book([
+                'company_id' => $companyId,
+                'doctor_id' => (int) $this->state['doctor_id'],
+                'contact_id' => (int) $this->state['contact_id'],
+                'fecha' => $this->state['fecha'],
+                'hora' => $this->state['hora'],
+                'horafin' => $this->state['horafin'],
+                'tipocita' => $tipoCitaSeleccionada,
+                'status_id' => (int) ($this->state['status_id'] ?? 1),
+                'note' => $this->state['note'] ?? null,
+                'origen_registro' => 0,
+            ], $forceOverlap);
+        } catch (SlotUnavailableException $e) {
+            if ($e->isOverlap() && ! $forceOverlap) {
+                $this->overlapDetails = $e->getOverlapDetails();
                 $this->confirmOverlap = true;
 
                 return;
             }
+
+            $this->resetOverlapState();
+            $this->addError('state.hora', $e->getMessage());
+            $this->addError('state.datos', $e->getMessage());
+
+            return;
         }
 
         $this->resetOverlapState();
-        Appointment::create($this->state);
 
         $this->dispatch('cita-creada');
 

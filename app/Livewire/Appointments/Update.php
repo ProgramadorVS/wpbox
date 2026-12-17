@@ -2,9 +2,10 @@
 
 namespace App\Livewire\Appointments;
 
+use App\Exceptions\SlotUnavailableException;
 use App\Models\Appointment;
-use App\Models\DiaSinCita;
 use App\Models\Doctor;
+use App\Services\Appointments\AppointmentService;
 use App\Traits\AppointmentMessageTrait;
 use Carbon\Carbon;
 use Illuminate\Validation\Rule;
@@ -340,101 +341,32 @@ class Update extends Component
             'doctor_id' => 'required|exists:doctores,id',
         ]);
 
-        // Validar horario, bloqueos y empalme solo si la cita sigue activa
-        if ((int) $this->status_id !== 3) {
-            $companyId = auth()->user()?->resolveCompanyId();
-            $doctorId = (int) $this->doctor_id;
-            $doctor = Doctor::find($doctorId);
-            $duracionMinutos = $doctor ? $doctor->getDuracionMinutos() : 20;
-
-            $cambioFechaODoctor = (
-                $this->fecha !== $this->appointment->fecha ||
-                $doctorId !== (int) $this->appointment->doctor_id
-            );
-
-            $cambioHorario = (
-                $cambioFechaODoctor ||
-                substr((string) $this->hora, 0, 5) !== substr((string) $this->appointment->hora, 0, 5)
-            );
-
-            if ((int) $this->tipocita > 1) {
-                if ($cambioFechaODoctor && $doctor) {
-                    if (! $doctor->aceptaVacunasEnFecha($this->fecha)) {
-                        $this->resetOverlapState();
-                        $this->addError('fecha', 'Este responsable no tiene habilitada la aplicación de vacunas para ese día.');
-
-                        return;
-                    }
-
-                    $bloqueoVacuna = DiaSinCita::esVacunaBloqueada($doctorId, $this->fecha, $companyId);
-                    if ($bloqueoVacuna) {
-                        $this->resetOverlapState();
-                        $motivoStr = $bloqueoVacuna->motivo ?: 'DÍA INHÁBIL';
-                        $this->addError('fecha', "No se puede reagendar vacuna en esta fecha ({$motivoStr}).");
-
-                        return;
-                    }
-                }
-            } else {
-                if ($cambioHorario && $doctor) {
-                    $validacionTurno = $doctor->validarHorarioCita($this->fecha, $this->hora, $this->horafin);
-                    if (! $validacionTurno['ok']) {
-                        $this->resetOverlapState();
-                        $this->addError('hora', $validacionTurno['mensaje']);
-
-                        return;
-                    }
-
-                    $bloqueoConsulta = DiaSinCita::estaHoraBloqueada($doctorId, $this->fecha, $this->hora, $companyId, $duracionMinutos);
-                    if ($bloqueoConsulta) {
-                        $this->resetOverlapState();
-                        $motivoStr = $bloqueoConsulta->motivo ?: 'HORARIO INHÁBIL';
-                        $this->addError('hora', "No se puede reagendar: Día u horario sin cita ({$motivoStr}).");
-
-                        return;
-                    }
-                }
-
-                if (! $forceOverlap && $cambioHorario) {
-                    $horaIniStr = Carbon::createFromFormat('H:i', substr((string) $this->hora, 0, 5))->format('H:i:s');
-                    $horaFinStr = Carbon::createFromFormat('H:i', substr((string) $this->horafin, 0, 5))->format('H:i:s');
-
-                    $overlapping = Appointment::with('contact:id,name')
-                        ->where('doctor_id', $doctorId)
-                        ->whereDate('fecha', $this->fecha)
-                        ->where('tipocita', 1)
-                        ->where('status_id', '<>', 3)
-                        ->where('id', '!=', $this->appointment->id)
-                        ->whereRaw('TIME(hora) < TIME(?) AND TIME(horafin) > TIME(?)', [$horaFinStr, $horaIniStr])
-                        ->orderBy('hora')
-                        ->get();
-
-                    if ($overlapping->isNotEmpty()) {
-                        $this->overlapDetails = $overlapping->map(function ($cita) {
-                            $statusLabel = match ((int) $cita->status_id) {
-                                2 => 'Confirmada',
-                                default => 'Agendada',
-                            };
-
-                            return [
-                                'paciente' => $cita->contact?->name ?? 'Sin nombre',
-                                'horario' => substr((string) $cita->hora, 0, 5).' - '.substr((string) $cita->horafin, 0, 5),
-                                'status' => $statusLabel,
-                            ];
-                        })->toArray();
-
-                        $this->confirmOverlap = true;
-
-                        return;
-                    }
-                }
-            }
-        }
-
+        $companyId = (int) (auth()->user()?->resolveCompanyId() ?? $this->appointment->company_id);
         $statusAnterior = $this->appointment->status_id;
 
+        try {
+            $this->appointment = app(AppointmentService::class)->reschedule(
+                $companyId,
+                (int) $this->appointment->id,
+                $validatedData,
+                $forceOverlap
+            );
+        } catch (SlotUnavailableException $e) {
+            if ($e->isOverlap() && ! $forceOverlap) {
+                $this->overlapDetails = $e->getOverlapDetails();
+                $this->confirmOverlap = true;
+
+                return;
+            }
+
+            $this->resetOverlapState();
+            $errorField = (int) $this->tipocita > 1 ? 'fecha' : 'hora';
+            $this->addError($errorField, $e->getMessage());
+
+            return;
+        }
+
         $this->resetOverlapState();
-        $this->appointment->update($validatedData);
 
         if ($statusAnterior != $this->status_id) {
             $this->procesarCambioStatus($this->status_id);

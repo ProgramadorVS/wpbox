@@ -865,7 +865,87 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
-    // 3. Vista Previa en Vivo del Widget Web de WhatsApp
+    // 3. Guardado AJAX sin recargar ni perder la pestaña activa
+    if (mainForm) {
+        mainForm.addEventListener('submit', function (e) {
+            e.preventDefault();
+
+            var submitBtn = mainForm.querySelector('button[type="submit"]');
+            var originalHtml = submitBtn ? submitBtn.innerHTML : '';
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm mr-1" role="status" aria-hidden="true"></span> Guardando...';
+            }
+
+            var formData = new FormData(mainForm);
+
+            fetch(mainForm.action, {
+                method: 'POST',
+                body: formData,
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'Accept': 'application/json'
+                },
+                credentials: 'same-origin'
+            })
+            .then(function (response) {
+                var contentType = response.headers.get('content-type') || '';
+                if (contentType.indexOf('application/json') !== -1) {
+                    return response.json().then(function (data) {
+                        return { ok: response.ok, status: response.status, data: data };
+                    });
+                }
+                return { ok: response.ok, status: response.status, data: null };
+            })
+            .then(function (res) {
+                if (!res.ok) {
+                    var errMsg = 'No se pudieron guardar los cambios.';
+                    if (res.data && res.data.errors) {
+                        errMsg = Object.values(res.data.errors).flat().join('\n');
+                    } else if (res.data && res.data.message) {
+                        errMsg = res.data.message;
+                    }
+                    throw new Error(errMsg);
+                }
+
+                // Limpiar input file del logo si se subió uno nuevo (la vista previa se conserva)
+                if (logoInput && logoInput.value) {
+                    logoInput.value = '';
+                }
+
+                var okMsg = (res.data && res.data.message) ? res.data.message : 'Configuración guardada correctamente.';
+                if (typeof Swal !== 'undefined') {
+                    Swal.fire({
+                        toast: true,
+                        position: 'top-end',
+                        icon: 'success',
+                        title: okMsg,
+                        showConfirmButton: false,
+                        timer: 2500,
+                        timerProgressBar: true
+                    });
+                }
+            })
+            .catch(function (err) {
+                if (typeof Swal !== 'undefined') {
+                    Swal.fire({
+                        icon: 'error',
+                        title: 'Error al guardar',
+                        text: err.message || 'Ocurrió un error al guardar la configuración.',
+                        confirmButtonColor: '#00a884'
+                    });
+                }
+            })
+            .finally(function () {
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.innerHTML = originalHtml;
+                }
+            });
+        });
+    }
+
+    // 4. Vista Previa en Vivo del Widget Web de WhatsApp
     var wwHeaderInput = document.getElementById('ww_header_text');
     var wwSubtextInput = document.getElementById('ww_header_subtext');
     var wwTextInput = document.getElementById('ww_widget_text');
@@ -947,7 +1027,7 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
-    // 4. Copiar código HTML al portapapeles
+    // 5. Copiar código HTML al portapapeles
     var copyBtn = document.getElementById('wwCopyCodeBtn');
     var rawCode = document.getElementById('wwEmbedCodeRaw');
     if (copyBtn && rawCode) {

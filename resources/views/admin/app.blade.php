@@ -985,5 +985,8 @@
                 }
             });
         </script>
+@auth
+            @include('partials.ai_handoff_modal')
+        @endauth
     </body>
 </html>

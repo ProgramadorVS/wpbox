@@ -3,13 +3,13 @@
 namespace Modules\Wpbox\Models;
 
 use App\Models\Company;
+use App\Services\Whatsapp\BotModeDispatcher;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Log;
 use Modules\Contacts\Models\Contact as ModelsContact;
-use Modules\Contacts\Models\Group;
 use Modules\Wpbox\Events\AgentReplies;
 use Modules\Wpbox\Events\Chatlistchange;
 use Modules\Wpbox\Events\ContactReplies;
-use Modules\Wpbox\Notifications\ContactReplies as NotificationContactReplies;
 use Modules\Wpbox\Traits\Whatsapp;
 
 class Contact extends ModelsContact
@@ -32,9 +32,9 @@ class Contact extends ModelsContact
             $lastSpaceIndex = mb_strrpos($trimmed, ' ');
 
             if ($lastSpaceIndex !== false) {
-                return mb_substr($trimmed, 0, $lastSpaceIndex) . '...';
+                return mb_substr($trimmed, 0, $lastSpaceIndex).'...';
             } else {
-                return $trimmed . '...';
+                return $trimmed.'...';
             }
         }
     }
@@ -94,12 +94,12 @@ class Contact extends ModelsContact
         $buttons = [];
 
         for ($i = 1; $i < 4; $i++) {
-            if ($reply->{'button' . $i} != '') {
+            if ($reply->{'button'.$i} != '') {
                 $buttons[sizeof($buttons)] = [
                     'type'  => 'reply',
                     'reply' => [
-                        'id'    => $reply->{'button' . $i . '_id'},
-                        'title' => $reply->{'button' . $i},
+                        'id'    => $reply->{'button'.$i.'_id'},
+                        'title' => $reply->{'button'.$i},
                     ],
                 ];
             }
@@ -133,12 +133,16 @@ class Contact extends ModelsContact
             $messageToBeSend->is_cta = true;
         }
 
+        $company = Company::find($this->company_id);
+
         $this->last_support_reply_at = now();
         $this->is_last_message_by_contact = false;
-        $this->sendMessageToWhatsApp($messageToBeSend, $this);
+        $this->sendMessageToWhatsApp($messageToBeSend, $this, $company);
 
-        $companyUser = Company::findOrFail($this->company_id)->user;
-        event(new AgentReplies($companyUser, $messageToBeSend, $this));
+        $companyUser = $company?->user;
+        if ($companyUser) {
+            event(new AgentReplies($companyUser, $messageToBeSend, $this));
+        }
 
         $this->last_message = $this->trimString($reply->text, 40);
         $this->update();
@@ -209,31 +213,57 @@ class Contact extends ModelsContact
 
     public function sendMessage($content, $is_message_by_contact = true, $is_campaign_messages = false, $messageType = 'TEXT', $fb_message_id = null, $extra = null)
     {
-        if ($is_message_by_contact && $fb_message_id) {
-            $message = Message::where('fb_message_id', $fb_message_id)->first();
-            if ($message) {
-                return $message;
+        $cleanFbId = is_string($fb_message_id) ? trim($fb_message_id) : null;
+        if ($cleanFbId === '') {
+            $cleanFbId = null;
+        }
+
+        if ($is_message_by_contact && $cleanFbId !== null) {
+            $existing = Message::withoutGlobalScopes()
+                ->where('company_id', $this->company_id)
+                ->where('fb_message_id', $cleanFbId)
+                ->first();
+            if ($existing) {
+                return $existing;
             }
         }
 
-        $messageToBeSend = Message::create([
-            'contact_id'            => $this->id,
-            'company_id'            => $this->company_id,
-            'value'                 => $messageType == 'TEXT' ? $content : '',
-            'header_image'          => $messageType == 'IMAGE' ? $content : '',
-            'header_document'       => $messageType == 'DOCUMENT' ? $content : '',
-            'header_video'          => $messageType == 'VIDEO' ? $content : '',
-            'header_audio'          => $messageType == 'AUDIO' ? $content : '',
-            'header_location'       => $messageType == 'LOCATION' ? $content : '',
-            'is_message_by_contact' => $is_message_by_contact,
-            'is_campign_messages'   => $is_campaign_messages,
-            'status'                => 1,
-            'buttons'               => '[]',
-            'components'            => '',
-            'fb_message_id'         => $fb_message_id,
-            'extra'                 => $extra,
-        ]);
-        $messageToBeSend->save();
+        try {
+            $messageToBeSend = Message::create([
+                'contact_id'            => $this->id,
+                'company_id'            => $this->company_id,
+                'value'                 => $messageType == 'TEXT' ? $content : '',
+                'header_image'          => $messageType == 'IMAGE' ? $content : '',
+                'header_document'       => $messageType == 'DOCUMENT' ? $content : '',
+                'header_video'          => $messageType == 'VIDEO' ? $content : '',
+                'header_audio'          => $messageType == 'AUDIO' ? $content : '',
+                'header_location'       => $messageType == 'LOCATION' ? $content : '',
+                'is_message_by_contact' => $is_message_by_contact,
+                'is_campign_messages'   => $is_campaign_messages,
+                'status'                => 1,
+                'buttons'               => '[]',
+                'components'            => '',
+                'fb_message_id'         => $cleanFbId,
+                'extra'                 => $extra ?? '',
+            ]);
+            $messageToBeSend->save();
+        } catch (QueryException $e) {
+            // Protección ante reintentos paralelos de Meta con el mismo fb_message_id
+            if ((int) ($e->errorInfo[1] ?? 0) === 1062 && $cleanFbId !== null) {
+                $existing = Message::withoutGlobalScopes()
+                    ->where('company_id', $this->company_id)
+                    ->where('fb_message_id', $cleanFbId)
+                    ->first();
+                if ($existing) {
+                    return $existing;
+                }
+            }
+
+            throw $e;
+        }
+
+        $company = Company::find($this->company_id);
+        $actorUser = auth()->user() ?? $company?->user;
 
         if (! $is_campaign_messages) {
             $now = now();
@@ -251,27 +281,33 @@ class Contact extends ModelsContact
                 $phoneVariants = array_values(array_unique(array_filter([
                     (string) $this->phone,
                     $cleanPhone,
-                    '+' . $cleanPhone,
+                    '+'.$cleanPhone,
                 ])));
                 if (! empty($phoneVariants)) {
-                    self::where('company_id', $this->company_id)
+                    self::withoutGlobalScopes()
+                        ->where('company_id', $this->company_id)
                         ->where('id', '!=', $this->id)
                         ->whereIn('phone', $phoneVariants)
                         ->update(['last_client_reply_at' => $now]);
                 }
 
-                $this->botReply($content, $messageToBeSend);
+                // Enrutador exclusivo según whatsapp_bot_mode (auto | flow | gemini | none)
+                app(BotModeDispatcher::class)->dispatch($this, $messageToBeSend, (string) $content);
 
-                event(new ContactReplies(auth()->user(), $messageToBeSend, $this));
+                if ($actorUser) {
+                    event(new ContactReplies($actorUser, $messageToBeSend, $this));
+                }
                 event(new Chatlistchange($this->id, $this->company_id));
             } else {
                 $this->last_support_reply_at = $now;
                 $this->is_last_message_by_contact = false;
                 $this->update();
 
-                $this->sendMessageToWhatsApp($messageToBeSend, $this);
+                $this->sendMessageToWhatsApp($messageToBeSend, $this, $company);
 
-                event(new AgentReplies(auth()->user(), $messageToBeSend, $this));
+                if ($actorUser) {
+                    event(new AgentReplies($actorUser, $messageToBeSend, $this));
+                }
             }
         } else {
             $this->last_message = $this->trimString($content, 40);

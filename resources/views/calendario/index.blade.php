@@ -98,21 +98,12 @@
     .cal-legend-chip {
         display: inline-flex;
         align-items: center;
-        gap: 6px;
         padding: 5px 11px;
         border-radius: 20px;
         font-size: 0.73rem;
         font-weight: 700;
         user-select: none;
         border: 1px solid transparent;
-    }
-
-    .cal-legend-dot {
-        width: 9px;
-        height: 9px;
-        border-radius: 50%;
-        display: inline-block;
-        flex-shrink: 0;
     }
 
     .cal-legend-preview-dots {
@@ -1214,27 +1205,13 @@
 
         <div class="mapp-acc-panel">
             <div class="cal-legend">
-                <span class="cal-legend-chip" style="background-color: #eff6ff; border-color: #bfdbfe; color: #1e3a8a;">
-                    <span class="cal-legend-dot" style="background-color: #2563eb;"></span> Agendada
-                </span>
-                <span class="cal-legend-chip" style="background-color: #ecfdf5; border-color: #a7f3d0; color: #065f46;">
-                    <span class="cal-legend-dot" style="background-color: #10b981;"></span> Confirmada
-                </span>
-                <span class="cal-legend-chip" style="background-color: #fefce8; border-color: #fde047; color: #854d0e;">
-                    <span class="cal-legend-dot" style="background-color: #eab308;"></span> Primera Vez
-                </span>
-                <span class="cal-legend-chip" style="background-color: #fef2f2; border-color: #fecaca; color: #991b1b;">
-                    <span class="cal-legend-dot" style="background-color: #ef4444;"></span> Cancelada
-                </span>
-                <span class="cal-legend-chip" style="background-color: #f5f3ff; border-color: #ddd6fe; color: #4c1d95;">
-                    <span class="cal-legend-dot" style="background-color: #7c3aed;"></span> Vacuna Alergoide
-                </span>
-                <span class="cal-legend-chip" style="background-color: #fdf4ff; border-color: #f5d0fe; color: #86198f;">
-                    <span class="cal-legend-dot" style="background-color: #d946ef;"></span> Vacuna Acuosa
-                </span>
-                <span class="cal-legend-chip" style="background-color: #f0fdfa; border-color: #99f6e4; color: #115e59;">
-                    <span class="cal-legend-dot" style="background-color: #14b8a6;"></span> Vacuna Oral
-                </span>
+                <span class="cal-legend-chip" style="background-color: #eff6ff; border-color: #bfdbfe; color: #1e3a8a;">Agendada</span>
+                <span class="cal-legend-chip" style="background-color: #ecfdf5; border-color: #a7f3d0; color: #065f46;">Confirmada</span>
+                <span class="cal-legend-chip" style="background-color: #fefce8; border-color: #fde047; color: #854d0e;">Primera Vez</span>
+                <span class="cal-legend-chip" style="background-color: #fef2f2; border-color: #fecaca; color: #991b1b;">Cancelada</span>
+                <span class="cal-legend-chip" style="background-color: #f5f3ff; border-color: #ddd6fe; color: #4c1d95;">Vacuna Alergoide</span>
+                <span class="cal-legend-chip" style="background-color: #fdf4ff; border-color: #f5d0fe; color: #86198f;">Vacuna Acuosa</span>
+                <span class="cal-legend-chip" style="background-color: #f0fdfa; border-color: #99f6e4; color: #115e59;">Vacuna Oral</span>
             </div>
         </div>
     </div>
