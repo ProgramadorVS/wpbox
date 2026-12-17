@@ -283,16 +283,17 @@ public function getAvailableSlotsForDate(
      *
      * @return array<string, mixed>
      */
-    public function getAvailableSlotsInRange(
-        int $companyId,
-        int $doctorId,
-        string $startDate,
-        string $endDate,
-        int $tipoCita = 1,
-        bool $forSiblings = false,
-        int $maxDaysWithSlots = 7,
-        ?int $excludeAppointmentId = null
-    ): array {
+public function getAvailableSlotsInRange(
+    int $companyId,
+    int $doctorId,
+    string $startDate,
+    string $endDate,
+    int $tipoCita = 1,
+    bool $forSiblings = false,
+    int $maxDaysWithSlots = 7,
+    ?int $excludeAppointmentId = null,
+    bool $isFirstTime = false
+): array {
         $start = Carbon::parse($startDate)->startOfDay();
         $end = Carbon::parse($endDate)->startOfDay();
         $today = Carbon::today();
