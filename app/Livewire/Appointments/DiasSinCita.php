@@ -22,6 +22,7 @@ class DiasSinCita extends Component
     public $hora_inicio = '11:00';
     public $hora_fin = '14:00';
     public $bloquea_vacunas = true;
+    public bool $doctorManejaVacunas = false;
     public $motivo = '';
 
     public $filtro_doctor_id = '';
@@ -62,6 +63,28 @@ class DiasSinCita extends Component
             $this->doctor_id = $doctoresActivos->first()->id;
             $this->filtro_doctor_id = $doctoresActivos->first()->id;
         }
+
+        $this->syncDoctorVacunas();
+    }
+
+    private function syncDoctorVacunas(): void
+    {
+        if (empty($this->doctor_id)) {
+            $this->doctorManejaVacunas = false;
+            $this->bloquea_vacunas = true;
+
+            return;
+        }
+
+        $doctor = Doctor::withoutGlobalScopes()
+            ->where('company_id', $this->resolveCompanyId())
+            ->find((int) $this->doctor_id);
+
+        $this->doctorManejaVacunas = (bool) ($doctor?->maneja_vacunas ?? false);
+
+        if (! $this->doctorManejaVacunas) {
+            $this->bloquea_vacunas = true;
+        }
     }
 
     private function syncSuggestedShiftHours(): void
@@ -96,6 +119,7 @@ class DiasSinCita extends Component
     public function updatedDoctorId($value): void
     {
         $this->citasConflicto = [];
+        $this->syncDoctorVacunas();
         $this->syncSuggestedShiftHours();
     }
 
@@ -133,14 +157,18 @@ class DiasSinCita extends Component
         $companyId = $this->resolveCompanyId();
         $doctorId = (int) $this->doctor_id;
 
-        $doctorExists = Doctor::withoutGlobalScopes()
+        $doctor = Doctor::withoutGlobalScopes()
             ->where('company_id', $companyId)
-            ->where('id', $doctorId)
-            ->exists();
+            ->find($doctorId);
 
-        if (! $doctorExists) {
+        if (! $doctor) {
             abort(403, 'El responsable seleccionado no pertenece a esta compañía.');
         }
+
+        // Si el doctor no aplica vacunas, internamente siempre queda SIN VACUNAS (bloquea_vacunas = true)
+        $this->doctorManejaVacunas = (bool) $doctor->maneja_vacunas;
+        $bloqueaVacunasFinal = $this->doctorManejaVacunas ? (bool) $this->bloquea_vacunas : true;
+        $this->bloquea_vacunas = $bloqueaVacunasFinal;
 
         $fechasRaw = array_filter(array_map('trim', explode(',', $this->fechas_seleccionadas)));
         $fechasValidas = [];
@@ -174,7 +202,7 @@ class DiasSinCita extends Component
                 $fechaCarbon,
                 null,
                 null,
-                (bool) $this->bloquea_vacunas,
+                $bloqueaVacunasFinal,
                 $doctorId,
                 $horaIni,
                 $horaFin
@@ -211,7 +239,7 @@ class DiasSinCita extends Component
                     [
                         'hora_inicio' => null,
                         'hora_fin' => null,
-                        'bloquea_vacunas' => $this->bloquea_vacunas ? 1 : 0,
+                        'bloquea_vacunas' => $bloqueaVacunasFinal ? 1 : 0,
                         'motivo' => mb_strtoupper(trim($this->motivo ?: 'DÍA SIN CONSULTA'), 'UTF-8'),
                         'created_by' => auth()->id(),
                     ]
@@ -224,7 +252,7 @@ class DiasSinCita extends Component
                     'todo_el_dia' => 0,
                     'hora_inicio' => $this->hora_inicio,
                     'hora_fin' => $this->hora_fin,
-                    'bloquea_vacunas' => $this->bloquea_vacunas ? 1 : 0,
+                    'bloquea_vacunas' => $bloqueaVacunasFinal ? 1 : 0,
                     'motivo' => mb_strtoupper(trim($this->motivo ?: 'HORARIO BLOQUEADO'), 'UTF-8'),
                     'created_by' => auth()->id(),
                 ]);
@@ -272,6 +300,10 @@ class DiasSinCita extends Component
 
         if (! empty($this->filtro_doctor_id)) {
             $query->where('doctor_id', $this->filtro_doctor_id);
+            $doctorFiltrado = $doctores->firstWhere('id', (int) $this->filtro_doctor_id);
+            $mostrarColumnaVacunas = (bool) ($doctorFiltrado?->maneja_vacunas ?? false);
+        } else {
+            $mostrarColumnaVacunas = $doctores->contains(fn ($doc) => (bool) $doc->maneja_vacunas);
         }
 
         if (! $this->mostrar_pasados) {
@@ -285,6 +317,7 @@ class DiasSinCita extends Component
         return view('livewire.appointments.dias-sin-cita', [
             'doctores' => $doctores,
             'diasBloqueados' => $diasBloqueados,
+            'mostrarColumnaVacunas' => $mostrarColumnaVacunas,
         ]);
     }
 }

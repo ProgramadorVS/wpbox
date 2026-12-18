@@ -4,6 +4,7 @@ namespace App\Services\Ai\Tools;
 
 use App\Exceptions\SlotUnavailableException;
 use App\Models\Appointment;
+use App\Models\Company;
 use App\Services\Ai\ClinicCatalogService;
 use App\Services\Ai\HandoffService;
 use App\Services\Ai\PatientIdentityService;
@@ -12,6 +13,7 @@ use App\Services\Appointments\AvailabilityService;
 use App\Services\Appointments\ReminderSchedulerService;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Log;
+use Modules\Wpbox\Models\Contact;
 
 class ToolRegistry
 {
@@ -35,11 +37,11 @@ class ToolRegistry
         return [
             [
                 'name' => 'get_clinic_info',
-                'description' => 'Obtiene información oficial de la clínica: nombre, dirección, ubicación en mapa, teléfono, horarios generales de la clínica, modalidad de pago y políticas.',
+                'description' => 'Obtiene información oficial de la clínica: nombre, dirección, ubicación en mapa, teléfono, horario general de la clínica/recepción/vacunas (horario_clinica_y_vacunas), modalidad de pago y políticas.',
             ],
             [
                 'name' => 'list_doctors',
-                'description' => 'Lista los doctores activos de la clínica con su ID, nombre, duración de consulta, días de vacunas y turnos de atención.',
+                'description' => 'Lista los doctores activos de la clínica con su ID, nombre, duración de consulta, días de vacunas y turnos de consulta del doctor.',
             ],
             [
                 'name' => 'list_doctor_services',
@@ -60,11 +62,11 @@ class ToolRegistry
             ],
             [
                 'name' => 'identify_patients_by_phone',
-                'description' => 'Consulta los pacientes/familiares activos registrados bajo el número de WhatsApp actual. Úsala antes de agendar o consultar citas.',
+                'description' => 'Consulta los pacientes/familiares activos registrados formalmente bajo el número de WhatsApp actual. Úsala antes de agendar o consultar citas.',
             ],
             [
                 'name' => 'register_new_patient',
-                'description' => 'Registra un paciente nuevo (primera vez) o reactiva un registro inactivo asociado al número actual. Pide siempre nombre completo, apellidos y confirmar si ya tenía expediente antes de llamarla.',
+                'description' => 'Registra un paciente nuevo (primera vez) o reactiva un registro inactivo asociado al número actual. Pide siempre nombre completo con apellidos del paciente (si es menor, el del niño/a) y confirmar si ya tenía expediente antes de llamarla.',
                 'parameters' => [
                     'type' => 'OBJECT',
                     'properties' => [
@@ -133,7 +135,7 @@ class ToolRegistry
             ],
             [
                 'name' => 'create_appointment',
-                'description' => 'Registra una cita nueva en la agenda (consulta normal, vacuna o bloque compartido de 2 hermanos). Úsala SOLO después de que el paciente haya confirmado paciente, doctor, fecha y hora.',
+                'description' => 'Registra una cita nueva en la agenda (consulta normal, vacuna o bloque compartido de 2 hermanos). Úsala SOLO después de que el paciente esté dado de alta y haya confirmado paciente, doctor, fecha y hora.',
                 'parameters' => [
                     'type' => 'OBJECT',
                     'properties' => [
@@ -168,7 +170,7 @@ class ToolRegistry
                         ],
                         'motivo_consulta' => [
                             'type' => 'STRING',
-                            'description' => 'Motivo breve de la consulta indicado por el paciente (solo para consulta normal).',
+                            'description' => 'Motivo breve de la consulta indicado por el paciente (obligatorio para consulta normal).',
                         ],
                         'sibling_second_notes' => [
                             'type' => 'STRING',
@@ -262,7 +264,7 @@ class ToolRegistry
 
         try {
             return match ($toolName) {
-                'get_clinic_info' => $this->catalogService->getClinicInfo($companyId),
+                'get_clinic_info' => $this->handleGetClinicInfo($companyId),
                 'list_doctors' => [
                     'doctors' => $this->catalogService->listActiveDoctors($companyId),
                 ],
@@ -282,7 +284,7 @@ class ToolRegistry
                     (bool) ($args['has_existing_record'] ?? false),
                     isset($args['tutor_name']) ? (string) $args['tutor_name'] : null
                 ),
-                'check_availability' => $this->handleCheckAvailability($companyId, $args),
+                'check_availability' => $this->handleCheckAvailability($companyId, $phone, $args),
                 'list_patient_appointments' => $this->handleListAppointments($companyId, $phone, $args),
                 'create_appointment' => $this->handleCreateAppointment($companyId, $phone, $args),
                 'reschedule_appointment' => $this->handleRescheduleAppointment($companyId, $phone, $args),
@@ -316,17 +318,47 @@ class ToolRegistry
     }
 
     /**
+     * Obtiene la información oficial de la clínica e inyecta el horario único desde gemini_reception_schedule.
+     *
+     * @return array<string, mixed>
+     */
+    private function handleGetClinicInfo(int $companyId): array
+    {
+        $info = $this->catalogService->getClinicInfo($companyId);
+        $schedule = $this->getClinicSchedule($companyId);
+
+        if ($schedule !== '') {
+            $info['horario_clinica_y_vacunas'] = $schedule;
+        }
+
+        return $info;
+    }
+
+    /**
+     * Lee el horario general de clínica/recepción/vacunas desde la configuración única gemini_reception_schedule.
+     */
+    private function getClinicSchedule(int $companyId): string
+    {
+        $company = Company::find($companyId);
+
+        return $company ? trim((string) $company->getConfig('gemini_reception_schedule', '')) : '';
+    }
+
+    /**
      * @param  array<string, mixed>  $args
      * @return array<string, mixed>
      */
-    private function handleCheckAvailability(int $companyId, array $args): array
+    private function handleCheckAvailability(int $companyId, string $phone, array $args): array
     {
         $doctorId = (int) ($args['doctor_id'] ?? 0);
         $fechaInicio = trim((string) ($args['fecha_inicio'] ?? ''));
         $fechaFin = trim((string) ($args['fecha_fin'] ?? ''));
         $tipoCita = (int) ($args['tipo_cita'] ?? 1);
         $forSiblings = (bool) ($args['for_siblings'] ?? false);
-        $isFirstTime = (bool) ($args['is_first_time'] ?? false);
+
+        // Si el teléfono no tiene ningún paciente con expediente numérico, forzar is_first_time = true desde backend
+        $isFirstTime = (bool) ($args['is_first_time'] ?? false)
+            || $this->patientIdentityService->isPhoneFirstTimeOnly($companyId, $phone);
 
         if ($doctorId <= 0 || $fechaInicio === '') {
             return ['ok' => false, 'error' => 'Se requiere doctor_id y fecha_inicio (YYYY-MM-DD).'];
@@ -339,6 +371,10 @@ class ToolRegistry
                 'error' => 'El servicio o vacuna solicitado no está activo o disponible con este doctor.',
             ];
         }
+
+        $availabilityRule = 'SOLO las horas listadas en slots están disponibles. Cualquier otra hora (aunque el paciente insista) está OCUPADA o NO DISPONIBLE. Nunca digas que no hay cita agendada en una hora ausente de slots ni menciones políticas de primera vez.';
+        $clinicSchedule = $tipoCita > 1 ? $this->getClinicSchedule($companyId) : '';
+        $vaccineScheduleNote = 'Las vacunas las aplica el personal de enfermería (NO el doctor) dentro del horario general de la clínica. TIENES PROHIBIDO dar los horarios de consulta del doctor para vacunas. Usa EXCLUSIVAMENTE el campo horario_clinica_y_vacunas; si viene vacío, indica que deben confirmarlo con recepción.';
 
         if ($fechaFin === '' || $fechaFin === $fechaInicio) {
             $single = $this->availabilityService->getAvailableSlotsForDate(
@@ -367,10 +403,16 @@ class ToolRegistry
                 );
             }
 
+            $single['availability_rule'] = $availabilityRule;
+            if ($tipoCita > 1) {
+                $single['horario_clinica_y_vacunas'] = $clinicSchedule;
+                $single['vaccine_schedule_rule'] = $vaccineScheduleNote;
+            }
+
             return $single;
         }
 
-        return $this->availabilityService->getAvailableSlotsInRange(
+        $range = $this->availabilityService->getAvailableSlotsInRange(
             $companyId,
             $doctorId,
             $fechaInicio,
@@ -381,6 +423,13 @@ class ToolRegistry
             null,
             $isFirstTime
         );
+        $range['availability_rule'] = $availabilityRule;
+        if ($tipoCita > 1) {
+            $range['horario_clinica_y_vacunas'] = $clinicSchedule;
+            $range['vaccine_schedule_rule'] = $vaccineScheduleNote;
+        }
+
+        return $range;
     }
 
     /**
@@ -389,9 +438,15 @@ class ToolRegistry
      */
     private function handleListAppointments(int $companyId, string $phone, array $args): array
     {
+        $securityPolicy = 'Por seguridad y privacidad, solo el número de WhatsApp titular registrado puede consultar, reagendar o cancelar citas. NO pidas nombres para buscar citas de otros números; indica amablemente que no hay citas vinculadas a este número y que debe escribir desde el número registrado o comunicarse con recepción.';
+
         $allowedContactIds = $this->patientIdentityService->getActiveContactIdsByPhone($companyId, $phone);
         if (empty($allowedContactIds)) {
-            return ['appointments' => [], 'count' => 0];
+            return [
+                'count' => 0,
+                'appointments' => [],
+                'security_policy' => $securityPolicy,
+            ];
         }
 
         $requestedContactId = isset($args['contact_id']) ? (int) $args['contact_id'] : null;
@@ -400,6 +455,7 @@ class ToolRegistry
                 return [
                     'ok' => false,
                     'error' => 'No se tiene permiso para consultar citas de ese paciente desde este número.',
+                    'security_policy' => $securityPolicy,
                 ];
             }
             $targetIds = [$requestedContactId];
@@ -427,10 +483,16 @@ class ToolRegistry
             ];
         })->values()->all();
 
-        return [
+        $result = [
             'count' => count($formatted),
             'appointments' => $formatted,
         ];
+
+        if (empty($formatted)) {
+            $result['security_policy'] = $securityPolicy;
+        }
+
+        return $result;
     }
 
     /**
@@ -458,13 +520,49 @@ class ToolRegistry
             ];
         }
 
-if ($tipoCita === 1 && trim((string) ($args['motivo_consulta'] ?? '')) === '') {
+        if ($tipoCita === 1 && trim((string) ($args['motivo_consulta'] ?? '')) === '') {
             return [
                 'ok' => false,
                 'missing_reason' => true,
                 'error' => 'Falta el motivo breve de la consulta.',
                 'instruction' => 'Pregunta amablemente y de forma breve únicamente el motivo de la consulta (sin hacer más preguntas médicas) antes de registrar la cita.',
             ];
+        }
+
+        // Candado backend: validar que los contactos a agendar estén dados de alta formalmente (no provisionales NULL)
+        $targetIdsToValidate = ! empty($args['sibling_contact_ids']) && is_array($args['sibling_contact_ids'])
+            ? array_values(array_unique(array_map('intval', $args['sibling_contact_ids'])))
+            : [(int) ($args['contact_id'] ?? 0)];
+
+        foreach ($targetIdsToValidate as $cid) {
+            if ($cid > 0 && $this->isContactProvisional($companyId, $cid)) {
+                return [
+                    'ok' => false,
+                    'patient_not_registered' => true,
+                    'error' => 'El contacto aún es provisional y no tiene alta oficial de paciente.',
+                    'instruction' => 'Antes de agendar, solicita el nombre completo con apellidos del PACIENTE (si es menor, el del niño/a y no el del tutor), confirma si es primera vez y ejecuta register_new_patient.',
+                ];
+            }
+        }
+
+        // Candado backend: impedir agendar el último bloque de un turno a pacientes de primera vez
+        if ($tipoCita === 1 && $hora !== '') {
+            $hasFirstTimePatient = false;
+            foreach ($targetIdsToValidate as $cid) {
+                if ($cid > 0 && $this->patientIdentityService->isContactFirstTime($companyId, $cid)) {
+                    $hasFirstTimePatient = true;
+                    break;
+                }
+            }
+
+            if ($hasFirstTimePatient && $this->availabilityService->isLastSlotOfShift($companyId, $doctorId, $fecha, $hora)) {
+                return [
+                    'ok' => false,
+                    'slot_unavailable' => true,
+                    'error' => 'Ese horario no está disponible.',
+                    'instruction' => 'Informa amablemente que ese horario no se encuentra disponible y ofrece únicamente los horarios devueltos por check_availability con is_first_time = true. NO menciones restricciones ni políticas de primera vez.',
+                ];
+            }
         }
 
         $structuredNote = $this->buildAdministrativeNote($args);
@@ -621,6 +719,22 @@ if ($tipoCita === 1 && trim((string) ($args['motivo_consulta'] ?? '')) === '') {
             $payload['hora'] = $nuevaHora ?: substr((string) $existing->hora, 0, 5);
         }
 
+        // Candado backend: impedir reagendar al último bloque de un turno a pacientes de primera vez
+        if ((int) $existing->tipocita === 1 && ! empty($payload['hora'])) {
+            $targetDoctorId = (int) $payload['doctor_id'];
+            if (
+                $this->patientIdentityService->isContactFirstTime($companyId, (int) $existing->contact_id)
+                && $this->availabilityService->isLastSlotOfShift($companyId, $targetDoctorId, $nuevaFecha, (string) $payload['hora'])
+            ) {
+                return [
+                    'ok' => false,
+                    'slot_unavailable' => true,
+                    'error' => 'Ese horario no está disponible.',
+                    'instruction' => 'Informa amablemente que ese horario no se encuentra disponible y consulta alternativas con check_availability. NO menciones políticas de primera vez.',
+                ];
+            }
+        }
+
         $updated = $this->appointmentService->reschedule($companyId, $appointmentId, $payload, false);
         $reminder = $this->reminderSchedulerService->scheduleReminder($companyId, (int) $updated->id);
 
@@ -656,6 +770,14 @@ if ($tipoCita === 1 && trim((string) ($args['motivo_consulta'] ?? '')) === '') {
             return ['ok' => false, 'error' => 'Esta cita no pertenece a ningún paciente registrado en este número.'];
         }
 
+        if ((int) $existing->status_id === 3) {
+            return ['ok' => false, 'error' => 'Esta cita ya se encontraba cancelada.'];
+        }
+
+        if (Carbon::parse((string) $existing->fecha)->startOfDay()->lt(Carbon::today())) {
+            return ['ok' => false, 'error' => 'No es posible cancelar una cita de una fecha pasada.'];
+        }
+
         $cancelled = $this->appointmentService->cancel($companyId, $appointmentId, true, $motivo);
 
         return [
@@ -683,6 +805,27 @@ if ($tipoCita === 1 && trim((string) ($args['motivo_consulta'] ?? '')) === '') {
             'ok' => $transferred,
             'handoff_triggered' => $transferred,
         ]);
+    }
+
+    /**
+     * Verifica si un contacto sigue siendo provisional (expediente NULL/vacío o sufijo de webhook).
+     */
+    private function isContactProvisional(int $companyId, int $contactId): bool
+    {
+        $contact = Contact::withoutGlobalScopes()
+            ->where('company_id', $companyId)
+            ->find($contactId, ['id', 'name', 'expediente']);
+
+        if (! $contact) {
+            return true;
+        }
+
+        $exp = strtoupper(trim((string) ($contact->expediente ?? '')));
+        if ($exp === '' || $exp === 'SIN EXPEDIENTE') {
+            return true;
+        }
+
+        return (bool) preg_match('/_\d{14}$/', (string) $contact->name);
     }
 
     /**

@@ -320,17 +320,19 @@
                                 <input type="text" wire:model="motivo" class="dsc-input text-uppercase" placeholder="Ej. CONGRESO / CIRUGÍA / JUNTA">
                             </div>
 
-                            <!-- 5. ¿Bloquea Vacunas? -->
-                            <div class="dsc-switch-box">
-                                <div>
-                                    <div class="font-weight-bold text-dark" style="font-size: 0.83rem;">Suspender también Vacunas</div>
-                                    <small class="text-muted">Impide agendar vacunas en los días bloqueados</small>
+                            <!-- 5. ¿Bloquea Vacunas? (solo si el doctor seleccionado aplica vacunas) -->
+                            @if($doctorManejaVacunas)
+                                <div class="dsc-switch-box">
+                                    <div>
+                                        <div class="font-weight-bold text-dark" style="font-size: 0.83rem;">Suspender también Vacunas</div>
+                                        <small class="text-muted">Impide agendar vacunas en los días bloqueados</small>
+                                    </div>
+                                    <div class="custom-control custom-checkbox m-0">
+                                        <input type="checkbox" class="custom-control-input" id="chkVacunas" wire:model="bloquea_vacunas">
+                                        <label class="custom-control-label" for="chkVacunas"></label>
+                                    </div>
                                 </div>
-                                <div class="custom-control custom-checkbox m-0">
-                                    <input type="checkbox" class="custom-control-input" id="chkVacunas" wire:model="bloquea_vacunas">
-                                    <label class="custom-control-label" for="chkVacunas"></label>
-                                </div>
-                            </div>
+                            @endif
 
                             <button type="submit" class="dsc-btn-danger" wire:loading.attr="disabled">
                                 <i class="bi bi-shield-x mr-1"></i> Guardar Día(s) Sin Cita
@@ -385,7 +387,9 @@
                                         <th>Fecha</th>
                                         <th>{{ $companyLabels['singular'] ?? 'Doctor' }}</th>
                                         <th>Horario</th>
-                                        <th>Vacunas</th>
+                                        @if($mostrarColumnaVacunas)
+                                            <th>Vacunas</th>
+                                        @endif
                                         <th>Motivo</th>
                                         <th class="text-right">Quitar</th>
                                     </tr>
@@ -396,6 +400,7 @@
                                             \Carbon\Carbon::setLocale('es');
                                             $fechaObj = \Carbon\Carbon::parse($item->fecha);
                                             $esDesdeAsistencias = ! empty($item->attendance_exception_id);
+                                            $itemManejaVacunas = (bool) ($item->doctor?->maneja_vacunas ?? false);
                                         @endphp
                                         <tr>
                                             <td style="white-space: nowrap;">
@@ -418,13 +423,17 @@
                                                     </span>
                                                 @endif
                                             </td>
-                                            <td>
-                                                @if($item->bloquea_vacunas)
-                                                    <span class="dsc-chip vac-no">Sin Vacunas</span>
-                                                @else
-                                                    <span class="dsc-chip vac-si">Sí Vacunas</span>
-                                                @endif
-                                            </td>
+                                            @if($mostrarColumnaVacunas)
+                                                <td>
+                                                    @if(! $itemManejaVacunas)
+                                                        <span class="small text-muted">No aplica</span>
+                                                    @elseif($item->bloquea_vacunas)
+                                                        <span class="dsc-chip vac-no">Sin Vacunas</span>
+                                                    @else
+                                                        <span class="dsc-chip vac-si">Sí Vacunas</span>
+                                                    @endif
+                                                </td>
+                                            @endif
                                             <td>
                                                 <span class="small text-muted font-weight-bold">{{ $item->motivo }}</span>
                                             </td>
@@ -456,6 +465,7 @@
                                     \Carbon\Carbon::setLocale('es');
                                     $fechaObj = \Carbon\Carbon::parse($item->fecha);
                                     $esDesdeAsistencias = ! empty($item->attendance_exception_id);
+                                    $itemManejaVacunas = (bool) ($item->doctor?->maneja_vacunas ?? false);
                                 @endphp
                                 <div class="dsc-mobile-item">
                                     <div style="min-width: 0; flex: 1;">
@@ -469,10 +479,12 @@
                                             @else
                                                 <span class="dsc-chip partial">{{ substr($item->hora_inicio, 0, 5) }} - {{ substr($item->hora_fin, 0, 5) }}</span>
                                             @endif
-                                            @if($item->bloquea_vacunas)
-                                                <span class="dsc-chip vac-no">Sin Vacunas</span>
-                                            @else
-                                                <span class="dsc-chip vac-si">Sí Vacunas</span>
+                                            @if($itemManejaVacunas)
+                                                @if($item->bloquea_vacunas)
+                                                    <span class="dsc-chip vac-no">Sin Vacunas</span>
+                                                @else
+                                                    <span class="dsc-chip vac-si">Sí Vacunas</span>
+                                                @endif
                                             @endif
                                             @if($esDesdeAsistencias)
                                                 <span class="dsc-chip rh"><i class="bi bi-lock-fill"></i> Desde Asistencias</span>

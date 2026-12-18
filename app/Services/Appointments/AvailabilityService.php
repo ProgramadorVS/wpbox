@@ -346,4 +346,44 @@ class AvailabilityService
             'days_unavailable' => $daysUnavailable,
         ];
     }
+
+    /**
+     * Determina si una hora (HH:MM) corresponde al último bloque agendable de algún turno del doctor en esa fecha.
+     */
+    public function isLastSlotOfShift(int $companyId, int $doctorId, string $fecha, string $hora): bool
+    {
+        $doctor = Doctor::withoutGlobalScopes()
+            ->where('company_id', $companyId)
+            ->where('activo', 1)
+            ->find($doctorId);
+
+        if (! $doctor) {
+            return false;
+        }
+
+        try {
+            $targetDate = Carbon::parse($fecha)->startOfDay();
+            $horaNorm = Carbon::createFromFormat('H:i', substr(trim($hora), 0, 5))->format('H:i');
+        } catch (\Throwable $e) {
+            return false;
+        }
+
+        $duracionMinutos = $doctor->getDuracionMinutos();
+        $shifts = DoctorHorario::where('doctor_id', $doctorId)
+            ->where('dia_semana', $targetDate->dayOfWeek)
+            ->where('activo', 1)
+            ->get();
+
+        foreach ($shifts as $shift) {
+            $shiftStart = substr((string) $shift->hora_inicio, 0, 5);
+            $shiftEnd = Carbon::createFromFormat('H:i', substr((string) $shift->hora_fin, 0, 5));
+            $lastSlotStart = $shiftEnd->copy()->subMinutes($duracionMinutos)->format('H:i');
+
+            if ($horaNorm >= $shiftStart && $horaNorm < $shiftEnd->format('H:i') && $horaNorm >= $lastSlotStart) {
+                return true;
+            }
+        }
+
+        return false;
+    }
 }

@@ -48,12 +48,19 @@ public function generateTurn(AiTurnRequest $request): AiTurnResponse
             );
         }
 
-        $primaryModel = trim($request->model) !== '' ? trim($request->model) : self::DEFAULT_MODEL;
-        $fallbackModels = array_values(array_unique(array_filter([
-            $primaryModel,
-            $primaryModel !== 'gemini-2.5-flash' ? 'gemini-2.5-flash' : null,
-            $primaryModel !== 'gemini-3.5-flash' ? 'gemini-3.5-flash' : null,
-        ])));
+$primaryModel = trim($request->model) !== '' ? trim($request->model) : self::DEFAULT_MODEL;
+$fallbackModels = array_values(array_unique(array_filter([
+    $primaryModel,
+    $primaryModel !== 'gemini-3.6-flash' ? 'gemini-3.6-flash' : null,
+    $primaryModel !== 'gemini-3.8-flash' ? 'gemini-3.8-flash' : null,
+])));
+
+
+//$fallbackModels = array_values(array_unique(array_filter([
+ //   $primaryModel,                                              // 1. gemini-3.5-flash-lite
+ //   $primaryModel !== 'gemini-3.6-flash' ? 'gemini-3.6-flash' : null, // 2. Respaldo rápido y económico
+ //   $primaryModel !== 'gemini-3.5-pro' ? 'gemini-3.5-pro' : null,     // 3. Último recurso solo en Tier 1
+//])));
 
         $payload = [
             'system_instruction' => [

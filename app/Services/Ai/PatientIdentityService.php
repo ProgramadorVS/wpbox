@@ -28,6 +28,31 @@ class PatientIdentityService
     }
 
     /**
+     * Solo un expediente numérico identifica a un paciente subsecuente ya registrado en la clínica.
+     */
+    private function hasNumericExpediente(?string $expediente): bool
+    {
+        $exp = trim((string) $expediente);
+
+        return $exp !== '' && (bool) preg_match('/^\d+$/', $exp);
+    }
+
+    /**
+     * Un contacto con expediente NULL o vacío (o creado automáticamente por webhook)
+     * se considera NO registrado como paciente oficial.
+     */
+    private function isProvisionalContact(Contact $contact): bool
+    {
+        $exp = strtoupper(trim((string) ($contact->expediente ?? '')));
+
+        if ($exp === '' || $exp === 'SIN EXPEDIENTE') {
+            return true;
+        }
+
+        return (bool) preg_match('/_\d{14}$/', (string) $contact->name);
+    }
+
+    /**
      * Devuelve los IDs de todos los contactos (activos) pertenecientes al mismo teléfono en la compañía.
      *
      * @return array<int, int>
@@ -71,7 +96,9 @@ class PatientIdentityService
     }
 
     /**
-     * Lista pacientes activos asociados al número de WhatsApp actual.
+     * Lista únicamente pacientes formalmente registrados asociados al número de WhatsApp actual.
+     * Los contactos con expediente NULL/vacío se omiten para que el bot los trate como inexistentes
+     * y nunca utilice el nombre de perfil de WhatsApp.
      *
      * @return array<string, mixed>
      */
@@ -90,24 +117,38 @@ class PatientIdentityService
             ->orderBy('name')
             ->get(['id', 'name', 'expediente', 'esprimeravez', 'origen_contacto', 'enabled_bot']);
 
-        $patients = $contacts->map(function (Contact $c) {
-            // Detectar si es un registro provisional creado automáticamente por el webhook (Nombre_YYYYMMDDHHMMSS)
-            $isProvisional = (bool) preg_match('/_\d{14}$/', (string) $c->name);
+        $hasProvisional = false;
+        $registered = [];
 
-            return [
+        foreach ($contacts as $c) {
+            if ($this->isProvisionalContact($c)) {
+                $hasProvisional = true;
+                continue;
+            }
+
+            $tieneExpedienteNumerico = $this->hasNumericExpediente($c->expediente);
+            $esPrimeraVez = ! $tieneExpedienteNumerico || (bool) $c->esprimeravez;
+
+            $registered[] = [
                 'contact_id' => (int) $c->id,
                 'nombre' => (string) $c->name,
-                'tiene_expediente' => ! empty($c->expediente) && strtoupper(trim((string) $c->expediente)) !== 'PRIMERA VEZ',
-                'es_primera_vez' => (bool) $c->esprimeravez || strtoupper(trim((string) $c->expediente)) === 'PRIMERA VEZ',
-                'es_registro_provisional' => $isProvisional,
+                'tiene_expediente' => $tieneExpedienteNumerico,
+                'es_primera_vez' => $esPrimeraVez,
             ];
-        })->values()->all();
+        }
 
-        return [
-            'count' => count($patients),
-            'multiple_family_members' => count($patients) > 1,
-            'patients' => $patients,
+        $result = [
+            'count' => count($registered),
+            'multiple_family_members' => count($registered) > 1,
+            'has_provisional_contact' => $hasProvisional,
+            'patients' => $registered,
         ];
+
+        if (empty($registered)) {
+            $result['instruction'] = 'No existe ningún paciente registrado formalmente bajo este número. NO uses el nombre de perfil de WhatsApp. Solicita el nombre completo con apellidos del PACIENTE (aclarando que si es menor de edad necesitas el nombre del niño/a y no el del tutor) y confirma si es primera vez o ya tiene expediente previo para darlo de alta con register_new_patient antes de agendar.';
+        }
+
+        return $result;
     }
 
     /**
@@ -121,8 +162,53 @@ class PatientIdentityService
     }
 
     /**
-     * Registra un paciente nuevo (origen_contacto = 2), actualiza un registro provisional del mismo teléfono,
-     * reactiva un expediente borrado = 1 (origen_contacto = 3) o solicita intervención humana ante ambigüedad.
+     * Devuelve true si el teléfono NO tiene ningún paciente activo con expediente numérico
+     * (es decir, es un número nuevo/NULL o únicamente tiene registros de PRIMERA VEZ).
+     */
+    public function isPhoneFirstTimeOnly(int $companyId, string $phone): bool
+    {
+        $variants = $this->getPhoneVariants($phone);
+        if (empty($variants)) {
+            return true;
+        }
+
+        $expedientes = Contact::withoutGlobalScopes()
+            ->where('company_id', $companyId)
+            ->where('borrado', 0)
+            ->whereIn('phone', $variants)
+            ->pluck('expediente');
+
+        foreach ($expedientes as $exp) {
+            if ($this->hasNumericExpediente($exp)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Devuelve true si el contacto específico NO tiene expediente numérico (es primera vez).
+     */
+    public function isContactFirstTime(int $companyId, int $contactId): bool
+    {
+        $contact = Contact::withoutGlobalScopes()
+            ->where('company_id', $companyId)
+            ->find($contactId, ['id', 'expediente', 'esprimeravez']);
+
+        if (! $contact) {
+            return true;
+        }
+
+        return ! $this->hasNumericExpediente($contact->expediente) || (bool) $contact->esprimeravez;
+    }
+
+    /**
+     * Da de alta oficial a un paciente nuevo:
+     * - Si existe un contacto provisional (expediente NULL/vacío) en ese teléfono, lo actualiza
+     *   con el nombre oficial, expediente = 'PRIMERA VEZ' y esprimeravez = 1.
+     * - Si existe un registro inactivo (borrado = 1) con mismo teléfono y nombre, lo reactiva.
+     * - Si no hay provisional, crea el registro nuevo como 'PRIMERA VEZ'.
      *
      * @return array<string, mixed>
      */
@@ -144,7 +230,7 @@ class PatientIdentityService
         $variants = $this->getPhoneVariants($phone);
         $cleanPhone = $this->normalizePhone($phone);
 
-        // 1. Verificar si ya existe un paciente activo con ese mismo nombre bajo el mismo teléfono
+        // 1. Verificar si ya existe un paciente formalmente registrado con ese nombre bajo el mismo teléfono
         $samePhoneActive = Contact::withoutGlobalScopes()
             ->where('company_id', $companyId)
             ->where('borrado', 0)
@@ -152,11 +238,12 @@ class PatientIdentityService
             ->whereRaw('UPPER(TRIM(name)) = ?', [$cleanName])
             ->first();
 
-        if ($samePhoneActive) {
+        if ($samePhoneActive && ! $this->isProvisionalContact($samePhoneActive)) {
             return [
                 'status' => 'existing',
                 'contact_id' => (int) $samePhoneActive->id,
                 'nombre' => (string) $samePhoneActive->name,
+                'es_primera_vez' => ! $this->hasNumericExpediente($samePhoneActive->expediente),
                 'message' => 'El paciente ya se encontraba registrado bajo este número.',
             ];
         }
@@ -168,7 +255,12 @@ class PatientIdentityService
             ->get(['id', 'name', 'phone', 'expediente', 'borrado', 'esprimeravez']);
 
         // Si existe registro activo en otro número telefónico -> NO duplicar ni exponer datos, transferir a recepción
-        $activeOtherPhone = $companyMatches->first(fn ($c) => (int) $c->borrado === 0);
+        $activeOtherPhone = $companyMatches->first(function (Contact $c) use ($cleanPhone) {
+            return (int) $c->borrado === 0
+                && ! $this->isProvisionalContact($c)
+                && $this->normalizePhone($c->phone) !== $cleanPhone;
+        });
+
         if ($activeOtherPhone) {
             return [
                 'status' => 'needs_human_verification',
@@ -183,6 +275,8 @@ class PatientIdentityService
                 $possibleExists = Contact::withoutGlobalScopes()
                     ->where('company_id', $companyId)
                     ->where('borrado', 0)
+                    ->whereNotNull('expediente')
+                    ->whereRaw("TRIM(expediente) <> ''")
                     ->where(function ($q) use ($tokens) {
                         foreach ($tokens as $tok) {
                             $q->where('name', 'like', '%'.$tok.'%');
@@ -224,17 +318,24 @@ class PatientIdentityService
                 'status' => 'reactivated',
                 'contact_id' => (int) $inactiveSamePhone->id,
                 'nombre' => (string) $inactiveSamePhone->name,
+                'es_primera_vez' => ! $this->hasNumericExpediente($inactiveSamePhone->expediente),
                 'message' => 'Registro previo reactivado correctamente.',
             ];
         }
 
-        // 4. Si el teléfono solo tiene un contacto provisional creado por el webhook (ej. "Juan_20261216120000"),
-        // actualizar ese registro en lugar de dejar basura en contacts
+        // 4. Si existe un contacto provisional (expediente NULL/vacío o sufijo de fecha) en este teléfono,
+        // convertirlo en el alta oficial con nombre real, expediente = PRIMERA VEZ y esprimeravez = 1
         $provisional = Contact::withoutGlobalScopes()
             ->where('company_id', $companyId)
             ->where('borrado', 0)
             ->whereIn('phone', $variants)
-            ->where('name', 'REGEXP', '_[0-9]{14}$')
+            ->where(function ($q) {
+                $q->whereNull('expediente')
+                    ->orWhereRaw("TRIM(expediente) = ''")
+                    ->orWhereRaw("UPPER(TRIM(expediente)) = 'SIN EXPEDIENTE'")
+                    ->orWhere('name', 'REGEXP', '_[0-9]{14}$');
+            })
+            ->orderByDesc('id')
             ->first();
 
         $observacion = $tutorName ? mb_substr('Tutor: '.trim($tutorName), 0, 255) : null;
@@ -254,11 +355,12 @@ class PatientIdentityService
                     'status' => 'created',
                     'contact_id' => (int) $provisional->id,
                     'nombre' => (string) $provisional->name,
-                    'message' => 'Paciente registrado correctamente.',
+                    'es_primera_vez' => true,
+                    'message' => 'Paciente dado de alta oficialmente como PRIMERA VEZ.',
                 ];
             }
 
-            // 5. Crear nuevo contacto de primera vez (origen_contacto = 2)
+            // 5. Crear nuevo contacto oficial de primera vez (origen_contacto = 2)
             $contact = Contact::create([
                 'company_id' => $companyId,
                 'name' => $cleanName,
@@ -283,7 +385,8 @@ class PatientIdentityService
                 'status' => 'created',
                 'contact_id' => (int) $contact->id,
                 'nombre' => (string) $contact->name,
-                'message' => 'Paciente registrado correctamente.',
+                'es_primera_vez' => true,
+                'message' => 'Paciente dado de alta oficialmente como PRIMERA VEZ.',
             ];
         } catch (QueryException $e) {
             if ((int) ($e->errorInfo[1] ?? 0) === 1062) {

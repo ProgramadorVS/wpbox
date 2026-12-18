@@ -407,6 +407,8 @@ trait Whatsapp
                     $contact = Contact::create([
                         'name' => $name.'_'.now()->format('YmdHis'),
                         'phone' => $phone,
+                        'expediente' => null,
+                        'esprimeravez' => 0,
                         'avatar' => '',
                         'company_id' => $company->id,
                         'has_chat' => true,
